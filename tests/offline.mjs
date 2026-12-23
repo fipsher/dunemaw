@@ -1,7 +1,34 @@
+import { readFile } from 'node:fs/promises'
 import { chromium } from 'playwright'
 import { preview } from 'vite'
 import assert from 'node:assert/strict'
-const server = await preview({ preview: { host: '127.0.0.1', port: 4178, strictPort: true } })
+let release = 'old'
+const html = await readFile('dist/index.html', 'utf8')
+const sw = await readFile('dist/sw.js', 'utf8')
+const server = await preview({
+  plugins: [
+    {
+      name: 'simulate-release',
+      configurePreviewServer(server) {
+        server.middlewares.use((req, res, next) => {
+          const path = req.url.split('?')[0]
+          if (path === '/sw.js') {
+            res.setHeader('Content-Type', 'application/javascript')
+            res.end(sw.replace('dunemaw-', 'dunemaw-' + release + '-'))
+          } else if (path === '/' || path === '/index.html') {
+            res.setHeader('Content-Type', 'text/html')
+            res.setHeader('Cache-Control', 'max-age=3600')
+            res.end(html.replace('<html ', '<html data-release="' + release + '" '))
+          } else if (path === '/icon.svg' && release === 'broken') {
+            res.statusCode = 503
+            res.end()
+          } else next()
+        })
+      },
+    },
+  ],
+  preview: { host: '127.0.0.1', port: 4178, strictPort: true },
+})
 const browser = await chromium.launch({ channel: 'chrome', args: ['--disable-gpu'] })
 try {
   const p = await browser.newPage({ viewport: { width: 812, height: 375 }, hasTouch: true })
@@ -19,8 +46,27 @@ try {
   await p.locator('#quit').tap()
   await p.reload()
   assert.equal(await p.evaluate(() => JSON.parse(localStorage.getItem('dunemaw.v3')).runs), 1)
+  const save = () => p.evaluate(() => localStorage.getItem('dunemaw.v3'))
+  const before = await save()
+  const tap = () => p.locator('#forceUpdate').tap({ timeout: 3000 })
+  assert.equal(await p.locator('html').getAttribute('data-release'), 'old')
+  await tap()
+  await p.waitForSelector('[role=alert]', { timeout: 8000 })
+  await p.context().setOffline(false)
+  release = 'broken'
+  await tap()
+  await p.waitForSelector('[role=alert]', { timeout: 8000 })
+  assert.equal(await save(), before)
+  release = 'new'
+  await tap()
+  await p.waitForSelector('html[data-release=new] #start', { timeout: 10000 })
+  assert.equal(await save(), before)
+  await p.context().setOffline(true)
+  await p.reload()
+  await p.waitForSelector('html[data-release=new] #start', { timeout: 5000 })
+  assert.equal(await save(), before)
   assert.deepEqual(failures, [])
-  console.log('Offline launch and persistence passed')
+  console.log('Offline launch, failed update, retry and save persistence passed')
 } finally {
   await browser.close()
   server.httpServer.close()

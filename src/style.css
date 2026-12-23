@@ -742,3 +742,17 @@ p {
 #level {
   white-space: nowrap;
 }
+.home #forceUpdate {
+  height: clamp(43px, 6.6vh, 60px);
+  min-height: 0;
+  font-size: clamp(15px, 2.4vh, 20px);
+}
+@media (max-width: 550px) {
+  .home #forceUpdate {
+    position: absolute;
+    top: calc(100% + 8px);
+    right: 0;
+    height: 38px;
+    padding: 0 10px;
+  }
+}

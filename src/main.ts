@@ -1,3 +1,4 @@
+import { registerOffline, refreshOffline } from './update.ts'
 import { warning, effects } from './fx.ts'
 import './style.css'
 import { showTalents } from './talentUI.ts'
@@ -17,6 +18,7 @@ const app = $('app'),
   cv = $('scene') as HTMLCanvasElement,
   c = cv.getContext('2d', { alpha: false })!
 const paths: Record<string, string> = {
+  refresh: 'M20 5V11H14M4 19V13H10M20 11A8 8 0 0 0 5 8M4 13A8 8 0 0 0 19 16',
   trophy: 'M6 3H18V9C18 17 6 17 6 9ZM6 5H2Q2 11 7 11M18 5H22Q22 11 17 11M12 15V20M7 21H17',
   gear: 'M10 2H14L15 5L19 5L21 9L19 12L21 15L19 19L15 19L14 22H10L9 19H5L3 15L5 12L3 9L5 5H9ZM16 12A4 4 0 1 1 8 12A4 4 0 1 1 16 12',
   gem: 'M2 9L7 3H17L22 9L12 21ZM2 9H22M12 21L8 9L12 3L16 9Z',
@@ -71,7 +73,7 @@ function home() {
     'home',
     `<main class="screen home">
  <div class="bar"><div class="stats"><div class="pill">${icon('trophy')}<span>BEST</span>${save.best.toLocaleString()}</div>${wallet()}</div>
- <div class="row">${button('guide', 'How to play', 'help', 'square')}${button('settings', 'Settings', 'gear', 'square')}</div></div>
+ <div class="row"><button id="forceUpdate" class="secondary" aria-label="Force update" title="Force update">${icon('refresh')}<span>Force update</span></button>${button('guide', 'How to play', 'help', 'square')}${button('settings', 'Settings', 'gear', 'square')}</div></div>
  <div class="menu"><div class="eyebrow"><i class="stripe"></i>${blueprints[save.rig]}</div><h1>Dune<span>Maw</span></h1>
  <div class="actions">${button('start', 'Play', 'play', 'action')}${button('garage', 'Garage', 'tool')}
  <button class="home-level" id="talents">LV ${save.level} · ${remaining() ? remaining() + ' talent point' + (remaining() > 1 ? 's' : '') + ' available' : 'Talents'}</button>
@@ -240,6 +242,30 @@ function machine(t: number) {
 function panel(name: string, title: string, html: string) {
   change(name, `<div class="screen overlay"><section class="panel"><h2>${title}</h2>${html}</section></div>`)
 }
+async function forceUpdate() {
+  panel('update', 'Updating', '<p role="status">Downloading a fresh copy of Dunemaw…</p>')
+  let timer = 0
+  try {
+    const url = await Promise.race([
+      refreshOffline(),
+      new Promise<never>((_, reject) => {
+        timer = window.setTimeout(reject, 45000)
+      }),
+    ])
+    try {
+      sessionStorage.setItem('dunemaw.refreshed', '1')
+    } catch {}
+    location.replace(url.href)
+  } catch {
+    panel(
+      'update',
+      'Update failed',
+      `<p role="alert">Check your connection and try again. Your saved game is unchanged.</p>${button('forceUpdate', 'Retry', 'refresh', 'action')}${button('home', 'Back', 'back')}`,
+    )
+  } finally {
+    clearTimeout(timer)
+  }
+}
 function settings() {
   panel(
     'settings',
@@ -389,6 +415,9 @@ app.onclick = (e) => {
     return
   }
   switch (b.id) {
+    case 'forceUpdate':
+      void forceUpdate()
+      break
     case 'equipment':
       equipment()
       break
@@ -703,6 +732,16 @@ function loop(now: number) {
 window.onresize = resize
 resize()
 home()
+try {
+  if (sessionStorage.getItem('dunemaw.refreshed')) {
+    sessionStorage.removeItem('dunemaw.refreshed')
+    const label = $('forceUpdate').querySelector('span')!
+    label.setAttribute('role', 'status')
+    label.textContent = 'Update complete'
+    setTimeout(() => {
+      label.textContent = 'Force update'
+    }, 3500)
+  }
+} catch {}
 requestAnimationFrame(loop)
-if (import.meta.env.PROD && 'serviceWorker' in navigator)
-  navigator.serviceWorker.register('./sw.js').catch(() => {})
+registerOffline().catch(() => {})
