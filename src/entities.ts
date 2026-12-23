@@ -1,4 +1,4 @@
-import { species, giant, anatomy, type Frontier } from './frontier.ts'
+import { footing, species, giant, anatomy, type Frontier } from './frontier.ts'
 import { sprite } from './atlas.ts'
 import { layerAt } from './depth.ts'
 import type { Entity, Kind } from './world'
@@ -540,6 +540,7 @@ export function drawEntity(c: C, e: Entity, t: number): void {
   c.lineJoin = 'round'
   if (k === 'tank' || k === 'train' || k === 'heli' || k === 'factory') {
     const scale = e.r / { tank: 20, train: 21, heli: 19, factory: 38 }[k]
+    if (k === 'train') c.translate(0, 15 * (1 - scale))
     c.scale(scale, scale)
   }
   if (k === 'mole' || k === 'shot') c.rotate(Math.atan2(e.vy ?? 0, v))
@@ -569,17 +570,24 @@ export function drawEntity(c: C, e: Entity, t: number): void {
     const w = spec.width,
       h = huge ? anatomy(e).height : art ? (w * art.height) / art.width : e.r * 2
     const beat = sin(t * (huge ? 2 : k === 'boar' ? 13 : 6) + phase)
-    c.translate(0, beat * (huge ? 3 : 1))
-    if (k === 'walker' || k === 'rhino' || k === 'boar' || k === 'spider') c.rotate(beat * 0.037)
+    const floor = footing[k]
+    if (floor) {
+      c.translate(0, floor - h / 2)
+      shadow(c, 0, h / 2, w * 0.46)
+      c.translate(0, h / 2)
+      c.scale(1, 1 + beat * 0.013)
+      c.translate(0, -h / 2)
+    } else c.translate(0, beat * (huge ? 3 : 1))
+
     if (k === 'hover' || k === 'scout') glow(c, -0.44 * w, 0, w * 0.27, '#ff9b38')
     if (huge) {
       // A displaced trail shows the direction of the next pass.
       for (let i = 0; i < 22; i++) {
         const f = (t * 0.55 + i * 0.317) % 1
-        const fish = k === 'leviathan'
+        const borer = k === 'centipede'
         const x = -w * (0.36 + f * 0.42),
-          y = (fish ? 0 : h * 0.41) + sin(i * 13) * 44 - f * 60
-        c.fillStyle = fish ? '#6cdeff65' : '#ffa24589'
+          y = (borer ? 0 : h * 0.41) + sin(i * 13) * 44 - f * 60
+        c.fillStyle = borer ? '#d7985a99' : '#ffa24589'
         c.beginPath()
         c.arc(x, y, (1 - f) * (4 + (i % 7)), 0, 2 * PI)
         c.fill()
@@ -657,17 +665,18 @@ export function drawEntity(c: C, e: Entity, t: number): void {
       stamp(c, k, barrel)
       break
     case 'rock':
-      glow(c, 2, 6, e.r * 1.48, '#100d17')
       c.rotate(phase)
       c.scale(e.r / 34, e.r / 34)
       const stone = sprite(layerAt(e.y) >= 3 && sin(phase) > 0 ? 'ore' : 'rock')
       if (stone) {
-        for (let i = 0; i < 6; i++) {
-          const a = i * 2.39 + phase,
-            d = 32 + 4 * cos(i * 7 + phase),
-            r = 2 + 2 * sin(phase + i * 5)
-          c.drawImage(stone, d * cos(a) - r, d * sin(a) - r, r * 2, r * 2)
+        // Fractures and partially buried chips tie the boulder to the face.
+        for (let i = 0; i < 8; i++) {
+          c.rotate(2.4)
+          const r = 37 + sin(phase + i) * 9
+          poly(c, [19, -5, r, 1, r + 9, -3, r, 3, 18, 3], '#100e19a8')
+          c.drawImage(stone, 24, -6, 9 + cos(i) * 5, 12)
         }
+        c.globalAlpha *= 0.86
         c.drawImage(stone, -35, -34, 70, 68)
         break
       }

@@ -47,7 +47,7 @@ const food = new Set<Kind>([
   'boar',
   'crab',
   'rhino',
-  'leviathan',
+  'centipede',
   'colossus',
   'scorpion',
 ])

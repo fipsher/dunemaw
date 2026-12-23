@@ -5,7 +5,7 @@ export const layers = [
   { name: 'Sedimentary', depth: 1300, power: 35, reward: 2 },
   { name: 'Granite', depth: 2100, power: 60, reward: 3 },
   { name: 'Basalt', depth: 3000, power: 100, reward: 5 },
-  { name: 'Crystal caverns', depth: 4100, power: 160, reward: 8 },
+  { name: 'Crystal seams', depth: 4100, power: 160, reward: 8 },
   { name: 'Volcanic', depth: 5500, power: 250, reward: 12 },
   { name: 'Ancient', depth: 8000, power: 400, reward: 20 },
   { name: 'Abyss', depth: 15000, power: 600, reward: 30 },

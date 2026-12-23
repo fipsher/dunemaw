@@ -1,4 +1,5 @@
-import { geologyArt, cavernArt, sheet } from './atlas.ts'
+import { footing, anatomy, species } from './frontier.ts'
+import { geologyArt, bedrockArt, sheet } from './atlas.ts'
 import { strataLight, horizon } from './lighting.ts'
 import { layers, layerAt } from './depth.ts'
 import { save, type Game } from './game.ts'
@@ -319,59 +320,120 @@ const strata = [
   ['#425047', '#1c1729', '#edca78'],
   ['#271438', '#090d25', '#bb68ff'],
 ]
-// Clip the two atlas rows separately. Distant cavern walls follow the camera
-// more slowly than solid rock, while each stratum's boundary stays world-locked.
-function cavern(c: Context, k: number, l: number, t: number, w: number, b: number, time: number) {
-  const img = k < 5 ? geologyArt : cavernArt
-  if (!img.naturalWidth) return false
-  const index = Math.max(0, k - 1) % 4
+// Crossfade opposing margins once, then tile without a mirrored seam or
+// camera-relative parallax. Rock details stay locked to the collision plane.
+const materials = new Map<number, HTMLCanvasElement>()
+function material(k: number) {
+  const img = k < 3 ? geologyArt : bedrockArt
+  if (!img.naturalWidth) return
+  const index = [0, 0, 1, 0, 1, 2, 1, 0, 3][k],
+    key = index + (k < 3 ? 0 : 4)
+  const cached = materials.get(key)
+  if (cached) return cached
   const sw = img.naturalWidth / 2,
     sh = img.naturalHeight / 2
-  const sx = sw * (index % 2) + 5,
-    sy = sh * floor(index / 2) + 5
-  const h = b - t,
-    center = l + w / 2,
-    mid = t + h / 2
-  const start = layers[k].depth
-  const distant = k >= 3
-  const height = distant ? Math.max(592, h * 1.25) : layers[k + 1].depth - start
-  const width = height * (sw / sh)
-  // Anchor the parallax phase to a fixed world distance even as boost changes zoom.
-  const offset = distant
-    ? center - width * (0.45 + (center * 0.35) / ((592 * sw) / sh))
-    : center * 0.06 - width * 0.45
-  // Never vertically mirror gravity-dependent features like hanging cables or lava falls.
-  const top = distant ? mid - height / 2 - (height - h) * 0.46 * sin((mid - start - 200) / 425) : start
+  const tile = document.createElement('canvas')
+  tile.width = tile.height = 608
+  const ctx = tile.getContext('2d')!
+  ctx.drawImage(img, sw * (index % 2) + 6, sh * floor(index / 2) + 6, sw - 12, sh - 12, 0, 0, 608, 608)
+  for (let axis = 0; axis < 2; axis++)
+    for (let j = 0; j < 96; j++) {
+      ctx.globalAlpha = 1 - j / 96
+      if (axis === 0) ctx.drawImage(tile, 512 + j, 0, 1, 608, j, 0, 1, 608)
+      else ctx.drawImage(tile, 0, 512 + j, 608, 1, 0, j, 608, 1)
+    }
+  materials.set(key, tile)
+  return tile
+}
+function rockFace(c: Context, k: number, l: number, t: number, w: number, b: number) {
+  const img = material(k)
+  if (!img) return
+  const tile = k < 3 ? 680 : 560
   c.save()
-  c.globalAlpha = k === 0 ? 0.34 : k === 1 ? 0.83 : 0.96
-  for (let i = floor((l - offset) / width); offset + i * width < l + w; i++) {
-    c.save()
-    c.translate(offset + width * i, top)
-    if (i % 2) {
-      c.translate(width, 0)
-      c.scale(-1, 1)
-    }
-    c.drawImage(img, sx, sy, sw - 10, sh - 10, -0.5, 0, width + 1, height)
-    c.restore()
-  }
-  if (distant) {
+  c.globalAlpha = k === 0 ? 0.34 : 0.95
+  for (let row = floor(t / tile); row * tile < b; row++)
+    for (let col = floor(l / tile); col * tile < l + w; col++)
+      c.drawImage(img, 0, 0, 512, 512, col * tile - 0.5, row * tile - 0.5, tile + 1, tile + 1)
+  if (k >= 3) {
     c.globalAlpha = 1
-    rect(c, l, t, w, h, '#03081933')
-    // Dust, falling cinders and suspended spores are behind the gameplay plane.
-    const color = strata[k][2]
-    for (let j = 0; j < 68; j++) {
-      const u = hash(81 + j),
-        x = l + ((((u * w - center * 0.57 + time * (4 + u * 5)) % w) + w) % w)
-      const y =
-        t + ((((hash(j + 15) * h - mid * 0.52 + time * (k === 6 ? -48 : 9) * (u + 0.55)) % h) + h) % h)
-      c.globalAlpha = 0.25 + 0.22 * sin(j + time * 2)
-      rect(c, x, y, 1 + u, k === 6 ? 3 + u : 1 + u, color)
-    }
+    rect(
+      c,
+      l,
+      t,
+      w,
+      b - t,
+      ['', '', '', '#18132155', '#0c193257', '#02233255', '#6c150c42', '#18322d72', '#18072a38'][k],
+    )
   }
   c.restore()
-  return true
 }
-function geology(c: Context, l: number, t: number, w: number, b: number, time: number) {
+
+function mineGalleries(c: Context, g: Game, l: number, t: number, w: number, b: number) {
+  for (const e of g.world.galleries) {
+    const x = e.home!,
+      y = e.base! + footing[e.kind]!,
+      span = species(e.kind)!.width / 2 + 57,
+      h = footing[e.kind]! * 2 + 16
+    if (x + span < l || x - span > l + w || y < t - 6 || y - h > b) continue
+    const industrial = species(e.kind)!.power > 0
+    c.save()
+    c.translate(x, y)
+    c.beginPath()
+    c.moveTo(-span, 0)
+    c.lineTo(-span + 5, -h * 0.71)
+    c.lineTo(-span + 22, -h)
+    c.lineTo(span - 21, -h)
+    c.lineTo(span - 4, -h * 0.7)
+    c.lineTo(span, 0)
+    c.closePath()
+    c.fillStyle = '#100e19'
+    c.fill()
+    c.lineWidth = 3
+    c.strokeStyle = industrial ? '#55473e' : '#271d24'
+    c.stroke()
+    c.clip()
+    fade(c, -span, -h, 2 * span, h, industrial ? '#161c2e' : '#150f1a', industrial ? '#44302b' : '#342021')
+    for (let j = 0; j < 5; j++) {
+      const px = ((j - 2) * (span - 16)) / 2
+      if (industrial) {
+        rect(c, px - 4, -h, 8, h, '#10131c')
+        rect(c, px - 3, -h, 2, h, '#384150')
+      } else {
+        poly(c, '#120e17', px - 14, -h, px, -h * 0.65, px + 12, -h)
+      }
+    }
+    if (industrial) {
+      for (const side of [-1, 1]) {
+        const px = side * (span - 30)
+        rect(c, px - 6, -h + 3, 12, 2.6, '#ffe0a2')
+        fade(c, px - 9, -h + 6, 18, h * 0.8, '#ffb54550', '#ff912200')
+      }
+    }
+    c.restore()
+    rect(c, x - span, y - 1, span * 2, 4, industrial ? '#756359' : '#4b3430')
+    rect(c, x - span, y - 1, span * 2, 1, industrial ? '#e4b375' : '#996f4c')
+  }
+}
+function burrows(c: Context, g: Game) {
+  c.save()
+  c.lineCap = c.lineJoin = 'round'
+  for (const e of g.world.entities) {
+    if (e.dead || !e.burrow?.length) continue
+    const h = e.kind === 'mole' ? e.r * 1.65 : anatomy(e).height * 0.92
+    c.beginPath()
+    for (const p of e.burrow) c.lineTo(p.x, p.y)
+    c.lineTo(e.x, e.y)
+    if (e.kind !== 'mole') c.lineTo(e.x + Math.sign(e.vx!) * anatomy(e).width * 0.35, e.y)
+    c.strokeStyle = '#81533866'
+    c.lineWidth = h + 6
+    c.stroke()
+    c.strokeStyle = '#120e18de'
+    c.lineWidth = h
+    c.stroke()
+  }
+  c.restore()
+}
+function geology(c: Context, l: number, t: number, w: number, b: number) {
   for (let k = layerAt(t); k <= layerAt(b); k++) {
     const depth = layers[k].depth
     const a = Math.max(t, depth),
@@ -391,7 +453,7 @@ function geology(c: Context, l: number, t: number, w: number, b: number, time: n
       dark + (k < 3 ? '90' : 'fc'),
     )
     if (end > depth + 800) rect(c, l, depth + 800, w, end - depth - 800, dark + 'fc')
-    cavern(c, k, l, t, w, b, time)
+    rockFace(c, k, l, a, w, end)
     if (k > 0 && a === depth) {
       for (let i = floor(l / 53); i * 53 < l + w; i++) {
         const x = i * 53,
@@ -416,7 +478,7 @@ function geology(c: Context, l: number, t: number, w: number, b: number, time: n
     c.restore()
   }
 }
-function soil(c: Context, l: number, t: number, w: number, b: number, time: number) {
+function soil(c: Context, l: number, t: number, w: number, b: number) {
   rect(c, l, Math.max(0, t), w, b - Math.max(0, t), '#51221d')
   for (let i = Math.max(0, floor(t / 240)); i * 240 < b; i++) {
     const y = 240 * i
@@ -429,7 +491,7 @@ function soil(c: Context, l: number, t: number, w: number, b: number, time: numb
     tiles(c, l, w, 0, y, 240, 584, 438)
     c.restore()
   }
-  geology(c, l, t, w, b, time)
+  geology(c, l, t, w, b)
   c.save()
   c.globalAlpha = 0.8
   if (b > layers[3].depth) {
@@ -589,9 +651,11 @@ export function drawTerrain(c: Context, g: Game, left: number, top: number, w: n
     c.beginPath()
     c.rect(left, 0, w, b)
     c.clip()
-    soil(c, left, top, w, b, save.reduce ? 0 : g.time)
+    soil(c, left, top, w, b)
     fineSand(c, left, top, w, b, g.size)
+    burrows(c, g)
     tunnels(c, g, left, top, w, b)
+    mineGalleries(c, g, left, top, w, b)
   }
   c.restore()
 }

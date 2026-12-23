@@ -1,4 +1,4 @@
-import { giant, tiny, species, type Frontier } from './frontier.ts'
+import { footing, giant, tiny, species, type Frontier } from './frontier.ts'
 import { layerAt, layers } from './depth.ts'
 export type Kind =
   | Frontier
@@ -40,6 +40,7 @@ export type Entity = {
   guard?: number
   boss?: string
   vent?: boolean
+  burrow?: { x: number; y: number }[]
   guardian?: number
   power?: number
 }
@@ -57,7 +58,7 @@ const radii: Record<Kind, number> = {
   rhino: 38,
   saw: 39,
   walker: 59,
-  leviathan: 127,
+  centipede: 76,
   colossus: 143,
   goat: 11,
   bird: 10,
@@ -117,7 +118,7 @@ export class World {
   private feeding = false
   private nextPocket = 1
   private nextTitan = 8
-  private crossings = 0
+  galleries: Entity[] = []
   threat = 1
   biome = biomes[0]
   event = ''
@@ -279,11 +280,12 @@ export class World {
     const nestX = i === 0 ? 460 : 270 + roll() * 240
     const nestY = i === 0 ? 78 : 135 + roll() * 50
     if (start || i % 2 !== 0) for (let n = 0; n < 3; n++) put('bug', nestX + 36 * n, nestY + 8 * Math.sin(n))
-    put('scout', 310, 60)
+    put('scout', 310, -55)
     put(i % 2 ? 'spider' : 'scorpion', 215, 155)
-    put(i % 2 ? 'boar' : 'excavator', 470, i % 5 === 0 ? (i % 2 ? -14 : -15) : 185)
-    put(i % 3 ? 'crab' : 'hover', 470, i % 3 ? 310 : -160)
-    if (!start) put(i % 3 === 0 ? 'walker' : i % 2 ? 'saw' : 'rhino', 640, 395)
+    if (i % 5 === 0) put(i % 2 ? 'boar' : 'excavator', 470, i % 2 ? -14 : -15)
+    else put('excavator', 470, 155)
+    put(i % 3 ? 'crab' : 'hover', 470, i % 3 ? 288 : -160)
+    if (!start) put('saw', 640, 413)
     return list.filter((e) => !this.removed.has(e.id))
   }
 
@@ -311,15 +313,15 @@ export class World {
       hazard.cooldown = 2 + roll() * 3
     }
     const den = 210 + roll() * 60
-    for (let n = 0; n < 3; n++)
-      put(n === 0 ? 'scout' : n === 1 ? 'grub' : 'bug', den + 34 * n, 400 + 12 * Math.sin(n))
+    for (let n = 0; n < 3; n++) put(n === 1 ? 'grub' : 'bug', den + 34 * n, 400 + 12 * Math.sin(n))
     if (roll() < (pocket === 7 ? 0.24 : 0.12) * this.cacheMultiplier) put('cache', 590 + roll() * 115, 470)
     // Separate hunting lanes between the ore seams and the rock shelves.
-    put(col % 2 ? 'scorpion' : 'spider', 330, 110)
-    put(col % 2 ? 'spider' : 'scorpion', 680, 305)
-    put(roll() < 0.5 ? 'boar' : 'excavator', 155, 330)
-    put(roll() < 0.5 ? 'crab' : 'hover', 535, 225)
-    put(pocket >= 3 && (row + col) % 3 === 0 ? 'walker' : roll() < 0.5 ? 'saw' : 'rhino', 490, 575)
+    put(col % 2 ? 'scorpion' : 'spider', 255 + roll() * 80, 110)
+    put(col % 2 ? 'spider' : 'scorpion', 628 + roll() * 90, 337)
+    put('excavator', 155, 330)
+    put('crab', 410, 245)
+    const floor = layerAt(row * 720 + 547)
+    put(floor === 6 ? 'rhino' : floor >= 3 && (row + col) % 3 === 0 ? 'walker' : 'saw', 550, 547)
     return list.filter((e) => !this.removed.has(e.id))
   }
 
@@ -363,8 +365,10 @@ export class World {
       for (const key of this.chunks.keys()) if (!keep.has(key)) this.chunks.delete(key)
     }
     this.entities.length = 0
+    this.galleries.length = 0
     for (const chunk of this.chunks.values())
       for (const e of chunk) {
+        if (e.base! > 0 && footing[e.kind] && Math.abs(e.base! - y) < 900) this.galleries.push(e)
         if (e.dead || (this.rank > 1 && tiny(e.kind)) || Math.abs(e.y - y) > 730) continue
         if (e.kind === 'mine' && e.y < 100 && this.clock < 45) continue
         this.entities.push(e)
@@ -502,15 +506,23 @@ export class World {
   }
   private crossing(x: number, y: number) {
     const t = this.titan
-    if (t && (t.dead || y < 1300 || Math.abs(t.y - y) > 650 || Math.abs(t.x - x) > 1300)) {
+    const volcanic = layerAt(y) === 6
+    if (
+      t &&
+      (t.dead ||
+        (t.kind === 'colossus') !== volcanic ||
+        y < 1300 ||
+        Math.abs(t.y - y) > 650 ||
+        Math.abs(t.x - x) > 1300)
+    ) {
       t.dead = true
       this.titan = undefined
       this.nextTitan = this.clock + (t.hp <= 0 ? 42 : 16)
     }
     if (this.titan || this.clock < this.nextTitan || y < 1300) return
-    const fish = [2, 5, 8].includes(layerAt(y)) !== (this.crossings++ % 2 === 1)
-    const e = this.spawn(fish ? 'leviathan' : 'colossus', x + this.dir * 570, y)
-    e.vx = -this.dir * (fish ? 104 : 80)
+    const borer = !volcanic
+    const e = this.spawn(borer ? 'centipede' : 'colossus', x + this.dir * 570, y)
+    e.vx = -this.dir * (borer ? 104 : 80)
     e.hp = 3
     e.cooldown = 2.4
     e.life = 50
@@ -584,6 +596,17 @@ export class World {
         e.dead = true
         continue
       }
+      if (giant(e.kind) || e.kind === 'mole') {
+        const trail = (e.burrow ??= [])
+        const last = trail.at(-1),
+          step = e.kind === 'mole' ? 8 : 28
+        const d = last ? Math.hypot(last.x - e.x, last.y - e.y) : 0
+        if (d > step * 5) trail.length = 0
+        if (!last || d >= step) {
+          trail.push({ x: e.x, y: e.y })
+          if (trail.length > 19) trail.shift()
+        }
+      }
       if (giant(e.kind)) {
         e.cooldown = Math.max(0, e.cooldown! - dt)
         if (!e.cooldown) {
@@ -591,6 +614,7 @@ export class World {
           e.y = e.base! + 12 * Math.sin(time * 1.6)
           if (Math.abs(e.x - x) > 640 && (e.x - x) * e.vx! > 0) {
             e.vx = -e.vx!
+            e.burrow = []
             e.base = y
             e.y = y
             e.cooldown = 2.4
@@ -609,7 +633,10 @@ export class World {
         const reach = e.kind === 'grub' ? 6 : air ? 70 : 38
         e.vx = (e.home! + reach * Math.sin(time * pace + phase) - e.x) * 2
         e.x += e.vx * dt
-        e.y += (e.base! + (air ? 17 : e.kind === 'grub' ? 2 : 0) * Math.sin(time * 3 + phase) - e.y) * dt * 2
+        if (footing[e.kind]) e.y += (e.base! - e.y) * dt * 2
+        else
+          e.y +=
+            (e.base! + (air ? 17 : e.kind === 'grub' ? 2 : 0) * Math.sin(time * 3 + phase) - e.y) * dt * 2
         if (e.kind === 'hover' || e.kind === 'walker') this.fire(e, dt, x, y)
         continue
       }

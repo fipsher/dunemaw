@@ -26,7 +26,7 @@ try {
   page.on('pageerror', (e) => errors.push(e.message))
   await page.goto('http://127.0.0.1:4186/')
   await page.locator('#start').tap()
-  await page.waitForFunction(async () => !!(await import('/src/atlas.ts')).sprite('leviathan'))
+  await page.waitForFunction(async () => !!(await import('/src/atlas.ts')).sprite('centipede'))
   await page.waitForTimeout(300)
   await page.screenshot({ path: '/tmp/dune-cells.png' })
   await page.evaluate(() => {
@@ -37,7 +37,7 @@ try {
   await page.screenshot({ path: '/tmp/dune-bugs.png' })
   for (const [name, depth, mass] of [
     ['wildlife', 9, 3],
-    ['angler', 4500, 145],
+    ['stonebreaker', 4500, 145],
     ['magma', 5800, 145],
   ]) {
     await page.evaluate(
@@ -58,6 +58,10 @@ try {
         if (t) {
           t.x = 10
           t.y = depth + 240
+          t.burrow = [
+            { x: 570, y: t.y },
+            { x: t.x, y: t.y },
+          ]
           t.cooldown = 0
           g.encounterView = 1
         }
@@ -81,6 +85,26 @@ try {
         ),
       )
   }
+  // Real movement and carving through solid granite, without a camera fixture.
+  await page.evaluate(async () => {
+    const g = window.currentRun()
+    const { World } = await import('/src/world.ts')
+    g.time = 0
+    g.mass = 32
+    g.bodyScale = g.naturalSize
+    g.encounterView = 0
+    g.layerIndex = 3
+    g.stats.drill = 120
+    g.world = new World(14)
+    g.m.teleport(-260, 2450)
+    g.lastX = g.m.x
+    g.lastY = g.m.y
+    g.trails.clear()
+    for (let i = 0; i < 260; i++) g.step(1 / 120, { x: 1, y: 0.7 * Math.sin(i / 41), boost: false })
+    if (!g.trails.size) throw new Error('No tunnel carved through granite')
+  })
+  await page.waitForTimeout(140)
+  await page.screenshot({ path: '/tmp/dune-bore.png' })
   await page.setViewportSize({ width: 320, height: 640 })
   await page.waitForTimeout(120)
   await page.screenshot({ path: '/tmp/dune-small.png' })

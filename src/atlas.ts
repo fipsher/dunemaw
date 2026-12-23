@@ -5,7 +5,7 @@ export function sheet(name: string) {
   return image
 }
 export const geologyArt = sheet('geology'),
-  cavernArt = sheet('caverns')
+  bedrockArt = sheet('bedrock')
 const frontier = sheet('frontier'),
   crusher = sheet('crusher'),
   fauna = sheet('fauna'),
@@ -18,7 +18,7 @@ const frames = {
   crab: [frontier, 834, 44, 414, 240],
   boar: [frontier, 6, 320, 405, 250],
   rhino: [frontier, 414, 320, 412, 250],
-  leviathan: [frontier, 832, 335, 422, 229],
+  centipede: [sheet('centipede'), 0, 120, 1983, 510],
   scout: [frontier, 3, 601, 390, 244],
   spider: [frontier, 407, 591, 393, 271],
   excavator: [frontier, 828, 605, 426, 245],

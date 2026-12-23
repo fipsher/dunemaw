@@ -125,10 +125,10 @@ try {
   })
   await page.waitForFunction(
     async () => {
-      const { sprite, geologyArt, cavernArt } = await import('/src/atlas.ts')
+      const { sprite, geologyArt, bedrockArt } = await import('/src/atlas.ts')
       return (
         geologyArt.naturalWidth &&
-        cavernArt.naturalWidth &&
+        bedrockArt.naturalWidth &&
         [
           'goat',
           'bird',

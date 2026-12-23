@@ -14,7 +14,7 @@ export const roster = {
   rhino: { rank: 5, width: 104, power: 0 },
   saw: { rank: 5, width: 104, power: 26 },
   walker: { rank: 6, width: 150, power: 40 },
-  leviathan: { rank: 6, width: 640, power: 0 },
+  centipede: { rank: 6, width: 640, power: 0 },
   colossus: { rank: 6, width: 580, power: 0 },
 } as const
 export type Frontier = keyof typeof roster
@@ -25,17 +25,30 @@ export function tiny(k: Kind) {
   return k === 'cell' || k === 'bug' || k === 'grub' || k === 'scout'
 }
 export function giant(k: Kind) {
-  return k === 'leviathan' || k === 'colossus'
+  return k === 'centipede' || k === 'colossus'
 }
 export function anatomy(e: Entity) {
-  const fish = e.kind === 'leviathan'
-  const width = fish ? roster.leviathan.width : roster.colossus.width
+  const borer = e.kind === 'centipede'
+  const width = borer ? roster.centipede.width : roster.colossus.width
   const side = (e.vx ?? 0) < 0 ? -1 : 1
   return {
     width,
-    height: fish ? 282 : 316,
-    x: e.x + side * width * (fish ? 0.25 : 0.14),
-    y: e.y - (fish ? 19 : 45),
-    name: fish ? 'Abyss angler' : 'Magma colossus',
+    height: borer ? 170 : 316,
+    x: e.x + side * width * (borer ? 0.185 : 0.14),
+    y: e.y - (borer ? 14 : 45),
+    name: borer ? 'Stonebreaker' : 'Magma colossus',
   }
+}
+
+// Feet and tracks meet a fixed floor. The same offsets drive cavern cutouts
+// and sprite placement, including when a machine changes direction.
+export const footing: Partial<Record<Kind, number>> = {
+  boar: 14,
+  scorpion: 10,
+  spider: 11,
+  crab: 19,
+  excavator: 15,
+  rhino: 30,
+  saw: 31,
+  walker: 56,
 }
