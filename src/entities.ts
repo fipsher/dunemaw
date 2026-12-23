@@ -1,3 +1,4 @@
+import { sprite } from './atlas.ts'
 import { layerAt } from './depth.ts'
 import type { Entity, Kind } from './world'
 
@@ -51,6 +52,221 @@ function glow(c: C, x: number, y: number, r: number, col: string) {
 function shadow(c: C, x: number, y: number, r: number) {
   oval(c, x, y, r, r * 0.18, '#45191638')
   oval(c, x, y, r * 0.72, r * 0.11, '#3b15184a')
+}
+function ibex(c: C, t: number, v: number, img: HTMLCanvasElement) {
+  const run = v > 23,
+    pace = t * (run ? 16 : 9),
+    stride = Math.min(1, v / 40)
+  const lift = stride * Math.max(0, -cos(2 * pace)) * 1.6
+  shadow(c, 0, 10.6, 13 - lift)
+  if (stride < 0.03) {
+    c.drawImage(img, -13, -16.5 + sin(2 * t) * 0.22, 26, 28)
+    return
+  }
+  c.translate(0, -lift)
+  // Forelimbs flex backwards at the wrist, rear hocks fold in the opposite direction.
+  for (const side of [-1, 1])
+    for (const end of [-1, 1]) {
+      const cycle = pace + (side < 0 ? PI : 0) + (end < 0 ? 2.45 : 0)
+      const hip = end === 1 ? 2 + side : -7.7 + side
+      const hoof = hip + end * 0.8 + sin(cycle) * stride * 5
+      const ground = 10.6 + lift - Math.max(0, cos(cycle)) * stride * 3.4
+      const knee = (hip + hoof) * 0.5 - end * (1.1 + stride * Math.max(0, cos(cycle)) * 0.9)
+      const coat = side > 0 ? '#ab7648' : '#63412c'
+      poly(
+        c,
+        [hip - 1.6, 0.5, hip + 1.8, 0.5, knee + 1, 6, hoof + 0.48, ground, hoof - 0.55, ground, knee - 1, 6],
+        coat,
+        '#372218',
+        0.37,
+      )
+      poly(
+        c,
+        [hip + 1.3, 1, knee + 0.85, 6, hoof + 0.4, ground, knee + 0.2, 6],
+        side > 0 ? '#f0c894' : '#945b39',
+      )
+      poly(
+        c,
+        [
+          hoof - 0.78,
+          ground - 0.85,
+          hoof + 0.55,
+          ground - 1,
+          hoof + 1.5,
+          ground + 0.45,
+          hoof - 0.8,
+          ground + 0.45,
+        ],
+        ink,
+      )
+    }
+  c.rotate(0.05 * sin(pace) * stride)
+  c.drawImage(img, 0, 0, img.width, img.height * 0.68, -13, -16.5, 26, 19.04)
+}
+function eagle(c: C, t: number, img: HTMLCanvasElement) {
+  // The wrist leads the outer primaries. Periodic glides break the wingbeat.
+  const phase = t * 9,
+    flap = Math.min(1, Math.max(0, 0.8 + sin(t * 1.6)))
+  function wing(far: boolean) {
+    const elbow = -2 - (4 + flap * sin(phase) * 5) * (far ? 0.63 : 1)
+    const tip = elbow - 2 - sin(phase - 0.65) * flap * 7
+    const x = far ? 4 : -3
+    const color = far ? '#433231' : '#875230'
+    poly(c, [5, 0, x + 1, elbow, x - 3, tip, x - 9, tip + 2, x - 7, elbow + 1, -5, 1], color, '#291923', 0.46)
+    for (let i = 0; i < 6; i++) {
+      const a = x - i * 1.45
+      poly(
+        c,
+        [a + 1, elbow, a - 3, tip + i * 0.45, a - 4.1, tip + 1.1 + i * 0.45, a - 1, elbow + 1],
+        i % 2 ? '#36242a' : '#53382b',
+      )
+    }
+    poly(c, [4, -1, x + 1, elbow, x - 6, elbow + 0.4, -4, 1], far ? '#593422' : '#ad7541')
+    poly(c, [4, -1, x + 1, elbow, x - 3, elbow, x, elbow + 1], '#f4c283')
+  }
+  wing(true)
+  c.drawImage(img, -15, -4.6, 30, 9.3)
+  wing(false)
+}
+function scarab(c: C, t: number, img: HTMLCanvasElement) {
+  shadow(c, 0, 5, 11)
+  for (const side of [-1, 1])
+    for (let i = -1; i <= 1; i++) {
+      const a = sin(t * 14 + side * 1.57 + i * PI)
+      const x = i * 6 + a * 1.5
+      poly(
+        c,
+        [i * 4, side * 3, x, side * 7, x + i * 4, side * (9 + a), x + 0.8, side * 6.2, i * 4 + 1, side * 3],
+        '#b88c41',
+        '#211922',
+        0.55,
+      )
+    }
+  c.save()
+  c.beginPath()
+  c.ellipse(-1, 0.1, 10.3, 5.8, 0, 0, PI * 2)
+  c.clip()
+  c.drawImage(img, -12, -9, 24, 18)
+  c.restore()
+  for (const side of [-1, 1]) {
+    c.beginPath()
+    c.moveTo(6, side * 1.3)
+    c.quadraticCurveTo(9, side * 3, 11, side * (4 + sin(t * 6)))
+    c.strokeStyle = '#ffdc78'
+    c.lineWidth = 0.65
+    c.stroke()
+  }
+}
+function smoke(c: C, x: number, y: number, t: number, size: number) {
+  for (let i = 0; i < 7; i++) {
+    const age = (t * 0.68 + i / 7) % 1
+    oval(
+      c,
+      x - age * size * 0.7,
+      y - age * size,
+      size * (0.06 + age * 0.16),
+      size * (0.07 + age * 0.18),
+      'rgba(42,33,35,' + 0.35 * (1 - age) + ')',
+    )
+  }
+}
+function wheelSpin(c: C, img: HTMLCanvasElement, x: number, y: number, r: number, a: number) {
+  c.save()
+  c.translate(x, y)
+  c.beginPath()
+  c.arc(0, 0, r, 0, 2 * PI)
+  c.clip()
+  c.rotate(a)
+  c.drawImage(img, -26 - x, -18 - y, 52, 37)
+  c.restore()
+}
+function fleetVehicle(c: C, e: Entity, t: number) {
+  const kind = e.kind
+  if (kind !== 'truck' && kind !== 'tank' && kind !== 'train' && kind !== 'heli' && kind !== 'factory')
+    return false
+  const img = sprite(kind)
+  if (!img) return false
+  const speed = abs(e.vx ?? 0)
+  const travel = (e.vx ?? 0) < 0 ? -e.x : e.x
+  if (kind === 'factory') {
+    shadow(c, 0, 37, 46)
+    smoke(c, 10, -41, t, 39)
+    smoke(c, 21, -34, t + 0.35, 26)
+    c.drawImage(img, -48, -42, 96, 80)
+    glow(c, 2, 8, 14, '#ffb22a')
+  } else if (kind === 'heli') {
+    c.rotate(Math.min(0.13, speed * 0.0008))
+    c.drawImage(img, -30, -14, 60, 29)
+    // A foreshortened disk and two pairs of blades spinning around the mast.
+    oval(c, 3, -13, 34, 2, '#24233340')
+    for (let j = 0; j < 2; j++) {
+      const a = t * 24 + (j * PI) / 2
+      const dx = 34 * cos(a),
+        dy = 1.5 * sin(a)
+      poly(c, [3 - dx, -13 - dy, 3 + dx, -13 + dy, 3 + dx, -12 + dy, 3 - dx, -12 - dy], '#181424cc')
+    }
+    c.save()
+    c.translate(-26, 0)
+    c.rotate(t * 32)
+    box(c, -6, -0.65, 12, 1.3, 0.3, ink)
+    box(c, -0.65, -6, 1.3, 12, 0.3, ink)
+    c.restore()
+    glow(c, -26, -10, 5, sin(t * 8) > 0.6 ? '#ff2616' : '#631414')
+    glow(c, 26, 5, 6, '#ffe9ae')
+  } else {
+    const truck = kind === 'truck',
+      tank = kind === 'tank'
+    const ground = truck ? 19 : tank ? 20 : 15
+    shadow(c, 0, ground, 29)
+    if (speed > 10) {
+      for (let i = 0; i < 5; i++) {
+        const f = (t * 2 + i * 0.2) % 1
+        oval(
+          c,
+          -16 - f * 23,
+          ground - 2 - 5 * f,
+          3 + 6 * f,
+          1 + 3 * f,
+          'rgba(215,158,88,' + 0.38 * (1 - f) + ')',
+        )
+      }
+    }
+    if (truck) {
+      c.drawImage(img, -26, -18, 52, 37)
+      if (speed > 0) for (const x of [-14.7, 11.3]) wheelSpin(c, img, x, 9.8, 8.35, travel / 9)
+      glow(c, 24, 0.7, 6, '#ffdc84')
+      if (sin(t * 9) > 0.15) glow(c, 18, -13, 5, '#ff9b23')
+    } else if (tank) {
+      c.drawImage(img, -28, -12, 62, 32)
+      for (let j = 0; j < 12; j++)
+        box(c, -21 + j * 3.4 + (((travel % 3.4) + 3.4) % 3.4), 18.3, 2, 0.8, 0, '#ccbda177')
+      glow(c, 8, -2, 4, '#ff3e1f')
+    } else {
+      c.drawImage(img, -31, -15, 62, 30)
+      glow(c, 24, 2, 9, '#ffe0a2')
+      glow(c, 21, -11, 6, '#ffcf6a')
+    }
+  }
+  return true
+}
+function tunneller(c: C, e: Entity, t: number) {
+  const boss = !!e.guardian
+  const img = sprite(boss ? 'guardian' : 'mole')
+  if (!img) return false
+  const s = e.r / 30
+  c.scale(s, s)
+  if (cos(Math.atan2(e.vy ?? 0, e.vx ?? 0)) < 0) c.scale(1, -1)
+  const color = boss ? '#cf49ff' : '#ff481b'
+  glow(c, -4, 0, 35, color)
+  c.drawImage(img, -35, -21, 70, 42)
+  c.globalCompositeOperation = 'lighter'
+  glow(c, boss ? -8 : -25, boss ? 0 : -6, 8 + sin(t * 10) * 1.5, color)
+  for (let i = 0; i < 4; i++) {
+    const x = 14 + 4 * i,
+      r = 8 - i * 1.6
+    oval(c, x, r * sin(t * 24 + i), 1.2, 0.7, '#ffedcd')
+  }
+  return true
 }
 function goat(c: C, t: number, v: number) {
   const alert = v > 25,
@@ -229,8 +445,12 @@ function cell(c: C) {
 }
 function gem(c: C) {
   poly(c, [-10, -3, -5, -9, 5, -9, 10, -3, 0, 10], '#24efe4', '#064060', 1.2)
-  poly(c, [-10, -3, 10, -3, 0, 10], '#028fc8')
-  poly(c, [-4, -3, 4, -3, 0, 10], '#42f7fb')
+  poly(c, [-10, -3, 10, -3, 0, 10], grad(c, -3, 13, ['#0177b6', '#03c2ee', '#baeaff']))
+  poly(c, [-10, -3, -5, -9, -3, -3], '#99ffff')
+  poly(c, [-3, -3, 1, -9, 4, -3], '#e1ffff')
+  poly(c, [4, -3, 10, -3, 0, 10], '#05769e')
+  poly(c, [-10, -3, 0, 10, -6, 0], '#7efaff')
+  poly(c, [-4, -3, 4, -3, 0, 10], grad(c, -3, 13, ['#f2ffff', '#42f7fb', '#039cdc']))
   poly(c, [-10, -3, -5, -9, -2, -9, -4, -3], white)
   poly(c, [4, -3, 5, -9, 10, -3], '#05adb8')
 }
@@ -323,25 +543,43 @@ export function drawEntity(c: C, e: Entity, t: number): void {
   }
   if (k === 'mole' || k === 'shot') c.rotate(Math.atan2(e.vy ?? 0, v))
   else if (v < -0.05) c.scale(-1, 1)
+  if (fleetVehicle(c, e, t + phase)) {
+    c.restore()
+    return
+  }
   switch (k) {
     case 'goat':
       c.translate(0, 10)
-      const scale = 0.94 + 0.12 * cos(phase)
+      const scale = 1.03 + 0.095 * cos(phase)
       c.scale(scale, scale)
       c.translate(0, -10)
-      goat(c, t + phase, abs(v))
+      const animal = sprite('goat')
+      if (animal) ibex(c, t + phase, abs(v), animal)
+      else goat(c, t + phase, abs(v))
       break
     case 'bird':
-      bird(c, t + phase)
+      const raptor = sprite('bird')
+      if (raptor) eagle(c, t + phase, raptor)
+      else bird(c, t + phase)
       break
     case 'bug':
-      beetle(c, t + phase)
+      const insect = sprite('bug')
+      if (insect) scarab(c, t + phase, insect)
+      else beetle(c, t + phase)
       break
     case 'battery':
     case 'crystal':
       c.translate(0, 1.6 * sin(t * 3 + phase))
       glow(c, 0, 0, 18 + sin(t * 4 + phase) * 3, k === 'battery' ? '#38e777' : '#16dcff')
       stamp(c, k, k === 'battery' ? cell : gem)
+      if (k === 'crystal') {
+        const glint = Math.max(0, cos(t * 3 + phase)) ** 12
+        if (glint > 0.02) {
+          c.translate(-4, -5)
+          c.scale(glint, glint)
+          poly(c, [0, -6, 1, -1, 6, 0, 1, 1, 0, 6, -1, 1, -6, 0, -1, -1], white)
+        }
+      }
       break
     case 'truck':
       stamp(c, k, truck)
@@ -372,9 +610,20 @@ export function drawEntity(c: C, e: Entity, t: number): void {
       stamp(c, k, barrel)
       break
     case 'rock':
-      oval(c, 1, 4, e.r * 1.08, e.r * 1.03, '#1709146e')
+      glow(c, 2, 6, e.r * 1.48, '#100d17')
       c.rotate(phase)
       c.scale(e.r / 34, e.r / 34)
+      const stone = sprite(layerAt(e.y) >= 3 && sin(phase) > 0 ? 'ore' : 'rock')
+      if (stone) {
+        for (let i = 0; i < 6; i++) {
+          const a = i * 2.39 + phase,
+            d = 32 + 4 * cos(i * 7 + phase),
+            r = 2 + 2 * sin(phase + i * 5)
+          c.drawImage(stone, d * cos(a) - r, d * sin(a) - r, r * 2, r * 2)
+        }
+        c.drawImage(stone, -35, -34, 70, 68)
+        break
+      }
       stamp(c, k, rock)
       if (layerAt(e.y) >= 3) {
         const ore = ['', '', '', '#ffc270', '#aba1bd', '#56d9ff', '#ff8239', '#ffde81', '#cb8cff'][
@@ -390,6 +639,7 @@ export function drawEntity(c: C, e: Entity, t: number): void {
       heli(c, t)
       break
     case 'mole':
+      if (tunneller(c, e, t)) break
       if (e.guardian) {
         c.scale(e.r / 33, e.r / 33)
         guardian(c, t, e.hp)

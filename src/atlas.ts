@@ -1,0 +1,43 @@
+// Source rectangles are in the original sheet's pixel coordinates.
+export function sheet(name: string) {
+  const image = new Image()
+  image.src = './art/' + name + '.webp'
+  return image
+}
+export const geologyArt = sheet('geology'),
+  cavernArt = sheet('caverns')
+const fauna = sheet('fauna'),
+  fleet = sheet('fleet'),
+  borers = sheet('borers')
+type Frame = [HTMLImageElement, number, number, number, number]
+const frames = {
+  goat: [fauna, 43, 9, 546, 577],
+  bird: [fauna, 651, 210, 661, 205],
+  bug: [fauna, 10, 667, 589, 491],
+  factory: [fauna, 603, 568, 709, 600],
+  truck: [fleet, 4, 112, 599, 431],
+  tank: [fleet, 622, 180, 632, 328],
+  heli: [fleet, 4, 766, 612, 299],
+  train: [fleet, 622, 766, 632, 299],
+  rock: [borers, 34, 80, 546, 521],
+  ore: [borers, 652, 79, 560, 515],
+  mole: [borers, 4, 780, 597, 342],
+  guardian: [borers, 606, 745, 648, 379],
+} satisfies Record<string, Frame>
+type Name = keyof typeof frames
+const sprites = new Map<Name, HTMLCanvasElement>()
+// Downsample once with high quality filtering to keep fine features legible at phone scale.
+export function sprite(key: Name) {
+  const ready = sprites.get(key)
+  if (ready) return ready
+  const [img, x, y, w, h] = frames[key]
+  if (!img.naturalWidth) return
+  const tile = document.createElement('canvas')
+  tile.width = key === 'factory' ? 320 : ['goat', 'bird', 'bug'].includes(key) ? 88 : 192
+  tile.height = Math.round((tile.width * h) / w)
+  const c = tile.getContext('2d')!
+  c.imageSmoothingQuality = 'high'
+  c.drawImage(img, x, y, w, h, 0, 0, tile.width, tile.height)
+  sprites.set(key, tile)
+  return tile
+}

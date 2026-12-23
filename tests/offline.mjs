@@ -49,6 +49,13 @@ try {
   await p.context().setOffline(true)
   await p.reload()
   await badge.getByText('Offline').waitFor({ timeout: 4000 })
+  await p.evaluate(async () => {
+    for (const name of ['geology', 'caverns', 'fleet', 'fauna', 'borers', 'horizon']) {
+      const img = new Image()
+      img.src = './art/' + name + '.webp'
+      await img.decode()
+    }
+  })
   await p.locator('#start').tap({ timeout: 3000 })
   await p.keyboard.down('ArrowUp')
   await p.waitForTimeout(500)

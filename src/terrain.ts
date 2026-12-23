@@ -1,8 +1,10 @@
+import { geologyArt, cavernArt, sheet } from './atlas.ts'
 import { strataLight, horizon } from './lighting.ts'
 import { layers, layerAt } from './depth.ts'
 import { save, type Game } from './game.ts'
 
 type Context = CanvasRenderingContext2D
+const backdrop = sheet('horizon')
 const rockArt = new Image()
 rockArt.src = './art/quarry.png'
 const { sin, cos, floor, PI } = Math
@@ -38,9 +40,10 @@ function tiles(
   height: number,
   sy: number,
   sh: number,
+  art = rockArt,
 ) {
-  if (!rockArt.naturalWidth) return
-  const width = (1536 * height) / sh
+  if (!art.naturalWidth) return
+  const width = art === backdrop ? 850 : (art.naturalWidth * height) / sh
   for (let i = floor((left - shift) / width); i * width + shift < left + w; i++) {
     c.save()
     c.translate(i * width + shift, y)
@@ -48,7 +51,7 @@ function tiles(
       c.translate(width, 0)
       c.scale(-1, 1)
     }
-    c.drawImage(rockArt, 0, sy, 1536, sh, -0.5, 0, width + 1, height)
+    c.drawImage(art, 0, sy, art.naturalWidth, sh, -0.5, 0, width + 1, height)
     c.restore()
   }
 }
@@ -214,9 +217,20 @@ function skyline(c: Context, g: Game, l: number, t: number, w: number, h: number
   const center = l + w * 0.5
   rect(c, l, t, w, h, '#0e3881')
   fade(c, l, -710, w, 447, '#0e3881', '#1261ba', '#239ff3')
-  tiles(c, l, w, center * 0.83 - 417, -266, 266, 0, 576)
-  // Feather the upper edge into the extended sky during tall leaps.
-  fade(c, l, -268, w, 62, '#239ff3', '#239ff38a', '#239ff300')
+  if (backdrop.naturalWidth) {
+    tiles(c, l, w, center * 0.83 - 425, -156, 156, 0, backdrop.naturalHeight, backdrop)
+    // Keep the extension opaque until it overlaps the panorama's upper edge.
+    const sky = c.createLinearGradient(0, -268, 0, -122)
+    sky.addColorStop(0, '#239ff3')
+    sky.addColorStop(0.79, '#549fd6')
+    sky.addColorStop(1, '#549fd600')
+    c.fillStyle = sky
+    c.fillRect(l, -268, w, 146)
+    fade(c, l, -110, w, 110, '#ffecbc00', '#ffdf9f77', '#fff1c7bb')
+  } else {
+    tiles(c, l, w, center * 0.83 - 417, -266, 266, 0, 576)
+    fade(c, l, -268, w, 62, '#239ff3', '#239ff38a', '#239ff300')
+  }
   const time = save.reduce ? 0 : g.time
   // Same 3200-unit bands as the world generator. Crossfade at their boundaries.
   const band = center / 3200,
@@ -249,7 +263,7 @@ function skyline(c: Context, g: Game, l: number, t: number, w: number, h: number
     const x = i * 730 + offset - 145
     if (zone(floor((x + 1600) / 3200)) !== 0) continue
     c.save()
-    c.globalAlpha = 0.55
+    c.globalAlpha = 0.28
     conveyor(c, x, time)
     c.restore()
   }
@@ -305,96 +319,59 @@ const strata = [
   ['#425047', '#1c1729', '#edca78'],
   ['#271438', '#090d25', '#bb68ff'],
 ]
-function deepDetail(c: Context, k: number, x: number, y: number, n: number) {
-  const [, shadow, edge] = strata[k]
-  const scale = hash(n)
+// Clip the two atlas rows separately. Distant cavern walls follow the camera
+// more slowly than solid rock, while each stratum's boundary stays world-locked.
+function cavern(c: Context, k: number, l: number, t: number, w: number, b: number, time: number) {
+  const img = k < 5 ? geologyArt : cavernArt
+  if (!img.naturalWidth) return false
+  const index = Math.max(0, k - 1) % 4
+  const sw = img.naturalWidth / 2,
+    sh = img.naturalHeight / 2
+  const sx = sw * (index % 2) + 5,
+    sy = sh * floor(index / 2) + 5
+  const h = b - t,
+    center = l + w / 2,
+    mid = t + h / 2
+  const start = layers[k].depth
+  const distant = k >= 3
+  const height = distant ? Math.max(592, h * 1.25) : layers[k + 1].depth - start
+  const width = height * (sw / sh)
+  // Anchor the parallax phase to a fixed world distance even as boost changes zoom.
+  const offset = distant
+    ? center - width * (0.45 + (center * 0.35) / ((592 * sw) / sh))
+    : center * 0.06 - width * 0.45
+  // Never vertically mirror gravity-dependent features like hanging cables or lava falls.
+  const top = distant ? mid - height / 2 - (height - h) * 0.46 * sin((mid - start - 200) / 425) : start
   c.save()
-  c.translate(x, y)
-  c.scale(0.55 + scale, 0.55 + scale)
-  if (k === 3) {
-    poly(c, edge + '31', -69, 12, -24, -20, 18, -15, 48, -37, 24, -8, -14, -13, -2, 7, -24, -6)
-    poly(c, shadow + '91', -14, -13, -2, 7, 24, -8)
-  } else if (k === 4) {
-    for (let i = 0; i < 5; i++) {
-      const a = i * 19 - 48,
-        h = hash(n + i) * 51
-      poly(c, shadow + '97', a, 34, a, -h, a + 10, -h - 6, a + 18, -h, a + 18, 34)
-      poly(c, edge + '2f', a, -h, a + 10, -h - 6, a + 18, -h, a + 8, -h + 6)
-      rect(c, a, -h, 1, h + 34, edge + '32')
+  c.globalAlpha = k === 0 ? 0.34 : k === 1 ? 0.83 : 0.96
+  for (let i = floor((l - offset) / width); offset + i * width < l + w; i++) {
+    c.save()
+    c.translate(offset + width * i, top)
+    if (i % 2) {
+      c.translate(width, 0)
+      c.scale(-1, 1)
     }
-  } else if (k === 5) {
-    for (let i = -1; i <= 1; i++) {
-      c.save()
-      c.rotate(i * 0.54)
-      const h = 21 + hash(i + n) * 33
-      poly(c, '#4368b673', -9, 7, -8, -h + 10, 1, -h, 9, -h + 13, 11, 7)
-      poly(c, '#7defff65', -9, 7, -8, -h + 10, 1, -h, 0, -h + 17, -4, 4)
-      poly(c, '#81baff6e', 0, -h + 17, 1, -h, 9, -h + 13)
-      c.restore()
+    c.drawImage(img, sx, sy, sw - 10, sh - 10, -0.5, 0, width + 1, height)
+    c.restore()
+  }
+  if (distant) {
+    c.globalAlpha = 1
+    rect(c, l, t, w, h, '#03081933')
+    // Dust, falling cinders and suspended spores are behind the gameplay plane.
+    const color = strata[k][2]
+    for (let j = 0; j < 68; j++) {
+      const u = hash(81 + j),
+        x = l + ((((u * w - center * 0.57 + time * (4 + u * 5)) % w) + w) % w)
+      const y =
+        t + ((((hash(j + 15) * h - mid * 0.52 + time * (k === 6 ? -48 : 9) * (u + 0.55)) % h) + h) % h)
+      c.globalAlpha = 0.25 + 0.22 * sin(j + time * 2)
+      rect(c, x, y, 1 + u, k === 6 ? 3 + u : 1 + u, color)
     }
-  } else if (k === 6) {
-    const glow = c.createRadialGradient(0, 0, 1, 0, 0, 68)
-    glow.addColorStop(0, '#ff440084')
-    glow.addColorStop(1, '#ff440000')
-    c.fillStyle = glow
-    c.fillRect(-68, -68, 136, 136)
-    c.rotate(scale * PI)
-    poly(
-      c,
-      '#e34e28aa',
-      -72,
-      -7,
-      -37,
-      -16,
-      -26,
-      4,
-      0,
-      -2,
-      18,
-      -20,
-      35,
-      -13,
-      64,
-      -18,
-      28,
-      -7,
-      15,
-      -14,
-      5,
-      4,
-      -32,
-      11,
-      -39,
-      -10,
-    )
-    poly(c, '#ffca5080', -55, -11, -37, -16, -26, 4, 0, -2, -29, 7, -39, -14)
-  } else if (k === 7) {
-    c.rotate((scale - 0.5) * 0.24)
-    for (const a of [-38, 18]) {
-      const h = 30 + hash(a + n) * 40
-      rect(c, a, -h, 20, h + 44, shadow + 'af')
-      rect(c, a + 1, -h, 3, h + 44, edge + '40')
-      for (let j = 0; j < 3; j++) rect(c, a - 3, -h + j * 12, 26, 3, edge + '61')
-      poly(c, edge + '76', a + 10, -h + 31, a + 15, -h + 42, a + 10, -h + 54, a + 5, -h + 42)
-    }
-    rect(c, -49, 37, 97, 8, shadow)
-    rect(c, -49, 37, 97, 2, edge + '66')
-  } else {
-    const glow = c.createRadialGradient(0, 0, 0, 0, 0, 68)
-    glow.addColorStop(0, '#5e3fc761')
-    glow.addColorStop(1, '#343cbe00')
-    c.fillStyle = glow
-    c.fillRect(-68, -68, 136, 136)
-    c.rotate(n)
-    for (let j = 0; j < 12; j++) {
-      c.rotate(PI / 6)
-      poly(c, edge + '24', -2, -14, 2, -18, 10, -54, 2, -32)
-    }
-    for (let j = 0; j < 8; j++) rect(c, hash(n + j) * 62 - 31, hash(n - j) * 60 - 30, 1, 1, '#deb6ff91')
   }
   c.restore()
+  return true
 }
-function geology(c: Context, l: number, t: number, w: number, b: number) {
+function geology(c: Context, l: number, t: number, w: number, b: number, time: number) {
   for (let k = layerAt(t); k <= layerAt(b); k++) {
     const depth = layers[k].depth
     const a = Math.max(t, depth),
@@ -414,21 +391,7 @@ function geology(c: Context, l: number, t: number, w: number, b: number) {
       dark + (k < 3 ? '90' : 'fc'),
     )
     if (end > depth + 800) rect(c, l, depth + 800, w, end - depth - 800, dark + 'fc')
-    if (k > 0 && k < 3)
-      for (let y = depth + 16; y < end; y += 24) {
-        for (let x = floor(l / 90) * 90; x < l + w; x += 90) {
-          const h = hash(x + y) * 11
-          poly(c, edge + '23', x, y, x + 56, y - h, x + 90, y, x + 90, y + 4, x + 56, y - h + 6, x, y + 4)
-        }
-      }
-    if (k >= 3) {
-      for (let i = floor(l / 184) - 1; i <= (l + w) / 184 + 1; i++) {
-        for (let j = floor(a / 152) - 1; j <= end / 152 + 1; j++) {
-          const n = i * 10007 + j
-          deepDetail(c, k, i * 184 + hash(n + 30) * 100, j * 152 + hash(n + 18) * 96, n)
-        }
-      }
-    }
+    cavern(c, k, l, t, w, b, time)
     if (k > 0 && a === depth) {
       for (let i = floor(l / 53); i * 53 < l + w; i++) {
         const x = i * 53,
@@ -453,7 +416,7 @@ function geology(c: Context, l: number, t: number, w: number, b: number) {
     c.restore()
   }
 }
-function soil(c: Context, l: number, t: number, w: number, b: number) {
+function soil(c: Context, l: number, t: number, w: number, b: number, time: number) {
   rect(c, l, Math.max(0, t), w, b - Math.max(0, t), '#51221d')
   for (let i = Math.max(0, floor(t / 240)); i * 240 < b; i++) {
     const y = 240 * i
@@ -466,15 +429,23 @@ function soil(c: Context, l: number, t: number, w: number, b: number) {
     tiles(c, l, w, 0, y, 240, 584, 438)
     c.restore()
   }
-  geology(c, l, t, w, b)
-  strataLight(c, l, t, w, b)
+  geology(c, l, t, w, b, time)
+  c.save()
+  c.globalAlpha = 0.8
+  if (b > layers[3].depth) {
+    c.beginPath()
+    c.rect(l, 0, w, layers[3].depth)
+    c.clip()
+  }
+  if (t < layers[3].depth) strataLight(c, l, t, w, b)
+  c.restore()
   // Mineral streaks and fractured stones are anchored to the ground.
   for (let i = floor(l / 40) - 1; i * 40 < l + w + 20; i++) {
     const x = i * 40
     for (let j = Math.max(0, floor(t / 79) - 1); j * 79 < b + 20; j++) {
       const key = i + 711 * j,
         y = 15 + 79 * j + hash(key) * 61
-      if (y < t - 20 || y > b + 20) continue
+      if (y < t - 20 || y > b + 20 || y >= layers[2].depth) continue
       const a = x + hash(key + 10) * 37,
         r = 2 + hash(key - 61) * 8
       poly(
@@ -589,7 +560,7 @@ export function drawTerrain(c: Context, g: Game, left: number, top: number, w: n
     c.beginPath()
     c.rect(left, 0, w, b)
     c.clip()
-    soil(c, left, top, w, b)
+    soil(c, left, top, w, b, save.reduce ? 0 : g.time)
     tunnels(c, g, left, top, w, b)
   }
   c.restore()

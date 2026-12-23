@@ -577,7 +577,12 @@ function text(id: string, msg: string | number) {
 function hud() {
   const m = g.m
   text('points', g.score.toLocaleString())
-  text('zone', g.world.biome.toUpperCase() + '  ·  ' + clock(g.time))
+  text(
+    'zone',
+    (m.y >= layers[1].depth ? layers[layerAt(m.y)].name : g.world.biome).toUpperCase() +
+      '  ·  ' +
+      clock(g.time),
+  )
   text('level', g.level + ' · ' + Math.max(0, Math.floor(m.y)) + 'm')
   text('loot', g.gems)
   for (const [i, n] of [g.armor, g.energy].entries()) {
@@ -653,7 +658,7 @@ function render() {
   for (const e of g.world.entities) {
     if (e.dead || e.x < x - 100 || e.x > x + w + 100 || e.y < y - 100 || e.y > y + h + 100) continue
     warning(c, e, g)
-    drawEntity(c, e, g.time)
+    drawEntity(c, e, save.reduce ? 0 : g.time)
     if (['tank', 'truck', 'train', 'heli', 'factory', 'mole', 'rock'].includes(e.kind)) {
       const req = g.requirements(e),
         rock = e.kind === 'rock',

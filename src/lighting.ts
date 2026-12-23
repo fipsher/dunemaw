@@ -86,7 +86,7 @@ function halo(c: C, x: number, y: number, r: number, color: string) {
 }
 export function horizon(c: C, l: number, t: number, w: number, time: number, night: number) {
   const x = l + w * 0.73 + sin(time * 0.023) * w * 0.09,
-    y = -122 + 42 * sin(time * 0.046)
+    y = -136 + 5 * sin(time * 0.046)
   c.save()
   c.beginPath()
   c.rect(l, t, w, -t)
@@ -105,7 +105,7 @@ export function horizon(c: C, l: number, t: number, w: number, time: number, nig
   const rays = c.createLinearGradient(0, y, 0, 0)
   rays.addColorStop(0, '#fff9d8')
   rays.addColorStop(1, '#ffdea500')
-  c.globalAlpha = 0.22
+  c.globalAlpha = 0.09
   for (let j = 0; j < 5; j++) {
     const dx = -125 + 54 * j
     c.beginPath()

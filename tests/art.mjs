@@ -1,0 +1,111 @@
+import { chromium } from 'playwright'
+import { createServer } from 'vite'
+import assert from 'node:assert/strict'
+
+// Fixed camera shots of every stratum and all moving silhouettes without touching a player save.
+const server = await createServer({ server: { host: '127.0.0.1', port: 4183, strictPort: true } })
+await server.listen()
+const browser = await chromium.launch({ channel: 'chrome', args: ['--disable-gpu'] })
+try {
+  const page = await browser.newPage({ viewport: { width: 844, height: 390 } })
+  const errors = []
+  page.on('pageerror', (e) => errors.push(e.message))
+  await page.goto('http://127.0.0.1:4183/')
+  await page.evaluate(async () => {
+    const { Game } = await import('/src/game.ts'),
+      { layers } = await import('/src/depth.ts'),
+      { drawEntity } = await import('/src/entities.ts'),
+      { drawTerrain } = await import('/src/terrain.ts'),
+      { drawWorm } = await import('/src/worm.ts'),
+      { workLight, finishFrame } = await import('/src/lighting.ts')
+    const cv = document.createElement('canvas')
+    document.body.replaceChildren(cv)
+    cv.width = 844
+    cv.height = 390
+    const c = cv.getContext('2d')
+    window.shot = (index) => {
+      const g = new Game(93),
+        y = layers[index].depth + 225
+      g.m.teleport(0, y)
+      g.time = 1.27
+      g.m.step(
+        0,
+        { x: 1, y: 0, boost: false },
+        { size: 1, speed: 1, turn: 1, energy: 100, free: false, deep: true, segments: 10 },
+        () => false,
+      )
+      g.world.step(0, 0, y, 1, 0)
+      c.setTransform(1, 0, 0, 1, 360, 195 - y)
+      drawTerrain(c, g, -360, y - 195, 844, 390)
+      workLight(c, g)
+      for (const e of g.world.entities)
+        if (Math.abs(e.y - y) < 225 && Math.abs(e.x) < 510) drawEntity(c, e, g.time)
+      drawWorm(c, g.m.points, g.time, false, false, 1, '')
+      finishFrame(c, g)
+    }
+    window.sheet = (t) => {
+      c.resetTransform()
+      c.fillStyle = '#665042'
+      c.fillRect(0, 0, 844, 390)
+      const kinds = ['goat', 'bird', 'bug', 'truck', 'tank', 'heli', 'train', 'mole']
+      for (const [i, kind] of kinds.entries()) {
+        c.save()
+        c.translate(106 + (i % 4) * 210, i < 4 ? 110 : 301)
+        c.scale(3, 3)
+        drawEntity(
+          c,
+          {
+            kind,
+            x: 0,
+            y: 0,
+            phase: 1,
+            vx: 46,
+            hp: 3,
+            r: { train: 21, tank: 20, heli: 19, mole: 28 }[kind] || 10,
+          },
+          t,
+        )
+        c.restore()
+      }
+    }
+  })
+  await page.waitForFunction(
+    async () => {
+      const { sprite, geologyArt, cavernArt } = await import('/src/atlas.ts')
+      return (
+        geologyArt.naturalWidth &&
+        cavernArt.naturalWidth &&
+        [
+          'goat',
+          'bird',
+          'bug',
+          'truck',
+          'tank',
+          'heli',
+          'train',
+          'mole',
+          'factory',
+          'guardian',
+          'rock',
+          'ore',
+        ].every((k) => sprite(k))
+      )
+    },
+    null,
+    { timeout: 10000 },
+  )
+  await page.waitForTimeout(350)
+  for (let i = 1; i <= 8; i++) {
+    await page.evaluate((i) => window.shot(i), i)
+    await page.screenshot({ path: '/tmp/dune-depth-' + i + '.png' })
+  }
+  await page.evaluate(() => {
+    for (let i = 0; i < 60; i++) window.sheet(i / 60)
+  })
+  await page.screenshot({ path: '/tmp/dune-sheet.png' })
+  assert.deepEqual(errors, [])
+  console.log('Rendered all 8 subsurface layers and 60 frames of creatures and vehicles')
+} finally {
+  await browser.close()
+  await server.close()
+}
