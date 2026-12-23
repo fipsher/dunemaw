@@ -82,3 +82,64 @@ test('the first Iron Mole locks one lane and gives a smaller worm time to escape
   assert.equal(e.y, 290)
   assert.equal(e.chargeLane, undefined)
 })
+
+const dive = { x: 0, y: 1, boost: false }
+
+function secondStrike() {
+  const g = approach(4)
+  const p = g.predators
+  assert.match(p.alert, /Dodge twice/)
+  const first = [p.toX, p.toY]
+  for (let i = 0; i < 100 && p.phase === 'aim'; i++) g.step(1 / 60, dive)
+  assert.equal(p.phase, 'lunge')
+  for (let i = 0; i < 30 && p.phase === 'lunge'; i++) g.step(1 / 60, dive)
+  assert.equal(p.phase, 'aim')
+  assert.match(p.alert, /Second strike/)
+  assert.deepEqual([p.fromX, p.fromY], first)
+  assert.ok(p.until - g.time >= 0.8)
+  assert.equal(g.armor, 100)
+  return g
+}
+
+test('a missed iguana pounce locks a second dodgeable lane', () => {
+  for (const dodge of [false, true]) {
+    const g = secondStrike()
+    const p = g.predators
+    const target = [p.toX, p.toY]
+    for (let i = 0; i < 90; i++) g.step(1 / 60, dodge ? { ...coast, x: -1 } : dive)
+    assert.deepEqual([p.toX, p.toY], target)
+    assert.equal(p.phase, 'recover')
+    assert.equal(g.armor, dodge ? 100 : 82)
+  }
+})
+
+test('a successful iguana pounce ends the attack', () => {
+  const g = approach(4)
+  for (let i = 0; i < 90; i++) g.step(1 / 60, coast)
+  assert.equal(g.armor, 82)
+  assert.equal(g.predators.phase, 'recover')
+})
+
+test('growth and an in-range Pulse can interrupt the second strike', () => {
+  const g = secondStrike()
+  g.mass = 400
+  g.step(1 / 60, dive)
+  assert.equal(g.predators.phase, 'prey')
+
+  const h = secondStrike()
+  const e = h.predators.actor
+  for (let i = 0; i < 80 && Math.hypot(e.x - h.m.x, e.y - h.m.y) > h.pulseRadius; i++) h.step(1 / 60, dive)
+  assert.equal(h.predators.phase, 'lunge')
+  h.pulse()
+  assert.ok(e.stunnedUntil > h.time)
+  for (let i = 0; i < 30; i++) h.step(1 / 60, dive)
+  assert.equal(h.predators.phase, 'recover')
+  assert.equal(h.armor, 100)
+})
+
+test('escaping beyond the iguana’s reach prevents a second pounce', () => {
+  const g = approach(4)
+  for (let i = 0; i < 90; i++) g.step(1 / 60, { ...dive, y: -1 })
+  assert.equal(g.armor, 100)
+  assert.equal(g.predators.phase, 'recover')
+})

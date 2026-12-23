@@ -34,7 +34,7 @@ Offline caching works after a successful visit via HTTPS or localhost. Phones us
 
 Steer through cell clusters. At Size 2, look for larvae among the roots around 65–105 m. Hunt insects in the fungal beds, rodents in fossil galleries and lizards in the rust dens. At Size 6, dive beyond 600 m for stingers or return to the surface for wildlife. A green ripple points toward prey when the nearby patch runs out.
 
-Hunters stalk the worm at Sizes 2–5. When the red path appears, dodge sideways or stun the hunter with Pulse. Grow to its size and eat it to recover 12 armor.
+Hunters stalk the worm at Sizes 2–5. When the red path appears, dodge sideways or stun the hunter with Pulse. At Size 4, the Spiny iguana can strike again if its first lunge misses. Watch for a second red path and turn across it. Grow to the hunter’s size and eat it to recover 12 armor.
 
 Food alone grows the worm. The halfway mark opens the late phase of each size. A pack of prey can appear ahead in suitable terrain.
 

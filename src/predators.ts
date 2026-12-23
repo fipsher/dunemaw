@@ -21,6 +21,7 @@ export class Predators {
   private count = 0
   private wait = 4
   private attacks = 0
+  private strike: 'single' | 'first' | 'second' = 'single'
   private side = 1
   constructor(seed: number) {
     this.side = seed % 2 ? 1 : -1
@@ -30,12 +31,31 @@ export class Predators {
   }
   get alert() {
     if (!this.actor || this.actor.dead) return ''
+    if (this.danger && this.strike === 'second') return 'Second strike · Dodge again!'
+    if (this.danger && this.strike === 'first') return 'Iguana · Dodge twice!'
     if (this.danger) return this.teachPulse ? 'Dodge sideways or tap Pulse!' : 'Dodge the red path!'
     if (this.phase === 'stalk')
       return this.teachPulse && !this.attacks
         ? this.actor.variant + ' · Pulse to stun'
         : this.actor.variant + ' is stalking you'
     return ''
+  }
+  contact() {
+    if (this.strike === 'first') this.strike = 'single'
+  }
+  private aim(g: Game, e: Entity, followUp: boolean) {
+    this.phase = 'aim'
+    // Only the adult iguana can retry its opening pounce.
+    const opening = e.kind === 'scorpion' && e.stage === 5 && e.form === 3 && !this.attacks
+    this.strike = followUp ? 'second' : opening ? 'first' : 'single'
+    this.windup = followUp ? 0.85 : 1.12 - 0.08 * (g.rank - 2)
+    this.until = g.time + this.windup
+    this.fromX = e.x
+    this.fromY = e.y
+    const predict = this.windup + dash * 0.72
+    this.toX = e.x + (g.m.x + g.m.vx * predict - e.x) / 0.72
+    this.toY = Math.max(e.r, Math.min(599, e.y + (g.m.y + g.m.vy * predict - e.y) / 0.72))
+    e.vx = (this.toX - e.x) / dash
   }
   private clear() {
     this.actor = undefined
@@ -132,15 +152,7 @@ export class Predators {
       e.x += e.vx * dt
       e.y += (flank - e.y) * 2.4 * dt
       if (time < this.until || m.boosting || m.y < 12 || m.y > 598) return
-      this.phase = 'aim'
-      this.windup = 1.12 - 0.08 * (rank - 2)
-      this.until = time + this.windup
-      this.fromX = e.x
-      this.fromY = e.y
-      const predict = this.windup + dash * 0.72
-      this.toX = e.x + (m.x + m.vx * predict - e.x) / 0.72
-      this.toY = Math.max(e.r, Math.min(599, e.y + (m.y + m.vy * predict - e.y) / 0.72))
-      e.vx = (this.toX - e.x) / dash
+      this.aim(g, e, false)
     }
     if (this.phase === 'aim' && time >= this.until) {
       this.phase = 'lunge'
@@ -152,6 +164,18 @@ export class Predators {
       e.x = this.fromX + (this.toX - this.fromX) * t
       e.y = this.fromY + (this.toY - this.fromY) * t
       if (time >= this.until) {
+        // A boost or a long escape breaks the combo. Lock a fresh lane only
+        // after the first strike ends, with its own full warning.
+        if (
+          this.strike === 'first' &&
+          !m.boosting &&
+          m.y >= 12 &&
+          m.y <= 598 &&
+          Math.hypot(m.x - e.x, m.y - e.y) <= scale * 2.5
+        ) {
+          this.aim(g, e, true)
+          return
+        }
         this.phase = 'recover'
         this.until = time + 1.8
       }
