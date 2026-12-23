@@ -92,7 +92,13 @@ export function shelter(e: Entity, x: number, y: number, time: number, dt: numbe
   e.y = guest.y
 }
 
-function visitNeighbor(e: Entity, side: number, time: number, galleries: Entity[], damage: Destruction) {
+export function visitNeighbor(
+  e: Entity,
+  side: number,
+  time: number,
+  galleries: Entity[],
+  damage: Destruction,
+) {
   const den = e.colony!
   let nearest: Entity | undefined
   let distance = 235
@@ -112,6 +118,7 @@ function visitNeighbor(e: Entity, side: number, time: number, galleries: Entity[
   let count = 0
   for (const other of galleries) {
     if (other.dead || other === e) continue
+    if (other.colony === room && other.activity) return false
     if (other.colony === room) count++
     const dest = other.refuge?.x ?? (other.escape?.crossing ? other.escape.to : undefined)
     if (dest !== undefined && Math.abs(dest - room.x) < span && Math.abs(other.base! - room.y) < 40)

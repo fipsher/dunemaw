@@ -1068,10 +1068,23 @@ export function drawEntity(
           : v
     if (e.escape) {
       c.scale(Math.sign(e.escape.to - e.escape.from), 1)
-      c.rotate(Math.max(-0.55, Math.min(0.55, pose.pitch)))
-    } else if (facing < 0) c.scale(-1, 1)
+      const incline = e.activity ? 1.18 : 0.55
+      c.rotate(Math.max(-incline, Math.min(incline, pose.pitch)))
+    } else if ((e.activity ? (e.facing ?? facing) : facing) < 0) c.scale(-1, 1)
     if (crawler) c.rotate(pose.pitch)
   } else if (v < -0.05 && k !== 'cell') c.scale(-1, 1)
+  const contact = t - (e.impactAt ?? -1)
+  if (contact >= 0 && contact < 0.42) {
+    c.save()
+    c.globalAlpha *= 1 - contact / 0.42
+    for (let i = 0; i < 18; i++) {
+      const dx = Math.sin(i * 18.1) * contact * 32
+      const dy = Math.cos(i * 44.6) * contact * 20
+      c.fillStyle = i % 2 ? '#ffdc87' : '#d18b4a'
+      c.fillRect(dx, dy + 5 * contact, 0.65, 0.45)
+    }
+    c.restore()
+  }
   if (drawFauna(c, e, t, pose, attack?.brace, lamp)) {
     c.restore()
     if (e.escape) digging(c, e, t, true)

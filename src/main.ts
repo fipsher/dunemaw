@@ -821,6 +821,16 @@ function combatCues(visible: Entity[], px: number, left: number, top: number, w:
       label(e.x, y - 18 * px, 'HUNT · +12 ARMOR', hue)
     }
     if (!duel && !danger && (e.x < left || e.x > left + w || y < top || y > top + h)) continue
+    if (e.activity && e.activity !== 'Returning' && !duel && !danger && !stunned) {
+      if (
+        e.activity !== 'Fleeing' &&
+        e.activity !== 'Defending' &&
+        e.activity !== 'Retreating' &&
+        (e.activity !== 'Clash' || e.passage?.crossing)
+      )
+        label(e.x, y - 16 * px, e.activity.toUpperCase(), e.activity === 'Claimed' ? '#ffdc72' : '#ffb478')
+      continue
+    }
     if (g.rank <= 6 && !duel && !danger && e.stage && e.stage < g.rank && g.hunger >= 25) continue
     if (!duel && !danger && hunt++ >= 5) continue
     c.save()

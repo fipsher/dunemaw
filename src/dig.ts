@@ -51,23 +51,35 @@ export function passage(c: Context, e: Entity, time: number) {
   const route = e.passage!
   if (route.crossing) {
     const { y } = route.crossing
-    const fade = Math.min(1, (route.start + route.duration + 0.6 - time) / 0.6, (time - route.start) * 4)
+    const fade = Math.min(
+      1,
+      ((route.end ?? route.start + route.duration) + 0.6 - time) / 0.6,
+      (time - route.start) * 4,
+    )
     if (fade <= 0) return
     c.save()
     c.globalAlpha *= fade
     const rock = sprite('rock', 96)
-    const length = Math.abs(route.to - route.from)
+    const length = Math.hypot(route.to - route.from, route.crossing.targetY - y)
+    if (length < 1) {
+      c.restore()
+      return
+    }
+    const slope = Math.atan2(route.crossing.targetY - y, route.to - route.from)
+    const across = (u: number, h: number) => {
+      const a = point(route, route.start + route.duration * u)
+      const offset = h * (Math.sign(route.to - route.from) || 1)
+      return [a.x - Math.sin(slope) * offset, y + a.y + Math.cos(slope) * offset] as const
+    }
     const count = Math.ceil(length * 1.6)
     const rim = new Path2D()
     const floor = new Path2D()
     for (let i = 0; i <= count; i++) {
-      const a = point(route, route.start + (route.duration * i) / count)
-      rim.lineTo(a.x, y + a.y - 8 - noise(i) * 3 - 2 * Math.sin(i * 0.35))
-      floor.lineTo(a.x, y + a.y + 9.7 + noise(i + 2) * 0.7)
+      rim.lineTo(...across(i / count, -8 - noise(i) * 3 - 2 * Math.sin(i * 0.35)))
+      floor.lineTo(...across(i / count, 9.7 + noise(i + 2) * 0.7))
     }
     for (let i = count; i >= 0; i--) {
-      const a = point(route, route.start + (route.duration * i) / count)
-      rim.lineTo(a.x, y + a.y + 10 + noise(i))
+      rim.lineTo(...across(i / count, 10 + noise(i)))
     }
     rim.closePath()
     const shade = c.createLinearGradient(route.from, 0, route.to, 0)
@@ -81,11 +93,10 @@ export function passage(c: Context, e: Entity, time: number) {
     c.stroke(rim)
     if (rock) {
       for (let i = 1; i < count; i++) {
-        const a = point(route, route.start + (route.duration * i) / count)
         const r = 0.7 + noise(i + 7) * (i % 2 ? 3 : 1.55)
         const dy = i % 2 ? -10 - 2 * Math.sin(i * 0.35) : 11
         c.save()
-        c.translate(a.x, y + a.y + dy)
+        c.translate(...across(i / count, dy))
         c.rotate(i * 2.7)
         c.globalAlpha *= 0.48 + noise(i + 2) * 0.5
         c.drawImage(rock, -r, -r, r * 2, r * 2)

@@ -748,7 +748,18 @@ export function drawTerrain(c: Context, g: Game, left: number, top: number, w: n
     fineSand(c, left, top, w, b, g.size)
     burrows(c, g)
     tunnels(c, g, left, top, w, b)
-    for (const e of g.world.galleries) if (e.passage?.crossing) passage(c, e, g.time)
+    for (const e of g.world.galleries) {
+      const p = e.passage
+      if (!p?.crossing) continue
+      if (
+        Math.max(p.from, p.to) < left - 20 ||
+        Math.min(p.from, p.to) > left + w + 20 ||
+        Math.max(p.crossing.y, p.crossing.targetY) < top - 25 ||
+        Math.min(p.crossing.y, p.crossing.targetY) > b + 25
+      )
+        continue
+      passage(c, e, g.time)
+    }
     mineGalleries(c, g, left, top, w, b)
     for (const e of g.world.galleries)
       if (e.passage && !e.passage.crossing && e.home! > left - 160 && e.home! < left + w + 160)

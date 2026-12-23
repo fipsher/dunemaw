@@ -69,6 +69,8 @@ export class Ecology {
     e.y = e.base!
     e.vx = e.vy = 0
     e.arriving = false
+    e.activity = undefined
+    e.impactAt = undefined
     e.reaction = undefined
     e.escape = undefined
     e.refuge = undefined

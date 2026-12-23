@@ -88,6 +88,8 @@ export function drawFauna(
   }
   const breath = t && pose ? (1 - pose.effort) * 0.023 * Math.sin(t * 3 + (e.phase ?? 0)) : 0
   const mode = e.reaction?.mode
+  if (e.activity === 'Clash' || e.activity === 'Hunting') brace = 0.9
+  if (e.activity === 'Feeding') brace = 0.65 + 0.5 * Math.sin(13 * t)
   const stance = mode === 'alert' ? 0.09 : mode === 'brace' ? -0.16 : mode === 'flee' ? -0.05 : 0
   c.scale(unit, unit * (1 + breath + stance - 0.12 * brace))
   function paint(img: HTMLImageElement | HTMLCanvasElement) {

@@ -1,3 +1,4 @@
+import { FoodChain, type Activity } from './foodchain.ts'
 import { fitRooms, center } from './layout.ts'
 import { react, runEscape, shelter, type Escape, type Reaction } from './instinct.ts'
 import { Destruction, roofHeight } from './destruction.ts'
@@ -56,6 +57,9 @@ export type Entity = {
   colony?: Colony
   arriving?: boolean
   roomSpan?: number
+  facing?: number
+  activity?: Activity
+  impactAt?: number
   reaction?: Reaction
   escape?: Escape
   passage?: Escape
@@ -164,6 +168,7 @@ export class World {
   private first = NaN
   private last = NaN
   readonly damage = new Destruction()
+  private foodChain = new FoodChain()
   private ecology = new Ecology()
   private launchClearance = new Set<string>()
   private removed = new Set<string>()
@@ -461,7 +466,12 @@ export class World {
       for (const e of chunk) {
         if (e.base! > 0 && footing[e.kind] && !this.launchClearance.has(e.id)) this.galleries.push(e)
         if (e.colony && tiny(e.kind)) this.pockets.push(e)
-        if (e.dead && !this.alarm && !this.activeGuardian) {
+        if (
+          e.dead &&
+          !this.alarm &&
+          !this.activeGuardian &&
+          !(e.colony && this.foodChain.claimed(e.colony))
+        ) {
           const wrecked = this.damage.get(e)?.wrecked
           if (wrecked === undefined || this.clock >= wrecked + 70) this.ecology.revisit(e, this.clock, x, y)
         }
@@ -470,7 +480,8 @@ export class World {
           (e.stage !== undefined && e.stage < this.rank - 2) ||
           Math.abs(e.y - y) > 730 ||
           (e.colony &&
-            (Math.abs((e.refuge || e.escape ? e.x : e.home!) - x) > 280 || Math.abs(e.base! - y) > 340)) ||
+            (Math.abs((e.refuge || e.escape || e.activity ? e.x : e.home!) - x) > 280 ||
+              Math.abs(e.base! - y) > 340)) ||
           (tiny(e.kind) && Math.abs(e.x - x) > 340)
         )
           continue
@@ -792,8 +803,9 @@ export class World {
         !(e.kind === 'train' && e.life !== undefined && Math.abs(e.x - x) > 2200),
     )
     this.load(x, y)
+    this.foodChain.step(this, time, dt, x, y)
     for (const e of this.entities) {
-      if (e === this.activeGuardian) continue
+      if (e.dead || e.activity || e === this.activeGuardian) continue
       const dx = x - e.x,
         dy = y - e.y,
         dist = Math.hypot(dx, dy)
