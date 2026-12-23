@@ -1,0 +1,148 @@
+export type Point = { x: number; y: number }
+type Input = Point & { boost: boolean }
+type Tuning = {
+  size: number
+  segments: number
+  turn: number
+  speed: number
+  free: boolean
+  energy: number
+}
+type Blocked = (x: number, y: number, boosting: boolean) => boolean
+
+const clamp = (x: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, x))
+const follow = (x: number, goal: number, rate: number, dt: number) => goal + (x - goal) * Math.exp(-rate * dt)
+const angleTo = (a: number, b: number) => Math.atan2(Math.sin(b - a), Math.cos(b - a))
+
+export class Motion {
+  x = 0
+  y = 40
+  angle = 0
+  speed = 155
+  vx = 155
+  vy = 0
+  boosting = false
+  cooldown = 0
+  camera = { x: 0, y: 0, zoom: 1 }
+  points: Point[] = [{ x: 0, y: 40 }]
+
+  private thrust = 0
+  private recovery = 0
+  private ascent = 0
+  // Newest sample first. Store a longer path than the visible body so upgrades
+  // can extend the tail without abruptly straightening the last few segments.
+  private path: Point[] = [{ x: 0, y: 40 }]
+
+  step(dt: number, input: Input, opts: Tuning, blocked: Blocked): void {
+    this.cooldown = Math.max(0, this.cooldown - dt)
+    this.recovery = Math.max(0, this.recovery - dt)
+    if (opts.free) {
+      this.thrust = this.cooldown = 0
+    } else if (input.boost && this.cooldown <= 0 && this.thrust <= 0 && opts.energy > 0) {
+      this.thrust = 0.7
+    }
+    const ignition = !this.boosting && (opts.free || this.thrust > 0)
+    this.boosting = opts.free || this.thrust > 0
+    if (this.thrust > 0 && (this.thrust -= dt) <= 1e-8) {
+      this.thrust = 0
+      this.cooldown = 3
+    }
+
+    const stick = Math.min(1, Math.hypot(input.x, input.y))
+    const steering = stick > 0.08 && !this.recovery
+    const heading = steering ? Math.atan2(input.y, input.x) : this.angle
+    if (this.y >= 0) {
+      // Limit angular velocity rather than interpolating unit vectors, which
+      // would stall on an exact 180-degree reversal.
+      const turn = ((this.boosting ? 2.85 : 4.65) * opts.turn * dt) / Math.sqrt(opts.size)
+      this.angle += clamp(angleTo(this.angle, heading), -turn, turn)
+      const cruise = 155 * (steering ? 0.55 + 0.45 * stick : 1)
+      const target = (this.boosting ? 275 : cruise) * opts.speed
+      this.speed = follow(this.speed, target, this.boosting ? 14 : 7, dt)
+      this.vx = this.speed * Math.cos(this.angle)
+      this.vy = this.speed * Math.sin(this.angle)
+    } else {
+      // A single impulse on ignition permits midair corrections, never hovering.
+      if (ignition) {
+        this.vx += 105 * Math.cos(heading)
+        this.vy = Math.max(-345, this.vy + 105 * Math.sin(heading))
+      }
+      if (steering) {
+        this.vx = follow(this.vx, input.x * 195 * opts.speed, 1.65, dt)
+        this.vy += input.y * 115 * dt
+      }
+      this.vy = Math.min(420, this.vy + 340 * dt)
+      this.speed = Math.hypot(this.vx, this.vy)
+      this.angle = Math.atan2(this.vy, this.vx)
+    }
+
+    // Sweep in short steps so a fast re-entry cannot skip thin obstacles.
+    const n = Math.max(1, Math.ceil((this.speed * dt) / 2))
+    for (let i = 0; i < n; i++) {
+      const x = this.x + (this.vx * dt) / n,
+        y = this.y + (this.vy * dt) / n
+      if (y >= 720 || (y >= 0 && blocked(x, y, this.boosting))) {
+        const wall = y < 720 && blocked(x, this.y, this.boosting)
+        const floor = y >= 720 || blocked(this.x, y, this.boosting)
+        if (wall || !floor) this.vx *= -1
+        if (floor || !wall) this.vy *= -1
+        this.angle = Math.atan2(this.vy, this.vx)
+        this.speed = clamp(this.speed * 0.52, 86, 155)
+        this.vx = this.speed * Math.cos(this.angle)
+        this.vy = this.speed * Math.sin(this.angle)
+        this.recovery = 0.13
+        this.ascent = 0
+        break
+      }
+      if (this.y >= 0) {
+        this.ascent = clamp(this.ascent + this.y - y, 0, 60)
+        if (y < 0) {
+          this.vy = Math.max(-330, this.vy - this.ascent)
+          this.ascent = 0
+          this.speed = Math.hypot(this.vx, this.vy)
+          this.angle = Math.atan2(this.vy, this.vx)
+        }
+      }
+      this.x = x
+      this.y = y
+    }
+    this.spine(opts.segments, 13 * opts.size)
+    const cam = this.camera
+    cam.x = follow(cam.x, this.x + clamp(this.vx * 0.56, -145, 145), 8, dt)
+    cam.y = follow(cam.y, clamp(this.y + this.vy * 0.28, -360, 613) * 0.87, 7, dt)
+    const wide = clamp((this.speed - 155) / 120, 0, 1)
+    cam.zoom = follow(cam.zoom, (1 - 0.16 * wide) / Math.sqrt(opts.size), 4, dt)
+  }
+
+  private spine(count: number, spacing: number): void {
+    const path = this.path
+    if (Math.hypot(this.x - path[0].x, this.y - path[0].y) >= 2) {
+      path.unshift({ x: this.x, y: this.y })
+      if (path.length > Math.max(512, (count * spacing) / 2 + 2)) path.pop()
+    }
+    this.points.length = count + 1
+    let a = this.points[0]
+    a.x = this.x
+    a.y = this.y
+    let along = 0,
+      index = 1
+    for (const b of path) {
+      const length = Math.hypot(b.x - a.x, b.y - a.y)
+      while (index <= count && along + length >= index * spacing) {
+        const f = (index * spacing - along) / length
+        const p = (this.points[index] ??= { x: 0, y: 0 })
+        p.x = a.x + f * (b.x - a.x)
+        p.y = a.y + f * (b.y - a.y)
+        index++
+      }
+      if (index > count) return
+      along += length
+      a = b
+    }
+    for (; index <= count; index++) {
+      const p = (this.points[index] ??= { x: 0, y: 0 })
+      p.x = a.x - (index * spacing - along)
+      p.y = a.y
+    }
+  }
+}

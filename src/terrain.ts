@@ -1,0 +1,389 @@
+import { save, type Game } from './game.ts'
+
+type Context = CanvasRenderingContext2D
+const rockArt = new Image()
+rockArt.src = './art/quarry.png'
+const { sin, cos, floor, PI } = Math
+const hash = (x: number) => {
+  const a = sin(x * 14.173 + 73) * 38574
+  return a - floor(a)
+}
+const sat = (x: number) => Math.max(0, Math.min(1, x))
+function poly(c: Context, fill: string, ...p: number[]) {
+  c.beginPath()
+  for (let i = 0; i < p.length; i += 2) c.lineTo(p[i], p[i + 1])
+  c.closePath()
+  c.fillStyle = fill
+  c.fill()
+}
+function rect(c: Context, x: number, y: number, w: number, h: number, color: string) {
+  c.fillStyle = color
+  c.fillRect(x, y, w, h)
+}
+function fade(c: Context, x: number, y: number, w: number, h: number, ...colors: string[]) {
+  const g = c.createLinearGradient(0, y, 0, y + h)
+  colors.forEach((v, i) => g.addColorStop(i / (colors.length - 1), v))
+  c.fillStyle = g
+  c.fillRect(x, y, w, h)
+}
+// Alternating mirrored tiles keep the painted skyline continuous on reversals.
+function tiles(
+  c: Context,
+  left: number,
+  w: number,
+  shift: number,
+  y: number,
+  height: number,
+  sy: number,
+  sh: number,
+) {
+  if (!rockArt.naturalWidth) return
+  const width = (1536 * height) / sh
+  for (let i = floor((left - shift) / width); i * width + shift < left + w; i++) {
+    c.save()
+    c.translate(i * width + shift, y)
+    if (i % 2) {
+      c.translate(width, 0)
+      c.scale(-1, 1)
+    }
+    c.drawImage(rockArt, 0, sy, 1536, sh, -0.5, 0, width + 1, height)
+    c.restore()
+  }
+}
+function scenery(c: Context, i: number, type: number, time: number) {
+  if (type === 1) {
+    const color = '#526947'
+    for (let n = 0; n < 3; n++) {
+      const x = 34 + n * 16,
+        h = 33 + hash(n + i) * 19
+      poly(c, color, x, -h, x - 11, 0, x + 11, 0)
+    }
+    rect(c, -2, -60, 4, 60, color)
+    c.translate(0, -60)
+    c.rotate(time * 0.54 + i)
+    for (let j = 0; j < 3; j++) {
+      c.rotate((PI * 2) / 3)
+      poly(c, '#f8f0bf', 0, -2, 32, 1, 7, 3, 0, 2)
+    }
+  } else if (type === 2) {
+    for (let n = 0; n < 3; n++) {
+      const x = n * 19,
+        h = 48 + hash(n + i) * 41
+      poly(c, '#5e4850', x, -h, x + 7, -h, x + 11, 0, x - 3, 0)
+      rect(c, x, -h + 6, 7, 5, '#edd3ae')
+      rect(c, x, -h, 7, 2, '#ff8368')
+    }
+    for (let j = 0; j < 4; j++) {
+      const x = j * 22 - 20
+      poly(c, '#443849', x, 0, x, -33, x + 22, -19, x + 22, 0)
+      rect(c, x + 3, -16, 14, 4, '#ffc875')
+    }
+  } else if (type === 4) {
+    for (let j = 0; j < 5; j++) {
+      const n = 5 * i + j,
+        x = j * 35 - 88,
+        h = 32 + hash(n) * 112
+      rect(c, x, -h, 32, h, '#233c59')
+      rect(c, x + 22, -h, 10, h, '#172a46')
+      rect(c, x + 6, -h - 7, 18, 7, '#29415f')
+      if (h > 92) {
+        rect(c, x + 15, -h - 22, 1, 16, '#18304d')
+        rect(c, x + 14, -h - 23, 3, 2, '#ff5222')
+      }
+      for (let y = -h + 4; y < -3; y += 9) {
+        rect(c, x + 3, y, 16, 3, '#628baf')
+        const r = hash(n * 139 + y)
+        if (r > 0.57) rect(c, x + 3 + Math.floor(hash(y) * 4) * 4, y, 3, 3, '#fff8a0')
+      }
+    }
+  } else if (type === 5) {
+    const y = -78 - hash(i) * 87
+    poly(c, '#5993c5', -125, 0, -12, y, 111, 0)
+    poly(c, '#a9d8ee', -125, 0, -12, y, -24, y * 0.57, -10, y * 0.42, -12, 0)
+    poly(c, '#f3fcff', -66, y * 0.53, -12, y, 35, y * 0.61, 4, y * 0.69, -7, y * 0.58, -22, y * 0.71)
+    for (let j = 0; j < 7; j++) {
+      const x = j * 26 - 86,
+        h = 12 + hash(i * 7 + j) * 31
+      poly(c, '#d7faff', x - 11, 0, x + 6, -h, x + 14, -h * 0.6, x + 16, 0)
+      poly(c, '#66c4e6', x + 6, 0, x + 6, -h, x + 14, -h * 0.6, x + 16, 0)
+    }
+  } else if (type === 6) {
+    const y = -55 - hash(i) * 95
+    poly(c, '#4a2b3c', -123, 0, -43, y * 0.52, -15, y, 15, y, 40, y * 0.6, 117, 0)
+    poly(c, '#271d36', -128, 0, -24, y * 0.55, -15, y, 15, y, 4, y * 0.59, 32, y * 0.33, 26, 0)
+    poly(
+      c,
+      '#ff7829',
+      -15,
+      y,
+      16,
+      y,
+      11,
+      y + 4,
+      3,
+      y * 0.62,
+      27,
+      y * 0.31,
+      -3,
+      y * 0.6,
+      1,
+      y + 4,
+      -13,
+      y + 4,
+      -44,
+      y * 0.53,
+    )
+    const glow = c.createRadialGradient(0, y, 1, 0, y, 47)
+    glow.addColorStop(0, '#ffcb71e0')
+    glow.addColorStop(1, '#ff453000')
+    c.fillStyle = glow
+    c.fillRect(-47, y - 47, 94, 94)
+  } else {
+    for (let n = 0; n < 3; n++) {
+      const x = n * 30,
+        h = 26 + hash(n + i) * 64
+      poly(c, '#a44a38', x - 24, 0, x - 10, -h, x + 11, -h, x + 15, -h * 0.34, x + 25, 0)
+      poly(c, '#f08242', x - 24, 0, x - 10, -h, x - 4, -h, x - 9, 0)
+    }
+    rect(c, -40, -36, 5, 36, '#673c3b')
+    rect(c, -47, -26, 4, 11, '#673c3b')
+    rect(c, -47, -18, 8, 4, '#673c3b')
+  }
+}
+const tones = ['', '#538a3d', '#523953', '#d3472b', '#3e739d', '#80cbe9', '#9b3540']
+function zone(i: number) {
+  return ((i % tones.length) + tones.length) % tones.length
+}
+function weather(c: Context, l: number, t: number, w: number, time: number, snow: boolean) {
+  const count = Math.ceil(w / 8),
+    height = Math.max(-t, 300)
+  for (let i = 0; i < count; i++) {
+    const seed = hash(i + 201),
+      r = 0.6 + seed * 1.1
+    const age = (hash(i) + (time * (snow ? 32 : 55) * r) / height) % 1
+    const y = -height * (snow ? 1 - age : age),
+      x = l + hash(56 + i) * w + sin(i + time * 1.6) * 11
+    rect(c, x, y, r, snow ? r : 2 * r, snow ? '#ffffffdd' : seed > 0.5 ? '#ffcd55' : '#ff652d')
+  }
+}
+function skyline(c: Context, g: Game, l: number, t: number, w: number, h: number) {
+  const center = l + w * 0.5
+  rect(c, l, t, w, h, '#0e3881')
+  fade(c, l, -710, w, 442, '#0e3881', '#1261ba', '#239ff3')
+  tiles(c, l, w, center * 0.83 - 417, -266, 266, 0, 576)
+  // Feather the upper edge into the extended sky during tall leaps.
+  fade(c, l, -268, w, 62, '#239ff3', '#239ff38a', '#239ff300')
+  const time = save.reduce ? 0 : g.time
+  // Same 3200-unit bands as the world generator. Crossfade at their boundaries.
+  const band = center / 3200,
+    base = floor(band),
+    f = sat((band - base - 0.41) / 0.18)
+  for (let j = 0; j < 2; j++) {
+    const type = zone(base + j)
+    if (!type) continue
+    c.save()
+    c.globalAlpha = j ? f : 1 - f
+    if (!c.globalAlpha) {
+      c.restore()
+      continue
+    }
+    const tone = tones[type]
+    if (type >= 4) fade(c, l, -540, w, 540, tone + '00', tone + '55', tone + 'cc', tone + 'ff')
+    else fade(c, l, -275, w, 275, tone + '00', tone + '44', tone + 'e8')
+    const offset = center * 0.48
+    for (let i = floor((l - offset) / 176) - 1; i * 176 + offset < l + w + 100; i++) {
+      c.save()
+      c.translate(i * 176 + offset, 0)
+      c.globalAlpha *= type >= 4 ? 0.86 : 0.57
+      scenery(c, i, type, time)
+      c.restore()
+    }
+    c.restore()
+  }
+  const phase = (g.time * PI) / 68,
+    night = sat(0.3 - 0.82 * cos(phase)),
+    dusk = (1 - Math.abs(cos(phase))) ** 2
+  rect(c, l, t, w, h, 'rgba(226,75,18,' + dusk * 0.43 + ')')
+  rect(c, l, t, w, h, 'rgba(15,21,68,' + night * 0.78 + ')')
+  if (night > 0) {
+    c.globalAlpha = night
+    for (let i = 0; i < 80; i++) {
+      const x = l + hash(i) * w,
+        y = -112 - hash(7 * i) * 385
+      rect(c, x, y, 1, 1, '#ffeecc')
+    }
+    c.globalAlpha = 1
+  }
+  for (let j = 0; j < 2; j++) {
+    const type = zone(base + j),
+      opacity = j ? f : 1 - f
+    if (type >= 5 && opacity) {
+      c.save()
+      c.globalAlpha = opacity
+      weather(c, l, t, w, time, type === 5)
+      c.restore()
+    }
+  }
+  for (let i = floor(l / 26); i * 26 < l + w + 20; i++) {
+    const x = i * 26,
+      r = 2 + hash(i) * 6
+    const type = zone(floor((x + 1600) / 3200))
+    if (type === 4) {
+      rect(c, x, -4, 27, 4, '#586373')
+      rect(c, x, -4, 14, 1, '#f7d864')
+      continue
+    }
+    const ice = type === 5,
+      lava = type === 6
+    poly(c, ice ? '#aed6eb' : lava ? '#3e2333' : '#ba6734', x - r, 0, x, -r, x + r, -r * 0.55, x + r * 1.6, 0)
+    poly(c, ice ? '#fff' : lava ? '#ff7022' : '#e79544', x - r, 0, x, -r, x + r, -r * 0.55, x, -r * 0.45)
+  }
+}
+function soil(c: Context, l: number, t: number, w: number, b: number) {
+  rect(c, l, 0, w, b, '#51221d')
+  for (let i = 0; i < 3; i++) {
+    const y = 240 * i
+    if (y >= b || y + 240 < t) continue
+    c.save()
+    if (i % 2) {
+      c.translate(0, 2 * y + 240)
+      c.scale(1, -1)
+    }
+    tiles(c, l, w, 0, y, 240, 584, 438)
+    c.restore()
+  }
+  fade(c, l, 0, w, 720, '#cc551200', '#6328343b', '#29153188', '#1b163bbd', '#5f231589')
+  // Mineral streaks and fractured stones are anchored to the ground.
+  for (let i = floor(l / 40) - 1; i * 40 < l + w + 20; i++) {
+    const x = i * 40
+    for (let j = 0; j < 9; j++) {
+      const key = i + 711 * j,
+        y = 15 + 79 * j + hash(key) * 61
+      if (y < t - 20 || y > b + 20) continue
+      const a = x + hash(key + 10) * 37,
+        r = 2 + hash(key - 61) * 8
+      poly(
+        c,
+        '#170f2055',
+        a - r,
+        y,
+        a,
+        y - r * 0.62,
+        a + r,
+        y - r * 0.25,
+        a + r * 0.6,
+        y + r * 0.48,
+        a - r * 0.55,
+        y + r * 0.46,
+      )
+      poly(c, '#f9b57547', a - r, y, a, y - r * 0.62, a + r, y - r * 0.25, a - r * 0.24, y)
+      rect(c, a - r * 2, y + 7, r * 0.62, 1, '#ffbf742e')
+    }
+    const y = 8 + hash(i) * 6
+    poly(c, '#b3511e', x, 0, x + 41, 0, x + 41, 8, x + 13, y, x, 8)
+    poly(c, '#ec9029', x, 0, x + 41, 0, x + 40, 5, x + 18, y - 5, x, 5)
+    rect(c, x, 0, 41, 2, '#ffe499')
+    const r = hash(i + 44) * 25
+    rect(c, x + r, 4, 5, 1.3, '#ffce68')
+  }
+  const band = (l + w * 0.5) / 3200,
+    f = sat((band - floor(band) - 0.41) / 0.18)
+  for (let j = 0; j < 2; j++) {
+    const type = zone(floor(band) + j),
+      opacity = j ? f : 1 - f
+    if (type < 4 || !opacity) continue
+    c.save()
+    c.globalAlpha = opacity
+    if (type === 4) fade(c, l, 0, w, 316, '#26374ad9', '#1e335e00')
+    if (type === 5) fade(c, l, 0, w, 720, '#bdeeffed', '#4899c6bb', '#24367984')
+    if (type === 6) fade(c, l, 0, w, 720, '#311431db', '#57182e66', '#ea391176')
+    rect(c, l, 0, w, 3, ['#8894ac', '#f2feff', '#ff8622'][type - 4])
+    c.restore()
+  }
+  if (t < 370 && b > 320) {
+    rect(c, l, 321, w, 50, '#372737')
+    rect(c, l, 325, w, 39, '#191724')
+    for (let x = floor(l / 85) * 85; x < l + w; x += 85) {
+      rect(c, x, 324, 7, 41, '#3b3440')
+      rect(c, x + 1, 324, 1, 41, '#796162')
+      rect(c, x + 32, 326, 18, 2, '#f7b76b')
+      fade(c, x + 26, 328, 30, 27, '#f59e3927', '#f59e3900')
+    }
+    rect(c, l, 364, w, 2, '#837072')
+  }
+  if (b > 710) {
+    rect(c, l, 720, w, b - 720, '#17111c')
+    for (let i = floor(l / 36); i * 36 < l + w; i++) {
+      const x = i * 36,
+        y = 712 + hash(i) * 12
+      poly(c, '#2d1f27', x, 728, x, y, x + 17, y - 4, x + 37, y + 1, x + 37, 728)
+      poly(c, '#c86435', x, y, x + 17, y - 4, x + 37, y + 1, x + 14, y)
+    }
+  }
+}
+type Stroke = { path: Path2D; size: number }
+type Trace = { count: number; min: number; max: number; strokes: Stroke[] }
+const traces = new WeakMap<Float32Array, Trace>()
+function cache(block: Float32Array) {
+  let item = traces.get(block)
+  if (!item) {
+    item = { count: 0, min: Infinity, max: -Infinity, strokes: [] }
+    traces.set(block, item)
+  }
+  for (let n = item.count + 1; n <= block[0]; n += 5) {
+    const x = block[n],
+      y = block[n + 1],
+      u = block[n + 2],
+      v = block[n + 3],
+      size = block[n + 4]
+    item.min = Math.min(item.min, y, v)
+    item.max = Math.max(item.max, y, v)
+    let line = item.strokes.at(-1)
+    if (!line || line.size !== size) {
+      line = { path: new Path2D(), size }
+      item.strokes.push(line)
+    }
+    if (n === 1 || x !== block[n - 3] || y !== block[n - 2] || size !== block[n - 1]) line.path.moveTo(x, y)
+    line.path.lineTo(u, v)
+  }
+  item.count = block[0]
+  return item
+}
+function tunnels(c: Context, g: Game, l: number, t: number, w: number, b: number) {
+  const paths: Stroke[] = []
+  for (let i = floor((l - 60) / 512); i <= floor((l + w + 60) / 512); i++) {
+    const blocks = g.trails.get(i)
+    if (!blocks) continue
+    for (const block of blocks) {
+      const item = cache(block)
+      if (item.max + 55 >= t && item.min - 55 <= b) paths.push(...item.strokes)
+    }
+  }
+  if (!paths.length) return
+  c.lineJoin = c.lineCap = 'round'
+  for (const [width, col] of [
+    [41, '#a85632'],
+    [38, '#4e2921'],
+    [33, '#21151b'],
+  ] as const) {
+    c.strokeStyle = col
+    for (const p of paths) {
+      c.lineWidth = width * p.size
+      c.stroke(p.path)
+    }
+  }
+}
+export function drawTerrain(c: Context, g: Game, left: number, top: number, w: number, h: number): void {
+  const b = top + h
+  c.save()
+  c.imageSmoothingEnabled = true
+  if (top < 0) skyline(c, g, left, top, w, h)
+  if (b > 0) {
+    c.beginPath()
+    c.rect(left, 0, w, b)
+    c.clip()
+    soil(c, left, top, w, b)
+    tunnels(c, g, left, top, w, b)
+  }
+  c.restore()
+}

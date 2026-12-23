@@ -1,0 +1,413 @@
+export type Kind =
+  | 'goat'
+  | 'bird'
+  | 'bug'
+  | 'battery'
+  | 'crystal'
+  | 'truck'
+  | 'tank'
+  | 'heli'
+  | 'mine'
+  | 'rock'
+  | 'factory'
+  | 'barrel'
+  | 'mole'
+  | 'shot'
+  | 'train'
+export type Entity = {
+  id: string
+  kind: Kind
+  x: number
+  y: number
+  r: number
+  tier: number
+  hp: number
+  dead: boolean
+  vx?: number
+  vy?: number
+  warn?: number
+  home?: number
+  base?: number
+  cooldown?: number
+  life?: number
+  phase?: number
+  guard?: number
+  boss?: string
+  vent?: boolean
+}
+const width = 800
+const biomes = ['Quarry', 'Farmland', 'Foundry', 'Badlands', 'City', 'Glacier', 'Caldera']
+const radii: Record<Kind, number> = {
+  goat: 11,
+  bird: 10,
+  bug: 10,
+  battery: 11,
+  crystal: 9,
+  truck: 19,
+  tank: 20,
+  heli: 19,
+  mine: 12,
+  rock: 35,
+  factory: 38,
+  barrel: 12,
+  mole: 28,
+  shot: 6,
+  train: 21,
+}
+const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(v, b))
+function rng(s: number) {
+  return () => {
+    s = (s + 0x6d2b79f5) | 0
+    let a = Math.imul(s ^ (s >>> 15), 1 | s)
+    a ^= a + Math.imul(a ^ (a >>> 7), 61 | a)
+    return ((a ^ (a >>> 14)) >>> 0) / 4294967296
+  }
+}
+function zone(i: number) {
+  const n = biomes.length
+  return ((Math.floor((i + 2) / 4) % n) + n) % n
+}
+function create(id: string, kind: Kind, x: number, y = -radii[kind], tier = 1): Entity {
+  return {
+    id,
+    kind,
+    x,
+    y,
+    r: radii[kind],
+    tier,
+    hp: kind === 'mole' ? 3 : 1,
+    dead: false,
+    home: x,
+    base: y,
+    vx: 0,
+    vy: 0,
+  }
+}
+
+export class World {
+  entities: Entity[] = []
+  threat = 1
+  biome = biomes[0]
+  event = ''
+  goal: { x: number; y: number } | null = null
+  private seed: number
+  private center = NaN
+  private chunks = new Map<number, Entity[]>()
+  private removed = new Set<string>()
+  private targets: Entity[] = []
+  private actors: Entity[] = []
+  private serial = 0
+  private wave = 0
+  private nextEvent = 30
+  private expires = 0
+  private nextPatrol = 48
+  private nextMetro = 0
+  private patrols = 0
+  private calmUntil = 0
+  private clock = 0
+  private lastX = 0
+  private dir = 1
+
+  constructor(seed: number) {
+    this.seed = seed
+    this.load(0)
+  }
+
+  // A chunk owns its moving inhabitants. Only destroyed IDs outlive evicted chunks.
+  private generate(i: number) {
+    const roll = rng(this.seed ^ Math.imul(i, 0x9e3779b1)),
+      left = i * width,
+      area = zone(i)
+    const list: Entity[] = []
+    function put(k: Kind, x: number, y?: number, tier?: number) {
+      const e = create(i + ':' + list.length, k, left + x, y, tier)
+      e.phase = roll() * Math.PI * 2
+      list.push(e)
+      return e
+    }
+    const start = i === 0 || i === -1
+    const herd = i === 0 ? 90 : i === -1 ? 580 : 60 + roll() * 90
+    if (area === 4) {
+      for (const x of [65, 170, 276]) put('factory', x, undefined, x === 170 ? 4 : 2)
+      put('truck', 526)
+      put('truck', 735)
+    } else for (let n = 0; n < (area === 1 ? 5 : 3); n++) put('goat', herd + 38 * n)
+    const spot = i === -1 ? 230 : 380
+    put('truck', spot)
+    put('barrel', spot + 68)
+    if (i !== -1) {
+      if (area === 2 || area === 4 || roll() < 0.38) {
+        const tier = area === 2 ? 4 + Math.floor(roll() * 3) : 3
+        const facility = put('factory', 630, undefined, tier)
+        facility.r += 4 * (tier - 3)
+        facility.base = facility.y = -facility.r
+      } else put('truck', 620)
+    }
+    for (let n = 0; n < 3; n++) put('bird', 255 + 48 * n, -98 - roll() * 40)
+    put('battery', start ? (i === 0 ? 230 : 534) : 300 + roll() * 150, 72 + roll() * 36)
+    // Keep an open rail corridor at y=350 and fuel on all three hunting layers.
+    for (let row = 0; row < 3; row++) {
+      const depth = [135, 306, 585][row] + roll() * 16
+      const bx = 35 + roll() * 340
+      for (let n = 0; n < 4; n++) put('bug', bx + n * 35, depth + 10 * Math.sin(n + row))
+      if (row) put('battery', 600 + roll() * 120, depth)
+      const ore = 45 + roll() * 490
+      for (let n = 0; n <= row; n++) put('crystal', ore + n * 38, [193, 410, 675][row] + roll() * 10)
+    }
+    for (let n = 0; n < 3; n++) {
+      const r = put('rock', 115 + n * 260 + roll() * 45, 248, 2 + (n % 2))
+      r.r = 26 + roll() * 10
+      put('rock', 70 + n * 260 + roll() * 90, 495, 3 + Math.floor(roll() * 3)).r = 32 + roll() * 15
+    }
+    put('mine', 575, 206)
+    put('mine', 730, 655)
+    if (!start) {
+      put('mine', 510, 50)
+      if (area === 3) put('mine', 240, 380)
+    }
+    if (area === 5) {
+      // Alternating fuel pockets and mine clusters reward a precise slalom.
+      for (let j = 0; j < 4; j++) {
+        const cx = 84 + j * 187,
+          cy = j % 2 ? 421 : 170
+        put('battery', cx, cy)
+        put('mine', cx + 68, cy - 36)
+        put('crystal', cx + 36, cy + 21)
+      }
+    }
+    if (area === 6) {
+      for (const cx of [180, 535]) {
+        const vent = put('mine', cx, 648)
+        vent.vent = true
+        vent.cooldown = 1.6 + roll() * 2
+        for (let j = -1; j < 2; j++) put('crystal', cx + j * 37, 545 - Math.abs(j) * 8)
+      }
+    }
+    return list.filter((e) => !this.removed.has(e.id))
+  }
+
+  private load(x: number) {
+    const i = Math.floor(x / width)
+    this.biome = biomes[zone(i)]
+    if (i !== this.center) {
+      this.center = i
+      for (const j of this.chunks.keys()) if (Math.abs(j - i) > 1) this.chunks.delete(j)
+      for (let j = i - 1; j <= i + 1; j++) if (!this.chunks.has(j)) this.chunks.set(j, this.generate(j))
+    }
+    this.entities.length = 0
+    for (let j = i - 1; j <= i + 1; j++)
+      for (const e of this.chunks.get(j)!) if (!e.dead) this.entities.push(e)
+    for (const e of this.actors) if (!e.dead) this.entities.push(e)
+  }
+
+  blocked(x: number, y: number, boost: boolean, tier: number) {
+    if (y < 190 || y > 560) return false
+    return this.entities.some(
+      (e) =>
+        e.kind === 'rock' &&
+        !e.dead &&
+        e.tier > tier + Number(boost) &&
+        (e.x - x) ** 2 + (e.y - y) ** 2 < (e.r + 10) ** 2,
+    )
+  }
+
+  hurt(e: Entity) {
+    if (e.dead || (e.guard ?? 0) > this.clock) return false
+    if (--e.hp > 0) {
+      e.guard = this.clock + 1
+      e.vx = -(e.vx || 100)
+      if (e.kind === 'mole') e.vy = -((e.vy ?? 0) + 40)
+      if (this.targets.includes(e)) this.track()
+      return false
+    }
+    e.dead = true
+    if (!e.id.startsWith('@')) this.removed.add(e.id)
+    if (e.boss) this.calmUntil = this.clock + 25
+    if (this.targets.includes(e)) this.track()
+    return true
+  }
+
+  private spawn(kind: Kind, x: number, y?: number, tier = 1) {
+    const e = create('@' + this.serial++, kind, x, y, tier)
+    this.actors.push(e)
+    return e
+  }
+  private track() {
+    const next = this.targets.find((e) => !e.dead)
+    if (!next) {
+      this.targets = []
+      this.event = ''
+      this.goal = null
+      return
+    }
+    this.goal = { x: next.x, y: next.y }
+    const labels: Partial<Record<Kind, string>> = {
+      crystal: 'Crystal rush',
+      truck: 'Fuel convoy',
+      train: 'Metro heist',
+    }
+    this.event =
+      (next.boss ?? labels[next.kind]) +
+      ' · ' +
+      (next.boss ? next.hp + ' HP' : this.targets.filter((e) => e.dead).length + '/' + this.targets.length)
+  }
+  private encounter(x: number) {
+    const side = this.dir
+    const type = this.wave < 4 ? this.wave : Math.floor(this.wave / 2 - 2) % 3
+    this.wave++
+    const boss =
+      this.wave === 4
+        ? 'Iron Mole'
+        : this.wave > 4 && this.wave % 2 === 0
+          ? ['Iron Mole', 'Flying Fortress', 'Armored Express'][(this.wave / 2 - 2) % 3]
+          : undefined
+    this.nextEvent = this.clock + 65
+    this.expires = this.clock + (boss ? 55 : 32)
+    if (boss) {
+      const offset = x + side * 490
+      const e =
+        boss === 'Iron Mole'
+          ? this.spawn('mole', offset, 248)
+          : boss === 'Flying Fortress'
+            ? this.spawn('heli', offset, -110, 2)
+            : this.spawn('train', offset, 350, 2)
+      e.boss = boss
+      e.r = e.kind === 'mole' ? 28 : 34
+      e.hp = Math.min(6, 3 + Math.floor((this.wave - 4) / 4))
+      e.vx = e.kind === 'train' ? side * 105 : -side * 112
+      this.targets.push(e)
+      return
+    }
+    const total = [7, 3, 4][type]
+    for (let n = 0; n < total; n++) {
+      const a = x + side * (490 + n * [36, 100, 55][type])
+      const e =
+        type === 0
+          ? this.spawn('crystal', a, 627 + 14 * Math.sin(n))
+          : type === 1
+            ? this.spawn('truck', a)
+            : this.spawn('train', a, 350)
+      e.vx = side * [0, 55, 91][type]
+      this.targets.push(e)
+    }
+  }
+
+  private fire(e: Entity, dt: number, x: number, y: number) {
+    const dx = x - e.x,
+      dy = y - e.y,
+      d = Math.hypot(dx, dy)
+    const ready = d < 465 && (e.kind === 'train' ? Math.abs(dy) < 175 : y < 130)
+    e.cooldown = ready ? (e.cooldown ?? 2.3) - dt : 1.75
+    e.warn = clamp(1 - e.cooldown, 0, 1)
+    if (e.cooldown > 0 || d < 55) return
+    const shot = this.spawn('shot', e.x, e.y)
+    shot.vx = (dx * 235) / d
+    shot.vy = (dy * 235) / d
+    shot.life = 2
+    e.cooldown = e.boss ? 2.1 : 4.3 - this.threat * 0.35
+    e.warn = 0
+  }
+  step(dt: number, x: number, y: number, time: number, score: number) {
+    this.clock = time
+    if (Math.abs(x - this.lastX) > 0.01) this.dir = Math.sign(x - this.lastX)
+    this.lastX = x
+    this.threat =
+      time < this.calmUntil ? 1 : 1 + Math.min(4, Math.floor(time / 75 + Math.min(1, score / 5000)))
+    if (time >= this.expires) for (const e of this.targets) e.dead = true
+    if (time >= this.nextEvent) {
+      this.targets = []
+      this.encounter(x)
+    }
+    if (time >= this.nextPatrol && time >= this.calmUntil) {
+      const kind = this.threat >= 2 && this.patrols % 2 ? 'heli' : 'tank'
+      this.patrols++
+      const tier = kind === 'heli' ? 1 : Math.max(2, this.threat)
+      const e = this.spawn(kind, x + this.dir * 485, kind === 'heli' ? -133 : -20, tier)
+      if (kind === 'tank') {
+        e.r += 3 * (tier - 2)
+        e.base = e.y = -e.r
+      }
+      e.life = 25
+      this.nextPatrol = time + 29 - 3 * this.threat
+    }
+    if (zone(Math.floor(x / width)) === 4 && time >= this.nextMetro) {
+      for (let i = 0; i < 4; i++) {
+        const car = this.spawn('train', x + this.dir * (560 + i * 55), 350)
+        car.vx = -this.dir * 125
+        car.life = 12
+      }
+      this.nextMetro = time + 14
+    }
+    this.actors = this.actors.filter(
+      (e) => !e.dead && !(e.kind === 'train' && e.life !== undefined && Math.abs(e.x - x) > 2200),
+    )
+    this.load(x)
+    for (const e of this.entities) {
+      const dx = x - e.x,
+        dy = y - e.y,
+        dist = Math.hypot(dx, dy)
+      const phase = e.phase ?? 0
+      if (e.life !== undefined && (e.life -= dt) <= 0) {
+        e.dead = true
+        continue
+      }
+      switch (e.kind) {
+        case 'goat':
+          e.vx = dist < 135 ? -Math.sign(dx) * 46 : clamp((e.home! - e.x) * 0.8, -18, 18)
+          e.x = clamp(e.x + e.vx * dt, e.home! - 95, e.home! + 95)
+          break
+        case 'bird':
+        case 'bug': {
+          // Follow the animation target softly so the intake can pull prey off course.
+          const follow = 1 - Math.exp(-3 * dt)
+          e.vx = (e.home! + 22 * Math.sin(time * 1.6 + phase * 0.21) - e.x) * 3
+          e.x += (e.vx * follow) / 3
+          e.y += (e.base! + 8 * Math.sin(time * 2.7 + phase) - e.y) * follow
+          break
+        }
+        case 'mine':
+          if (!e.vent || dist > 580) break
+          e.cooldown = e.cooldown! - dt
+          e.warn = clamp(1 - e.cooldown, 0, 1)
+          if (e.cooldown <= 0) {
+            for (const vx of [-44, 0, 44]) {
+              const ember = this.spawn('shot', e.x, e.y - 16)
+              ember.vx = vx
+              ember.vy = -210
+              ember.life = 3.35
+            }
+            e.cooldown = 4.6
+          }
+          break
+        case 'tank':
+        case 'heli':
+          if ((e.guard ?? 0) <= time) e.vx = e.boss ? clamp(dx, -190, 190) : clamp(dx * 0.75, -92, 92)
+          e.x += e.vx! * dt
+          if (e.kind === 'heli') e.y = e.base! + (e.boss ? 50 : 20) * Math.sin(time)
+          this.fire(e, dt, x, y)
+          break
+        case 'mole':
+          if ((e.guard ?? 0) <= time) {
+            const pursuit = dist > 430 ? 225 : 120
+            const angle = Math.atan2(Math.max(28, y) - e.y, dx)
+            e.vx = (e.vx ?? 0) + (pursuit * Math.cos(angle) - (e.vx ?? 0)) * dt * 3
+            e.vy = (e.vy ?? 0) + (pursuit * Math.sin(angle) - (e.vy ?? 0)) * dt * 3
+          }
+          e.x += e.vx! * dt
+          e.y = clamp(e.y + e.vy! * dt, 28, 690)
+          break
+        case 'shot':
+        case 'train':
+        case 'truck':
+          if (e.kind === 'train' && e.boss) {
+            if (Math.abs(dx) > 610) e.vx = Math.sign(dx) * 150
+            this.fire(e, dt, x, y)
+          }
+          e.x += (e.vx ?? 0) * dt
+          e.y += (e.vy ?? 0) * dt
+          break
+      }
+    }
+    if (this.targets.length) this.track()
+  }
+}

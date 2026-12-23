@@ -1,0 +1,176 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Quarry Crusher · Motion study</title>
+<style>
+*{box-sizing:border-box;touch-action:none;user-select:none;-webkit-user-select:none}
+body{margin:0;background:#492413;color:white;font:600 14px system-ui}
+canvas{display:block;width:100vw;height:100dvh}
+header,footer{position:fixed;left:0;right:0;display:flex;align-items:center;justify-content:center;gap:8px;pointer-events:none}
+header{top:max(18px,env(safe-area-inset-top));justify-content:space-between;padding:0 5%}
+footer{bottom:max(24px,env(safe-area-inset-bottom));flex-wrap:wrap}
+b{font:1000 clamp(16px,4vw,24px) system-ui;letter-spacing:-.7px;text-shadow:0 2px 3px #15384e60}
+button{pointer-events:auto;font:inherit;color:white;border:1px solid #fff4;background:#201b19d9;border-radius:12px;padding:12px 16px;cursor:pointer}
+[aria-pressed=true]{color:#2c1b10;background:#ffbc18;border-color:#ffe679}
+p{width:100%;text-align:center;margin:0 0 8px;text-shadow:0 2px 3px #411}
+</style>
+<canvas aria-label="Animated quarry worm study"></canvas>
+<header><b>QUARRY CRUSHER</b><button id="pause">Pause</button></header>
+<footer><p>Hold to dive · Release to leap</p><button id="auto" aria-pressed="true">Auto</button><button id="zoom" aria-pressed="false">Close-up</button><button id="hot" aria-pressed="false">Frenzy</button></footer>
+<script>
+const cv=document.querySelector('canvas'),c=cv.getContext('2d'),bg=new Image()
+bg.src='art/quarry.png'
+const {cos,sin,PI,atan2,hypot}=Math,steel='#27232a',rim='#51311f'
+let W,H,Y,X,t=0,d=0,z=-52,v=0,held=false,trail=[],paused=matchMedia('(prefers-reduced-motion: reduce)').matches
+const $=id=>document.getElementById(id),on=id=>$(id).ariaPressed==='true'
+function resize(){
+ let scale=Math.min(innerHeight/450,innerWidth/232),res=Math.min(2,devicePixelRatio)
+ cv.width=innerWidth*res;cv.height=innerHeight*res;W=innerWidth/scale;H=innerHeight/scale
+ c.setTransform(res*scale,0,0,res*scale,0,0)
+ X=Math.min(W*.37,180);Y=H*.54
+}
+onresize=resize;resize()
+function play(b){paused=!b;$('pause').textContent=paused?'Play':'Pause'}
+play(!paused);$('pause').onclick=()=>play(paused)
+for(let id of ['auto','zoom','hot'])$(id).onclick=()=>{$(id).ariaPressed=String(!on(id));if(id==='auto')play(true)}
+function dive(){held=true;$('auto').ariaPressed='false';play(true)}
+cv.onpointerdown=dive;onpointerup=onpointercancel=onblur=()=>held=false
+onkeydown=e=>{if(e.code==='Space'){e.preventDefault();dive()}}
+onkeyup=e=>{if(e.code==='Space')held=false}
+function paint(fill,stroke,w=1){c.fillStyle=fill;c.fill();if(stroke){c.lineWidth=w;c.strokeStyle=stroke;c.stroke()}}
+function ellipse(x,y,a,b,col,edge,w){c.beginPath();c.ellipse(x,y,a,b,0,0,PI*2);paint(col,edge,w)}
+function rect(x,y,w,h,r,col,edge){c.beginPath();c.roundRect(x,y,w,h,r);paint(col,edge)}
+function poly(points,col,edge){c.beginPath();for(let i=0;i<points.length;i+=2)c.lineTo(points[i],points[i+1]);c.closePath();paint(col,edge)}
+function grad(y,colors){let g=c.createLinearGradient(0,-y,0,y);colors.forEach((s,i)=>g.addColorStop(i/(colors.length-1),s));return g}
+function gold(r){return grad(r,['#ffeb83','#ffc629','#ffac02','#ef8000','#9b4205'])}
+function metal(r){return grad(r,['#fff3da','#a7a4aa','#554e50','#282129'])}
+function bolt(x,y){ellipse(x,y,1.1,1.1,'#564032',rim,.4);ellipse(x-.2,y-.4,.65,.45,'#f3d9ba')}
+// One articulated armor sleeve over the continuous rubber spine.
+function sleeve(x,y,a,s){
+ c.save();c.translate(x,y);c.rotate(a);c.scale(s,s)
+ rect(-8,-10,17,20,5,grad(10,['#777279','#302a30','#100f16']),steel)
+ for(let x of [-7,6])rect(x,-10,2,20,1,'#27232d',steel)
+ rect(-5.6,-12,11,24,2.4,gold(12),rim)
+ rect(-4,-10,8,2,1,'#ffe184')
+ poly([-5,-4,5,-4,5,4,-5,4],'#df700636')
+ bolt(-2.6,-5);bolt(2.6,6)
+ c.restore()
+}
+function crusher(x,y,a){
+ c.save();c.translate(x,y);c.rotate(a)
+ // Exhaust, shield and hazard stripe.
+ rect(-15,-22,5,12,1,metal(22),steel);rect(-16,-23,7,3,1,'#574944',steel)
+ rect(-22,-14,27,28,5,gold(14),rim)
+ rect(-18,-14,3,28,1,steel)
+ rect(-14,-16,24,32,5,gold(16),rim)
+ for(let i=0;i<2;i++){let p=-14+i*6;poly([p,-3,p+3,-3,p+1,4,p-2,4],steel)}
+ rect(-12,-12,11,2,1,'#ffe791');bolt(-10,9);bolt(-3,-8)
+ // Project the rotor onto an ellipse, leaving the housing stationary.
+ c.translate(8,0);c.scale(.74,1)
+ ellipse(-3,0,18,18,gold(18),rim,1.6)
+ ellipse(0,0,18,18,metal(18),steel,1.4)
+ ellipse(0,0,15,15,'#2c171a',steel)
+ let g=c.createRadialGradient(-4,1,1,-2,0,15)
+ ;['#fffdd1','#ffdc28','#ff7300','#d02c00','#501710'].forEach((col,i)=>g.addColorStop(i/4,col))
+ ellipse(0,0,14,14,g)
+ c.rotate(t*(on('hot')?8:2.6))
+ for(let i=0;i<6;i++){
+ c.rotate(PI/3)
+ poly([-5,-16,4,-17,6,-13,1,-6,-5,-11],'#59423c',steel)
+ poly([-5,-16,4,-17,1,-8,-4,-12],'#aca4a1',steel)
+ poly([-5,-16,4,-17,2,-15,-4,-14],'#fff4d8')
+ poly([-4,-12,1,-8,3,-11,1,-7],'#ff8b23');bolt(0,-13)
+ }
+ c.restore()
+ if(on('hot')){
+ let f=c.createRadialGradient(x,y,4,x,y,32);f.addColorStop(0,'#ffec62aa');f.addColorStop(1,'#ff640000')
+ ellipse(x,y,32,32,f)
+ }
+}
+function goat(x,y){
+ c.save();c.translate(x,y)
+ ellipse(0,0,11,1.5,'#73330c55')
+ c.translate(0,-8-Math.abs(sin(t*10))*3)
+ for(let i of [-1,1]){
+ let k=sin(t*10)*4*i
+ poly([i*5,1,i*5+k,8,i*5+k+2,8,i*5+2,2],'#fff0c4',rim)
+ }
+ ellipse(0,0,8,5,'#ffefcc',rim)
+ ellipse(-1,-1.6,6,3,'#fffdf1')
+ poly([6,-9,0,-15,6,-13,9,-9],'#bb7945',rim)
+ ellipse(7,-6,5,5,'#fff4db',rim);ellipse(10,-4,4,2.5,'#ffe0b6',rim)
+ ellipse(8,-7,2,2,'white',rim);ellipse(9,-7,.9,1.3,steel)
+ ellipse(13,-4,1,1,steel);c.restore()
+}
+// Autoplay is a repeating dive study. Manual mode uses the game's thrust and launch values.
+function wave(x){return -52*cos(x/38)+16*sin(x/19)}
+for(let i=0;i<260;i++)trail.push([-i,wave(-i)])
+function step(dt){
+ t+=dt;d+=96*dt
+ if(on('auto')){v=(wave(d)-z)*9;z+=v*dt}
+ else{
+ if(held)v=Math.min(258,v+dt*1700)
+ else if(z>0)v=-Math.max(145,-v,Math.sqrt(1050*z)+40)
+ else if(z===0&&v>=0)v=0
+ else v+=520*dt
+ z+=v*dt
+ if(!held&&v>0&&z>=0)z=v=0
+ if(z>120){z=120;v=0}
+ }
+ trail.unshift([d,z]);if(trail.length>420)trail.pop()
+}
+function draw(){
+ if(!bg.naturalWidth)return
+ Y=H*.5625;let base=Y-10
+ c.save()
+ if(on('zoom')){c.translate(W*.44,H*.47);c.scale(2.45,2.45);c.translate(-X,-base-z)}
+ let h=H,w=h*1.5,offset=d*.18+w*.27
+ for(let i=Math.floor(offset/w);i*w-offset<W;i++){
+ c.save();c.translate(i*w-offset,0);if(i%2){c.translate(w,0);c.scale(-1,1)}
+ c.drawImage(bg,0,0,w,h);c.restore()
+ }
+ let points=trail.map(([x,y])=>[X+x-d,base+y])
+ c.save();c.beginPath();c.rect(-W,Y,W*3,H);c.clip()
+ c.beginPath();for(let p of points)c.lineTo(...p)
+ c.lineJoin='round';c.lineCap='round'
+ for(let [width,col] of [[35,'#9b4a1f'],[32,'#54291a'],[26,'#2e1919']]){c.lineWidth=width;c.strokeStyle=col;c.stroke()}
+ c.restore()
+ for(let x=179-d%149;x<W+120;x+=149){goat(x,Y);goat(x+32,Y)}
+ // Resample by traveled distance, so sleeve spacing stays consistent at high speed.
+ c.beginPath()
+ let length=0;for(let i=0;i<points.length&&length<165;i++){c.lineTo(...points[i]);if(i)length+=hypot(points[i][0]-points[i-1][0],points[i][1]-points[i-1][1])}
+ c.lineWidth=15;c.lineCap='round';c.lineJoin='round';c.strokeStyle=steel;c.stroke()
+ let parts=[],len=0
+ for(let i=1;i<points.length;i++){
+ let [x,y]=points[i],[u,b]=points[i-1]
+ len+=hypot(x-u,y-b)
+ if(len>=13){
+ len-=13
+ let a=atan2(b-y,u-x)
+ parts.push([x+len*cos(a),y+len*sin(a),a])
+ }
+ }
+ for(let i=Math.min(12,parts.length-1);i>=0;i--)sleeve(...parts[i],1-i*.026)
+ let a=atan2(points[0][1]-points[5][1],points[0][0]-points[5][0])
+ for(let i=0;i<8;i++){
+ let f=(t*1.6+i/8)%1
+ c.globalAlpha=.5*(1-f)
+ ellipse(X-13*cos(a)+22*sin(a)-f*32,base+z-13*sin(a)-22*cos(a)-f*19,2+4*f,2+3*f,'#494044')
+ }
+ c.globalAlpha=1
+ crusher(X,base+z,a)
+ for(let i=0;i<50;i++){
+ let f=(t*2.7+i*.177)%1,[x,y]=points[Math.floor(f*32)]
+ if(Math.abs(y-Y)>11||Math.abs(x-X)<12)continue
+ let r=1+i%3;x+=sin(i*78)*f*36;y=Y-4*f*(1-f)*(5+i%22)
+ poly([x-r,y,x,y-r,x+r,y+1,x,y+r],['#ffdc7f','#dc7224','#8d401c'][i%3])
+ }
+ c.restore()
+}
+let last=performance.now()
+function loop(now){
+ let dt=Math.min(.05,(now-last)/1000);last=now
+ if(!paused)while(dt>0){let s=Math.min(dt,1/120);step(s);dt-=s}
+ draw();requestAnimationFrame(loop)
+}
+requestAnimationFrame(loop)
+</script></html>

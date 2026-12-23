@@ -1,0 +1,19 @@
+import { readdir, readFile, writeFile } from 'node:fs/promises'
+import { createHash } from 'node:crypto'
+const files = (await readdir('dist', { recursive: true })).filter(
+  (f) => /\.(js|html|css|woff2|png|svg|webmanifest)$/.test(f) && f !== 'sw.js',
+)
+const version = createHash('sha256')
+for (const path of files) version.update(await readFile('dist/' + path))
+await writeFile(
+  'dist/sw.js',
+  `
+const key='dunemaw-${version.digest('hex').slice(0, 12)}'
+self.addEventListener('install',e=>e.waitUntil(caches.open(key).then(cache=>cache.addAll(${JSON.stringify(['./', ...files.map((f) => './' + f)])})).then(()=>self.skipWaiting())))
+self.addEventListener('activate',e=>e.waitUntil(caches.keys().then(keys=>Promise.all(keys.filter(k=>k.startsWith('dunemaw-')&&k!==key).map(k=>caches.delete(k)))).then(()=>self.clients.claim())))
+self.addEventListener('fetch',e=>{
+ if(e.request.method!=='GET'||new URL(e.request.url).origin!==location.origin)return
+ e.respondWith(caches.open(key).then(cache=>cache.match(e.request,{ignoreSearch:true,ignoreVary:true})).then(found=>found||fetch(e.request)))
+})
+`,
+)
