@@ -837,11 +837,11 @@ export class Game {
         this.repel(o)
         return
       }
-      if (!this.m.boosting) {
-        if (this.predators.phase === 'lunge' && distance(this.m, o) < o.r + 21 * this.size)
-          this.damage(18, 'ambush')
-        return
+      if (this.predators.phase === 'lunge' && distance(this.m, o) < o.r + 21 * this.size) {
+        this.predators.contact()
+        if (!this.m.boosting) this.damage(18, 'ambush')
       }
+      if (!this.m.boosting) return
     }
     if (mode === 'duel' || o.guardian) {
       if (gen || (o.stunnedUntil ?? 0) > this.time) return
