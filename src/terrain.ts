@@ -394,7 +394,7 @@ function mineGalleries(c: Context, g: Game, l: number, t: number, w: number, b: 
         : footing[e.kind]! * 2 * (e.size ?? 1) + 16
     if (x + span < l || x - span > l + w || y < t - span * 0.22 || y - Math.max(h, span * 0.57) > b) continue
     const industrial = species(e.kind)!.power > 0
-    if (drawRoom(c, x, y, span, roomArt(e), g.time, save.reduce, g.world.damage.get(e))) continue
+    if (drawRoom(c, x, y, span, roomArt(e), g.time, save.reduce, g.m, g.world.damage.get(e))) continue
     c.save()
     c.translate(x, y)
     c.beginPath()
@@ -688,6 +688,33 @@ function fineSand(c: Context, l: number, t: number, w: number, b: number, size: 
       c.drawImage(grains, i * tile, j * tile, tile, tile)
   c.restore()
 }
+// A single vertically feathered layer avoids seams at depth transitions.
+let beds: HTMLCanvasElement | undefined
+function closeRock() {
+  if (beds) return beds
+  const stone = material(0)
+  if (!stone) return
+  const tile = document.createElement('canvas')
+  tile.width = 512
+  tile.height = 2048
+  const ctx = tile.getContext('2d')!
+  for (let i = 0; i < 4; i++) ctx.drawImage(stone, 0, 0, 512, 512, 0, i * 512, 512, 512)
+  const fade = ctx.createLinearGradient(0, 0, 0, 2048)
+  for (const [depth, alpha] of [
+    [0, 0],
+    [0.2, 0.18],
+    [0.5, 0.44],
+    [0.75, 0.48],
+    [0.94, 0.39],
+    [1, 0],
+  ])
+    fade.addColorStop(depth, 'rgba(0,0,0,' + alpha + ')')
+  ctx.globalCompositeOperation = 'destination-in'
+  ctx.fillStyle = fade
+  ctx.fillRect(0, 0, 512, 2048)
+  return (beds = tile)
+}
+
 export function drawTerrain(c: Context, g: Game, left: number, top: number, w: number, h: number): void {
   const b = top + h
   c.save()
@@ -706,6 +733,18 @@ export function drawTerrain(c: Context, g: Game, left: number, top: number, w: n
     c.clip()
     soil(c, left, top, w, b)
     habitats(c, g, left, top, w, b)
+    // Cool the unlit rock behind the playable layer, preserving shallow daylight.
+    const dark = c.createLinearGradient(0, 0, 0, 360)
+    dark.addColorStop(0, '#090d1900')
+    dark.addColorStop(0.36, '#08101f53')
+    dark.addColorStop(1, '#03081892')
+    c.fillStyle = dark
+    c.fillRect(left, top, w, h)
+    if (top < 600 && b > 110) {
+      const rock = closeRock()
+      if (rock)
+        for (let i = floor(left / 245); i * 245 < left + w; i++) c.drawImage(rock, i * 245, 110, 245, 490)
+    }
     fineSand(c, left, top, w, b, g.size)
     burrows(c, g)
     tunnels(c, g, left, top, w, b)

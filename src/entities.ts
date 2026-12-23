@@ -1024,7 +1024,13 @@ const strideLength: Partial<Record<Kind, number>> = {
   boar: 22,
   bird: 22,
 }
-export function drawEntity(c: C, e: Entity, t: number, attack?: { angle: number; brace: number }): void {
+export function drawEntity(
+  c: C,
+  e: Entity,
+  t: number,
+  attack?: { angle: number; brace: number },
+  lamp?: { x: number; y: number },
+): void {
   if (e.dead) return
   if (e.escape) digging(c, e, t, false)
   const k = e.kind,
@@ -1066,7 +1072,7 @@ export function drawEntity(c: C, e: Entity, t: number, attack?: { angle: number;
     } else if (facing < 0) c.scale(-1, 1)
     if (crawler) c.rotate(pose.pitch)
   } else if (v < -0.05 && k !== 'cell') c.scale(-1, 1)
-  if (drawFauna(c, e, t, pose, attack?.brace)) {
+  if (drawFauna(c, e, t, pose, attack?.brace, lamp)) {
     c.restore()
     if (e.escape) digging(c, e, t, true)
     return

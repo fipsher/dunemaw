@@ -1,3 +1,4 @@
+import { illumination } from './atmosphere.ts'
 import { species, anatomy, giant } from './frontier.ts'
 import type { Entity } from './world.ts'
 import { stageFor, requiredSize, visibleAt, encounter, weakPoint } from './growth.ts'
@@ -1026,7 +1027,7 @@ function render() {
               predator.phase === 'aim' && !save.reduce ? 1 - (predator.until - g.time) / predator.windup : 0,
           }
         : undefined
-    drawEntity(c, e, save.reduce || (e.stunnedUntil ?? 0) > g.time ? 0 : g.time, attack)
+    drawEntity(c, e, save.reduce || (e.stunnedUntil ?? 0) > g.time ? 0 : g.time, attack, m)
     if (behind) c.globalAlpha = 1
     else if (e.stage || e.boss || e.kind === 'rock' || e.kind === 'cell') visible.push(e)
   }
@@ -1047,6 +1048,7 @@ function render() {
     save.reduce,
   )
   c.restore()
+  illumination(c, g, save.reduce)
   effects(c, g)
   const ring = g.ring
   if (ring.t < 0.4) {

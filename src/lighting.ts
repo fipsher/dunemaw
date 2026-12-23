@@ -1,3 +1,4 @@
+import { pool, beam } from './atmosphere.ts'
 import { save, type Game } from './game.ts'
 type C = CanvasRenderingContext2D
 const { sin, cos, PI, floor } = Math
@@ -127,6 +128,29 @@ export function horizon(c: C, l: number, t: number, w: number, time: number, nig
 export function workLight(c: C, g: Game) {
   const m = g.m
   c.save()
+  if (m.y > 0) {
+    // Project the curved body away from the nearest active roof light.
+    let nearest = Infinity,
+      skew = 0
+    for (const e of g.world.galleries) {
+      const center = (e.colony ?? e.lane)?.x ?? e.home!
+      const d = Math.hypot(center - m.x, e.base! - m.y)
+      if (d < nearest && d < 86) {
+        nearest = d
+        skew = (m.x - center) / 86
+      }
+    }
+    if (nearest < 86) {
+      c.beginPath()
+      for (const p of m.points) c.lineTo(p.x + 17 * skew * g.size, p.y + 9 * g.size)
+      c.lineCap = c.lineJoin = 'round'
+      c.globalAlpha = 0.35 * (1 - nearest / 86)
+      c.strokeStyle = '#030713'
+      c.lineWidth = 32 * g.size
+      c.stroke()
+      c.globalAlpha = 1
+    }
+  }
   // The underside carries a contact shadow even as the worm changes direction.
   c.beginPath()
   for (const p of m.points) c.lineTo(p.x, p.y + 4 * g.size)
@@ -147,17 +171,12 @@ export function workLight(c: C, g: Game) {
   c.globalCompositeOperation = 'lighter'
   const power = g.drive.pressure
   if (m.y > 0) {
-    const light = c.createLinearGradient(14, 0, 128, 0)
-    light.addColorStop(0, '#ffae5377')
-    light.addColorStop(0.32, '#ffb55d32')
-    light.addColorStop(1, '#ffc05600')
-    c.fillStyle = light
-    c.beginPath()
-    c.moveTo(12, -10)
-    c.lineTo(129, -53)
-    c.lineTo(129, 53)
-    c.lineTo(12, 10)
-    c.fill()
+    const range = 310 + 120 * power
+    beam(c, 10, 0, range * 0.72, range, -PI / 2, 'ffae56', 0.53)
+    beam(c, 11, 0, range * 0.33, range * 0.92, -PI / 2 - 0.06, 'ffe8ac', 0.32)
+    pool(c, 65, 0, 160, 103, 'ff812c', 0.27)
+    pool(c, 15, 0, 34, 26, 'ffe0a6', 0.81)
+    pool(c, -24, 11, 110, 24, 'ff7320', 0.18 + power * 0.22)
   }
   c.globalAlpha = 0.42 + 0.36 * power
   halo(c, 11, 0, 55 + 30 * power, '#ff721d')

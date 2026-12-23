@@ -1,3 +1,4 @@
+import { chamberLight } from './atmosphere.ts'
 import { drawDamage, prepareRoof } from './rockfall.ts'
 import type { RoomArt, Ruin } from './destruction.ts'
 import { sheet } from './atlas.ts'
@@ -62,6 +63,7 @@ export function drawRoom(
   art: RoomArt,
   time: number,
   reduced: boolean,
+  worm: { x: number; y: number },
   damage?: Ruin,
 ) {
   const panel = panels[art]
@@ -86,11 +88,32 @@ export function drawRoom(
     c.ellipse(x, y, w, h, 0, 0, Math.PI * 2)
     c.fill()
   }
+  const alarm = damage
+    ? Math.min(damage.wrecked ?? Infinity, ...Array.from(damage.falls, (start) => start ?? Infinity))
+    : Infinity
+  const shut = art === 'mine' && alarm <= time
+  if (shut) {
+    c.save()
+    c.globalAlpha = 0.85
+    c.scale(1, 0.34)
+    const dusk = c.createRadialGradient(0, -55, 74, 0, -55, 121)
+    dusk.addColorStop(0, '#03081b')
+    dusk.addColorStop(1, '#03081b00')
+    c.fillStyle = dusk
+    c.fillRect(-122, -177, 244, 244)
+    c.restore()
+  }
+  chamberLight(
+    c,
+    art,
+    t,
+    shut,
+    ((worm.x - x) * 110) / span,
+    ((worm.y - y) * 110) / span,
+    reduced ? Infinity : time,
+    damage,
+  )
   if (art === 'mine') {
-    const alarm = damage
-      ? Math.min(damage.wrecked ?? Infinity, ...Array.from(damage.falls, (start) => start ?? Infinity))
-      : Infinity
-    const shut = alarm <= time
     if (!shut) {
       for (const [x, y] of [
         [-55, -32],
@@ -140,22 +163,6 @@ export function drawRoom(
       c.fillRect(2, -3.74, 2.92, 2.17)
       c.restore()
     }
-  } else {
-    for (let j = 0; j < 36; j++) {
-      const x = 79 * Math.sin(j * 852) + Math.sin(t * 0.61 + j) * 2,
-        y = -((j * 5.39 + t * (1 + (j % 3))) % 31)
-      c.globalAlpha = 0.37 + 0.33 * Math.sin(j + t * 1.6)
-      oval(x, y, 0.13 + (j % 3) * 0.045, 0.19, '#fff0ab')
-    }
-    c.globalAlpha = 1
-    if (panel === den)
-      for (const [x, y] of [
-        [-91, -13],
-        [65, -22],
-        [-13, -42],
-        [2, -16],
-      ])
-        glow(x, y, 8 + Math.sin(t * 2 + x) * 2, '#1cfbc436')
   }
   if (damage) drawDamage(c, damage, art, reduced ? Infinity : time, Math.floor(x))
   c.restore()

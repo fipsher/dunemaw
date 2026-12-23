@@ -1,3 +1,4 @@
+import { pool } from './atmosphere.ts'
 import { sheet } from './atlas.ts'
 import type { Entity } from './world.ts'
 import type { Pose } from './gait.ts'
@@ -28,7 +29,43 @@ function animation(e: Entity) {
   }
 }
 
-export function drawFauna(c: CanvasRenderingContext2D, e: Entity, t: number, pose?: Pose, brace = 0) {
+// Bake the silhouettes once per animation sheet. The narrow exposed edge
+// catches skylight without outlining the entire animal.
+const masks = new WeakMap<HTMLImageElement, { shadow: HTMLCanvasElement; rim: HTMLCanvasElement }>()
+function silhouettes(image: HTMLImageElement) {
+  const cached = masks.get(image)
+  if (cached) return cached
+  const shadow = document.createElement('canvas')
+  shadow.width = 6 * 160
+  shadow.height = Math.round((shadow.width * image.naturalHeight) / image.naturalWidth)
+  const c = shadow.getContext('2d')!
+  c.drawImage(image, 0, 0, shadow.width, shadow.height)
+  c.globalCompositeOperation = 'source-in'
+  c.fillStyle = '#080411'
+  c.fillRect(0, 0, shadow.width, shadow.height)
+  const rim = document.createElement('canvas')
+  rim.width = shadow.width
+  rim.height = shadow.height
+  const r = rim.getContext('2d')!
+  r.drawImage(shadow, 0, 0)
+  r.globalCompositeOperation = 'source-in'
+  r.fillStyle = '#8cfff3'
+  r.fillRect(0, 0, rim.width, rim.height)
+  r.globalCompositeOperation = 'destination-out'
+  r.drawImage(shadow, 0, 1.35)
+  const result = { shadow, rim }
+  masks.set(image, result)
+  return result
+}
+
+export function drawFauna(
+  c: CanvasRenderingContext2D,
+  e: Entity,
+  t: number,
+  pose?: Pose,
+  brace = 0,
+  lamp?: { x: number; y: number },
+) {
   const a = animation(e)
   if (!a?.image.naturalWidth) return false
   const large = a === titan
@@ -53,17 +90,45 @@ export function drawFauna(c: CanvasRenderingContext2D, e: Entity, t: number, pos
   const mode = e.reaction?.mode
   const stance = mode === 'alert' ? 0.09 : mode === 'brace' ? -0.16 : mode === 'flee' ? -0.05 : 0
   c.scale(unit, unit * (1 + breath + stance - 0.12 * brace))
-  c.drawImage(
-    a.image,
-    (frame % cols) * sw,
-    Math.floor(frame / cols) * sh,
-    sw,
-    sh,
-    -160,
-    -a.foot,
-    320,
-    (320 * sh) / sw,
-  )
+  function paint(img: HTMLImageElement | HTMLCanvasElement) {
+    const width = img.width / cols,
+      height = (img.height * cols) / 24
+    c.drawImage(
+      img,
+      (frame % cols) * width,
+      Math.floor(frame / cols) * height,
+      width,
+      height,
+      -160,
+      -a!.foot,
+      320,
+      (320 * sh) / sw,
+    )
+  }
+  const lit = lamp && e.kind === 'scorpion' && e.y > 0 && !e.escape
+  const masks = lit ? silhouettes(a.image) : undefined
+  const reach = lamp ? Math.max(0, 1 - Math.hypot(lamp.x - e.x, lamp.y - e.y) / 56) : 0
+  if (masks && lamp) {
+    const side = c.getTransform().a < 0 ? -1 : 1
+    const cast = side * Math.tanh((e.x - lamp.x) / 16) * reach
+    c.save()
+    c.globalAlpha *= 0.28 + 0.32 * reach
+    c.transform(1, 0, -cast * 1.25, 0.25 + reach * 0.67, 0, 0)
+    paint(masks.shadow)
+    c.restore()
+  }
+  paint(a.image)
+  if (masks) {
+    c.globalCompositeOperation = 'lighter'
+    c.globalAlpha *= 0.37 + 0.24 * reach
+    paint(masks.rim)
+    if (a === lizard) {
+      const x = 94,
+        y = -56
+      pool(c, x, y, 17, 14, 'ff671a', 0.84)
+      pool(c, x, y, 6, 5, 'ffd471', 1)
+    }
+  }
   c.restore()
   return true
 }
