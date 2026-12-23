@@ -102,6 +102,8 @@ export class Game {
   time = 0
   energy = this.stats.energy
   hunger = 100
+  tremor?: { x: number; y: number; r: number; until: number }
+  private nextTremor = 0
   readonly territories = layers.map((_, i) => new Territory(i))
   private readonly startLayer = save.station
   get territory() {
@@ -235,7 +237,12 @@ export class Game {
     this.mass += reward.mass * 100
     if (Math.abs(this.mass - Math.round(this.mass)) < 1e-8) this.mass = Math.round(this.mass)
     if (this.rank > rank) {
-      this.msg('Size ' + this.rank + ' · ' + stageFor(this.rank).prey)
+      if (this.rank === 2) this.world.revealLarva(this.m.x, this.m.y)
+      this.msg(
+        this.rank === 2
+          ? 'Size 2 · Follow the green pointer'
+          : 'Size ' + this.rank + ' · ' + stageFor(this.rank).prey,
+      )
       this.burst(this.m.x, this.m.y, '#78ffc9', 12)
     } else if (!late && this.progress >= 0.5) this.msg('Size ' + rank + ' · Late phase')
   }
@@ -272,6 +279,14 @@ export class Game {
   }
   get ultimate() {
     return this.t('D18') ? 'D18' : this.t('X18') ? 'X18' : ''
+  }
+  canReach(y: number) {
+    const layer = layerAt(y)
+    return (
+      layer <= Math.max(this.startLayer, this.layerIndex) ||
+      this.on('X18') ||
+      this.drillAt(layers[layer].power) >= layers[layer].power
+    )
   }
   get drill() {
     return (
@@ -937,7 +952,14 @@ export class Game {
         speed:
           (this.on('X18')
             ? 1
-            : Math.min(1, this.rank === 1 ? 0.018 + this.bodyScale * 1.65 : 0.05 + this.bodyScale * 2.65)) *
+            : Math.min(
+                1,
+                this.rank === 1
+                  ? 0.018 + this.bodyScale * 1.65
+                  : this.rank === 2
+                    ? 0.125 + 0.115 * this.progress
+                    : 0.05 + this.bodyScale * 2.65,
+              )) *
           Math.min(3, speed) *
           resistance *
           (this.on('X18') && old >= 0 ? 2 : 1),
@@ -1015,12 +1037,38 @@ export class Game {
     this.deep = Math.max(this.deep, Math.floor(m.y))
     save.deepest = Math.max(save.deepest, this.deep)
   }
+  // A fault opens along the current heading. Its position locks at the
+  // warning, so steering across its path or boosting past it avoids damage.
+  private faults() {
+    const m = this.m
+    if (this.tremor) {
+      if (this.time >= this.tremor.until) {
+        const fault = this.tremor
+        this.tremor = undefined
+        this.burst(fault.x, fault.y, '#ff9348', 18)
+        if (distance(m, fault) < fault.r) this.damage(20, 'fault')
+      }
+      return
+    }
+    if (this.rank < 2 || m.y < 12 || this.pursuit || this.world.activeGuardian) {
+      this.nextTremor = this.time + 7
+      return
+    }
+    if (!this.nextTremor) this.nextTremor = this.time + 7
+    if (this.time < this.nextTremor || m.boosting || this.world.titan?.cooldown) return
+    const lead = this.rank === 2 ? 1.15 : 1
+    const y = m.y + m.vy * lead
+    if (y < 8 || !this.canReach(y)) return
+    this.tremor = { x: m.x + m.vx * lead, y, r: Math.max(9, m.speed * 0.29), until: this.time + lead }
+    this.nextTremor = this.time + Math.max(6, 12 - this.rank * 0.65)
+  }
   private survival(dt: number) {
     const m = this.m,
       perfect = this.perfect > this.time
     // Hunger is refilled by meals only. Starvation scales with armor so a
     // fully upgraded engine cannot coast forever on passive energy recovery.
-    if (this.noDrain <= this.time) this.hunger = Math.max(0, this.hunger - 1.5 * dt)
+    if (this.noDrain <= this.time)
+      this.hunger = Math.max(0, this.hunger - (this.rank === 1 ? 1.5 : 2.25) * dt)
     if (this.hunger === 0) this.armor -= this.maxArmor * 0.05 * dt
     const overclock = this.on('E12')
     const boost = m.boosting && !perfect && this.frenzy <= 0 && !this.on('D18')
@@ -1127,12 +1175,7 @@ export class Game {
         continue
       }
       const pickup = pickups.has(o.kind)
-      if (
-        layerAt(o.y) > Math.max(this.startLayer, this.layerIndex) &&
-        layers[layerAt(o.y)].power > this.drillAt(layers[layerAt(o.y)].power) &&
-        !this.on('X18')
-      )
-        continue
+      if (!this.canReach(o.y)) continue
       if ((pickup || hazards.has(o.kind)) && dist < 100) {
         const drone = this.drones.find((d) => d.returns <= this.time && distance(d, o) < o.r + 12)
         if (drone) {
@@ -1249,6 +1292,7 @@ export class Game {
     )
     this.world.step(dt, this.m.x, this.m.y, this.time, this.score)
     this.move(dt, input)
+    this.faults()
     this.survival(dt)
     this.contacts(dt)
     for (const p of this.popups) {

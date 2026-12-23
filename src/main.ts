@@ -11,8 +11,9 @@ import { showGear } from './gearUI.ts'
 import { equipped, rarities, colors, slots, stats, format, type Item } from './gear.ts'
 import { spent, treeSpent } from './talents.ts'
 import { wormGoal, quote, claim, machineStats, locks, rigInfo, saveFailed } from './profile.ts'
-import { layers, layerAt, arrivalAt } from './depth.ts'
-import { abilities, isOrganic } from './game.ts'
+import { layers, layerAt } from './depth.ts'
+import { huntTarget, foodName, searchHint } from './hunt.ts'
+import { abilities } from './game.ts'
 import './workshop.css'
 import { Game, save, persist, parts, buy, cards, blueprints } from './game.ts'
 import { drawWorm } from './worm.ts'
@@ -296,6 +297,7 @@ function guide() {
     'Field guide',
     `<p>Drag the left side to steer or use <b>WASD</b>. Steer up to breach. Boost with Space. Skills use E and Q, and F activates your ultimate or charged Frenzy.</p>
     <p><b>Food</b> keeps your armor intact. Eat organic prey for food and growth. Machines yield scrap and energy. Energy recharges. Boost requires at least 20 energy. Skills cost 10.</p>
+    <p>Follow the green pointer to the meal inside the green brackets. After cells, hunt larvae around 60–95 m deep. Turn or boost out of red rupture circles before they close.</p>
     <p><b>Hunt</b> the green chevrons. For targets one size above you, boost into the gold weak point three times. Dodge during the counterattack. Against larger threats, boost on contact to repel them and escape.</p>
     <p>Food packs migrate in during the late phase of each size. Eat to advance through twelve sizes and beyond. Larger worms drill harder material. Improve the drill in the garage to reach deeper layers sooner.</p>
     <p>Drilling and kills disturb each layer. When the meter fills, its guardian wakes. Outrun a stronger guardian for 30s to escape. Only defeating the guardian unlocks its station. Avoid the striped lane before a giant crosses.</p>
@@ -592,6 +594,7 @@ function text(id: string, msg: string | number) {
   const el = $(id)
   if (el.textContent !== String(msg)) el.textContent = String(msg)
 }
+let mealTarget: Entity | undefined
 function hud() {
   const m = g.m
   const depth = Math.max(0, Math.floor(m.y))
@@ -616,7 +619,13 @@ function hud() {
   $('xp').style.transform = 'scaleX(' + Math.min(1, g.scrap / g.goal) + ')'
   text('size', 'SIZE ' + g.rank)
   text('phase', g.progress >= 0.5 ? 'LATE' : 'EARLY')
-  text('nextPrey', Math.floor(100 * g.progress) + '% › ' + stageFor(g.rank + 1).short)
+  mealTarget = huntTarget(g, mealTarget)
+  text(
+    'nextPrey',
+    g.rank <= 6
+      ? 'Eat ' + ['cells', 'larvae', 'insects', 'rodents', 'lizards', 'wildlife'][g.rank - 1]
+      : 'Hunt · S' + g.rank,
+  )
   $('mass').style.transform = 'scaleX(' + g.progress + ')'
   $('noise').style.transform = 'scaleX(' + Math.max(0, Math.min(1, g.disturbance / 100)) + ')'
   $('noise').parentElement!.parentElement!.classList.toggle('danger', g.disturbance >= 75)
@@ -624,8 +633,6 @@ function hud() {
   const goal = g.world.goal
   const arrow = (dx: number, dy: number) =>
     '→↘↓↙←↖↑↗'[(Math.round((Math.atan2(dy, dx) * 4) / Math.PI) + 8) % 8]
-  let nearest: Entity | undefined,
-    near = Infinity
   let threat: Entity | undefined,
     danger = Infinity
   for (const e of g.world.entities) {
@@ -640,14 +647,6 @@ function hud() {
       e.kind === 'goat' ||
       e.kind === 'bird'
     ) {
-      const mode = encounter(e, g.rank)
-      // A tiny leftover meal or a nearby truck should not distract the
-      // hunger guide from a living target at the worm's current scale.
-      const cost = d * (1 + 4 * (g.rank - requiredSize(e)))
-      if (mode === 'hunt' && isOrganic(e) && !giant(e.kind) && cost < near) {
-        nearest = e
-        near = cost
-      }
       if ((e.boss || e.guardian || giant(e.kind) || (e.windupUntil ?? 0) > g.time) && d < danger) {
         threat = e
         danger = d
@@ -689,29 +688,29 @@ function hud() {
       's · ' +
       response
   }
+  if (g.tremor && !g.pursuit) alert = 'Ground rupture · Turn or boost!'
   text('titan', alert)
   let hint = ''
-  if (!active && !alert) hint = 'Drag left side to steer'
-  else if (g.hunger < 20)
-    hint = nearest
-      ? 'Low food · Hunt wildlife'
-      : arrivalAt(m.y) > g.rank
-        ? 'Low food · Ascend ↑'
-        : 'Low food · Dig deeper ↓'
-  else if (!alert && g.rank >= 3 && g.rank > arrivalAt(m.y) + 1) hint = 'Larger prey below ↓'
-  else if (g.disturbance >= 80 && !alert) hint = 'High disturbance · Guardian waking'
-  else if (!alert && g.world.event && goal)
+  if (!active) hint = 'Drag left side to steer'
+  else if (g.pursuit > 0) hint = 'Keep moving · Escape'
+  else if (mealTarget) {
+    const dx = mealTarget.x - m.x,
+      dy = mealTarget.y - m.y
     hint =
-      g.world.event +
+      (g.hunger < 25 ? 'Low food · ' : 'Eat ') +
+      foodName(mealTarget) +
       '  ' +
-      arrow(goal.x - m.x, goal.y - m.y) +
-      ' ' +
-      Math.round(Math.hypot(goal.x - m.x, goal.y - m.y)) +
+      arrow(dx, dy) +
+      '  ' +
+      Math.round(Math.hypot(dx, dy)) +
       ' m'
-  else if (!alert && g.rank <= 5) hint = 'Hunt ' + stageFor(g.rank).short.toLowerCase()
-  if (nearest && active && (g.hunger < 20 || hint.startsWith('Hunt ')))
-    hint += ' ' + arrow(nearest.x - m.x, nearest.y - m.y)
+  } else hint = searchHint(g)
+  $('event').classList.toggle('tracking', active && !g.pursuit)
   text('event', hint)
+  const sideGoal =
+    goal && !alert && g.rank >= 3 && g.hunger > 30 && g.world.event
+      ? g.world.event + ' ' + arrow(goal.x - m.x, goal.y - m.y)
+      : ''
   text(
     'callout',
     g.frenzy > 0
@@ -720,7 +719,7 @@ function hud() {
         ? g.message
         : g.combo > 1
           ? g.combo + '×'
-          : '',
+          : sideGoal,
   )
   for (const id of ['pulse', 'second', 'boost', 'rage']) {
     const b = $(id)
@@ -1025,10 +1024,76 @@ function render() {
   }
   finishFrame(c, g)
   combatCues(visible, px, x, y, w, h)
+  if (active && !g.pursuit && mealTarget && !mealTarget.dead && g.world.entities.includes(mealTarget))
+    drawTrailMarker(mealTarget, px)
+  if (g.tremor) {
+    const f = g.tremor
+    c.save()
+    c.translate(f.x, f.y)
+    c.fillStyle = '#ff331437'
+    c.strokeStyle = '#ff6249'
+    c.lineWidth = 2 * px
+    c.beginPath()
+    c.arc(0, 0, f.r, 0, Math.PI * 2)
+    c.fill()
+    c.stroke()
+    c.setLineDash([5 * px, 4 * px])
+    c.strokeStyle = '#ffe897'
+    c.beginPath()
+    c.arc(0, 0, f.r * Math.min(1, Math.max(0, f.until - g.time)), 0, Math.PI * 2)
+    c.stroke()
+    c.restore()
+  }
   if (g.flash > 0 && !save.reduce) {
     c.fillStyle = 'rgba(255,60,24,' + g.flash * 0.35 + ')'
     c.fillRect(x, y, w, h)
   }
+}
+// Keep a short bearing pointer beside the head even when the meal is
+// beyond the narrow phone viewport. Brackets identify the exact target.
+function drawTrailMarker(e: Entity, px: number) {
+  const m = g.m,
+    dx = e.x - m.x,
+    dy = e.y - m.y,
+    d = Math.hypot(dx, dy)
+  c.save()
+  c.lineCap = 'round'
+  c.lineJoin = 'round'
+  c.translate(e.x, e.y)
+  const radius = Math.max(14 * px, e.r * 1.25 + 3 * px)
+  c.beginPath()
+  for (let n = 0; n < 4; n++) {
+    const a = (n * Math.PI) / 2 + 0.34
+    c.moveTo(radius * Math.cos(a), radius * Math.sin(a))
+    c.arc(0, 0, radius, a, a + 0.88)
+  }
+  c.strokeStyle = '#051e1dec'
+  c.lineWidth = 4 * px
+  c.stroke()
+  c.strokeStyle = '#88ffb6'
+  c.lineWidth = 2 * px
+  c.stroke()
+  if (d > radius + 48 * px) {
+    c.translate(-dx, -dy)
+    c.rotate(Math.atan2(dy, dx))
+    c.scale(px, px)
+    const start = Math.min(80, Math.max(38, (23 * g.size) / px + 10))
+    if (d / px > start + radius / px + 10) {
+      c.translate(start, 0)
+      c.beginPath()
+      c.moveTo(-7, -8)
+      c.lineTo(9, 0)
+      c.lineTo(-7, 8)
+      c.lineTo(-3, 0)
+      c.closePath()
+      c.lineWidth = 4
+      c.strokeStyle = '#062324'
+      c.stroke()
+      c.fillStyle = '#88ffb6'
+      c.fill()
+    }
+  }
+  c.restore()
 }
 let stamp = 0
 let slowFrames = 0,

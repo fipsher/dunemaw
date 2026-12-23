@@ -297,9 +297,9 @@ export class World {
     // Feeding lanes below the surface, clear of the rock shelves at 248/495.
     for (let n = 0; n < 12; n++) {
       const x = 28 + n * 66 + roll() * 12
-      if (n % 2 === 0) put('grub', x, 44 + 12 * Math.sin(x / 56))
-      const bugDepth = 120 + roll() * 25
-      if (n % 2 === 0) put('bug', x, bugDepth)
+      if (n % 3 === 0) put('grub', x, 77 + 17 * Math.sin(x / 47))
+      const bugDepth = 115 + roll() * 54
+      if (n % 3 === 1) put('bug', x, bugDepth)
       put('grub', x, 315 + roll() * 14)
       put('grub', x, 626 + roll() * 12)
     }
@@ -435,6 +435,17 @@ export class World {
     this.actors.push(e)
     return e
   }
+  // The microscope view covers only a few dozen metres. Reveal one larva
+  // within that view as cells disappear, just outside the straight bite path.
+  revealLarva(x: number, y: number) {
+    if (y < 0 || y > 190) return
+    const px = x + this.dir * 10,
+      py = y + 15
+    if (this.entities.some((e) => !e.dead && e.kind === 'grub' && Math.hypot(e.x - px, e.y - py) < 8)) return
+    const larva = this.spawn('grub', px, py)
+    larva.life = 18
+  }
+
   // A single group arrives ahead of the second phase. Do not edit the
   // residents or introduce overlevelled prey in an earlier biome.
   private migrate(x: number, y: number) {

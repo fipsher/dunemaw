@@ -129,7 +129,7 @@ try {
     g.world.entities = []
   })
   await page.waitForFunction(() => document.querySelector('#size')?.textContent === 'SIZE 24')
-  assert.match(await page.locator('#nextPrey').innerText(), /ABYSS 25/i)
+  assert.match(await page.locator('#nextPrey').innerText(), /HUNT · S24/i)
   await page.evaluate(() => {
     const g = window.currentRun()
     g.mass = 200
@@ -186,6 +186,22 @@ try {
   await page.setViewportSize({ width: 320, height: 640 })
   await page.waitForTimeout(120)
   await page.screenshot({ path: '/tmp/dune-small.png' })
+  // Check a real transition with the crystal event already running.
+  await page.reload()
+  await page.locator('#start').tap()
+  await page.evaluate(() => {
+    const g = window.currentRun()
+    while (g.rank === 1 && g.time < 35 && g.armor > 0 && !g.draft.length)
+      g.step(1 / 120, { x: 1, y: 0, boost: false })
+    g.time = 30
+  })
+  await page.keyboard.press('ArrowRight')
+  await page.waitForFunction(() => document.querySelector('#event').textContent.includes('Larvae'), null, {
+    timeout: 3000,
+  })
+  assert.match(await page.locator('#nextPrey').innerText(), /eat larvae/i)
+  assert.match(await page.locator('#event').textContent(), /Larvae.*[0-9]+ m/)
+  await page.screenshot({ path: '/tmp/dune-hunt-guide.png' })
   assert.deepEqual(errors, [])
 } finally {
   await browser.close()

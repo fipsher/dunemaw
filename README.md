@@ -32,7 +32,7 @@ Offline caching works after a successful visit via HTTPS or localhost. Phones us
 | Ultimate | F | Trigger the equipped ultimate or spend a full charge on Frenzy. |
 | Pause | Escape | Resume, change settings, or end a run. |
 
-Follow the cell trail in the sand. Once you reach Size 2, turn toward larvae. Look for insects below them. Food alone grows the worm. The halfway mark opens the late phase of each size. A pack of prey can appear ahead in suitable terrain.
+Follow the cell trail in the sand. At Size 2, steer toward the green pointer. It tracks a living meal and brackets it on screen. The green readout shows the food type, direction and distance. Hunt larvae around 60–95 m, then insects around 115–170 m. Food alone grows the worm. The halfway mark opens the late phase of each size. A pack of prey can appear ahead in suitable terrain.
 
 | Cue | Action |
 |---|---|
@@ -40,7 +40,7 @@ Follow the cell trail in the sand. Once you reach Size 2, turn toward larvae. Lo
 | Gold diamond | Boost through the weak point three times. Dodge the counterattack between passes. |
 | Red warning triangle | The enemy is at least two sizes larger. Boost on contact or use Pulse to stun it and escape. |
 
-Living prey restore food and grant the most growth. Machines yield more scrap and energy. Empty food reserves drain armor. Energy recharges automatically. Boost requires 20 energy to start and equipped skills cost 10. Chain nine kills to trigger Frenzy.
+From Size 2, hunger drains 50% faster. A red circle marks a ground rupture ahead. Turn away or boost clear before the ring closes. Living prey restore food and grant the most growth. Machines yield more scrap and energy. Empty food reserves drain armor. Energy recharges automatically. Boost requires 20 energy to start and equipped skills cost 10. Chain nine kills to trigger Frenzy.
 
 Drilling through fresh ground and hunting disturb the local guardian. Watch for scattering prey and the warning meter. Evade charges and move outside the red circle before a shockwave. Survive a 30-second pursuit to earn a recovery period. Only a victory unlocks the station.
 

@@ -728,7 +728,14 @@ p {
   box-shadow: inset 0 1px #ffffff57;
 }
 #stick {
-  background: radial-gradient(circle, #0c182778 37%, #101b2c44 40%, #101829a3 67%, #ffc25952 69%, #14192588 71%);
+  background: radial-gradient(
+    circle,
+    #0c182778 37%,
+    #101b2c44 40%,
+    #101829a3 67%,
+    #ffc25952 69%,
+    #14192588 71%
+  );
 }
 #stick i {
   background: radial-gradient(circle at 42% 30%, #536578, #172435 66%);
@@ -1073,5 +1080,24 @@ p {
   }
   #size {
     font-size: 15px;
+  }
+}
+.hud #event.tracking {
+  width: max-content;
+  max-width: min(74vw, 305px);
+  font: 800 16px 'Barlow Condensed';
+  color: #a4ffca;
+  background: #071d20ed;
+  border: 1px solid #65ffab88;
+  border-radius: 7px;
+  padding: 5px 12px;
+  font-variant-numeric: tabular-nums;
+}
+#nextPrey {
+  color: #9fffc1;
+}
+@media (orientation: landscape) {
+  .hud #event.tracking {
+    max-width: 34vw;
   }
 }

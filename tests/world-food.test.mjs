@@ -45,7 +45,7 @@ test('20 seeds offer enough matching prey to grow before every drill barrier', (
         w.rank = rank
         const seen = new Set()
         let nutrition = 0
-        const y = index ? Math.ceil((start - 92) / 240) * 240 + 112 : 40
+        const y = index ? Math.ceil((start - 92) / 240) * 240 + 112 : rank === 2 ? 77 : 40
         const step = rank === 1 ? 60 : 400
         for (let x = 0; x <= 32000 && nutrition < 1; x += step) {
           w.step(0, x, y, 0, 0)

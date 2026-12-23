@@ -17,7 +17,7 @@ function tick(g, seconds, boost = false) {
 }
 const near = (a, b) => assert.ok(Math.abs(a - b) < 1e-5, `${a} != ${b}`)
 
-test('equal-rank nutrition sustains one catch every six seconds and penalizes farming small prey', () => {
+test('equal-rank nutrition sustains one catch every four seconds and penalizes farming small prey', () => {
   for (const rank of [3, 6, 9, 13, 38]) {
     const food = meal(rank, rank, false),
       metal = meal(rank, rank, true)
@@ -93,8 +93,11 @@ test('a deep checkpoint can sustain an active hunt without automatic pressure de
   save.station = 8
   save.stations = 257
   const g = arena()
-  for (let i = 0; i < 20; i++) {
-    tick(g, 6)
+  for (let i = 0; i < 30; i++) {
+    // Sidestep the marked impact before continuing the pressure test.
+    for (let frame = 0; frame < 480; frame++) {
+      g.step(1 / 120, { x: 1, y: g.tremor ? 1 : 0, boost: false })
+    }
     g.hunger = Math.min(100, g.hunger + meal(g.rank, g.rank, false).food)
   }
   near(g.time, 120)

@@ -35,5 +35,5 @@ for (const k of ['firstGrowth', 's2', 's3', 'draft', 'seconds', 'credits', 'xp']
     .filter(Number.isFinite)
     .sort((a, b) => a - b)
   const median = (sorted[Math.floor((sorted.length - 1) / 2)] + sorted[Math.floor(sorted.length / 2)]) / 2
-  console.log(k, median.toFixed(1), sorted.length + ' runs')
+  console.log(k, sorted.length ? median.toFixed(1) : 'unreached', sorted.length + ' runs')
 }
