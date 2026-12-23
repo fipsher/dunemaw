@@ -1,3 +1,4 @@
+import { layers, layerAt } from './depth.ts'
 import { save, type Game } from './game.ts'
 
 type Context = CanvasRenderingContext2D
@@ -239,9 +240,169 @@ function skyline(c: Context, g: Game, l: number, t: number, w: number, h: number
     poly(c, ice ? '#fff' : lava ? '#ff7022' : '#e79544', x - r, 0, x, -r, x + r, -r * 0.55, x, -r * 0.45)
   }
 }
+// Background minerals stay muted so the bright, collectable ore reads first.
+const strata = [
+  ['#bc5921', '#582714', '#ffd384'],
+  ['#863f24', '#48201c', '#ff965c'],
+  ['#715146', '#35222d', '#e4bc88'],
+  ['#635060', '#272139', '#c7aad0'],
+  ['#353951', '#161829', '#91aac7'],
+  ['#1e4761', '#180d36', '#55e6f4'],
+  ['#642238', '#230e23', '#ff922a'],
+  ['#425047', '#1c1729', '#edca78'],
+  ['#271438', '#090d25', '#bb68ff'],
+]
+function deepDetail(c: Context, k: number, x: number, y: number, n: number) {
+  const [, shadow, edge] = strata[k]
+  const scale = hash(n)
+  c.save()
+  c.translate(x, y)
+  c.scale(0.55 + scale, 0.55 + scale)
+  if (k === 3) {
+    poly(c, edge + '31', -69, 12, -24, -20, 18, -15, 48, -37, 24, -8, -14, -13, -2, 7, -24, -6)
+    poly(c, shadow + '91', -14, -13, -2, 7, 24, -8)
+  } else if (k === 4) {
+    for (let i = 0; i < 5; i++) {
+      const a = i * 19 - 48,
+        h = hash(n + i) * 51
+      poly(c, shadow + '97', a, 34, a, -h, a + 10, -h - 6, a + 18, -h, a + 18, 34)
+      poly(c, edge + '2f', a, -h, a + 10, -h - 6, a + 18, -h, a + 8, -h + 6)
+      rect(c, a, -h, 1, h + 34, edge + '32')
+    }
+  } else if (k === 5) {
+    for (let i = -1; i <= 1; i++) {
+      c.save()
+      c.rotate(i * 0.54)
+      const h = 21 + hash(i + n) * 33
+      poly(c, '#4368b673', -9, 7, -8, -h + 10, 1, -h, 9, -h + 13, 11, 7)
+      poly(c, '#7defff65', -9, 7, -8, -h + 10, 1, -h, 0, -h + 17, -4, 4)
+      poly(c, '#81baff6e', 0, -h + 17, 1, -h, 9, -h + 13)
+      c.restore()
+    }
+  } else if (k === 6) {
+    const glow = c.createRadialGradient(0, 0, 1, 0, 0, 68)
+    glow.addColorStop(0, '#ff440084')
+    glow.addColorStop(1, '#ff440000')
+    c.fillStyle = glow
+    c.fillRect(-68, -68, 136, 136)
+    c.rotate(scale * PI)
+    poly(
+      c,
+      '#e34e28aa',
+      -72,
+      -7,
+      -37,
+      -16,
+      -26,
+      4,
+      0,
+      -2,
+      18,
+      -20,
+      35,
+      -13,
+      64,
+      -18,
+      28,
+      -7,
+      15,
+      -14,
+      5,
+      4,
+      -32,
+      11,
+      -39,
+      -10,
+    )
+    poly(c, '#ffca5080', -55, -11, -37, -16, -26, 4, 0, -2, -29, 7, -39, -14)
+  } else if (k === 7) {
+    c.rotate((scale - 0.5) * 0.24)
+    for (const a of [-38, 18]) {
+      const h = 30 + hash(a + n) * 40
+      rect(c, a, -h, 20, h + 44, shadow + 'af')
+      rect(c, a + 1, -h, 3, h + 44, edge + '40')
+      for (let j = 0; j < 3; j++) rect(c, a - 3, -h + j * 12, 26, 3, edge + '61')
+      poly(c, edge + '76', a + 10, -h + 31, a + 15, -h + 42, a + 10, -h + 54, a + 5, -h + 42)
+    }
+    rect(c, -49, 37, 97, 8, shadow)
+    rect(c, -49, 37, 97, 2, edge + '66')
+  } else {
+    const glow = c.createRadialGradient(0, 0, 0, 0, 0, 68)
+    glow.addColorStop(0, '#5e3fc761')
+    glow.addColorStop(1, '#343cbe00')
+    c.fillStyle = glow
+    c.fillRect(-68, -68, 136, 136)
+    c.rotate(n)
+    for (let j = 0; j < 12; j++) {
+      c.rotate(PI / 6)
+      poly(c, edge + '24', -2, -14, 2, -18, 10, -54, 2, -32)
+    }
+    for (let j = 0; j < 8; j++) rect(c, hash(n + j) * 62 - 31, hash(n - j) * 60 - 30, 1, 1, '#deb6ff91')
+  }
+  c.restore()
+}
+function geology(c: Context, l: number, t: number, w: number, b: number) {
+  for (let k = layerAt(t); k <= layerAt(b); k++) {
+    const depth = layers[k].depth
+    const a = Math.max(t, depth),
+      end = Math.min(b, layers[k + 1]?.depth ?? Infinity)
+    const [light, dark, edge] = strata[k]
+    c.save()
+    c.beginPath()
+    c.rect(l, a, w, end - a)
+    c.clip()
+    fade(
+      c,
+      l,
+      depth,
+      w,
+      Math.min(800, end - depth + 800),
+      light + (k < 3 ? '48' : 'bd'),
+      dark + (k < 3 ? '90' : 'fc'),
+    )
+    if (end > depth + 800) rect(c, l, depth + 800, w, end - depth - 800, dark + 'fc')
+    if (k > 0 && k < 3)
+      for (let y = depth + 16; y < end; y += 24) {
+        for (let x = floor(l / 90) * 90; x < l + w; x += 90) {
+          const h = hash(x + y) * 11
+          poly(c, edge + '23', x, y, x + 56, y - h, x + 90, y, x + 90, y + 4, x + 56, y - h + 6, x, y + 4)
+        }
+      }
+    if (k >= 3) {
+      for (let i = floor(l / 184) - 1; i <= (l + w) / 184 + 1; i++) {
+        for (let j = floor(a / 152) - 1; j <= end / 152 + 1; j++) {
+          const n = i * 10007 + j
+          deepDetail(c, k, i * 184 + hash(n + 30) * 100, j * 152 + hash(n + 18) * 96, n)
+        }
+      }
+    }
+    if (k > 0 && a === depth) {
+      for (let i = floor(l / 53); i * 53 < l + w; i++) {
+        const x = i * 53,
+          h = 6 + hash(i + k) * 12
+        poly(c, dark, x, depth, x + 54, depth, x + 54, depth + 4, x + 16, depth + h, x, depth + 4)
+        poly(
+          c,
+          edge + '80',
+          x,
+          depth,
+          x + 54,
+          depth,
+          x + 54,
+          depth + 2,
+          x + 16,
+          depth + h * 0.51,
+          x,
+          depth + 2,
+        )
+      }
+    }
+    c.restore()
+  }
+}
 function soil(c: Context, l: number, t: number, w: number, b: number) {
-  rect(c, l, 0, w, b, '#51221d')
-  for (let i = 0; i < 3; i++) {
+  rect(c, l, Math.max(0, t), w, b - Math.max(0, t), '#51221d')
+  for (let i = Math.max(0, floor(t / 240)); i * 240 < b; i++) {
     const y = 240 * i
     if (y >= b || y + 240 < t) continue
     c.save()
@@ -252,11 +413,11 @@ function soil(c: Context, l: number, t: number, w: number, b: number) {
     tiles(c, l, w, 0, y, 240, 584, 438)
     c.restore()
   }
-  fade(c, l, 0, w, 720, '#cc551200', '#6328343b', '#29153188', '#1b163bbd', '#5f231589')
+  geology(c, l, t, w, b)
   // Mineral streaks and fractured stones are anchored to the ground.
   for (let i = floor(l / 40) - 1; i * 40 < l + w + 20; i++) {
     const x = i * 40
-    for (let j = 0; j < 9; j++) {
+    for (let j = Math.max(0, floor(t / 79) - 1); j * 79 < b + 20; j++) {
       const key = i + 711 * j,
         y = 15 + 79 * j + hash(key) * 61
       if (y < t - 20 || y > b + 20) continue
@@ -311,15 +472,6 @@ function soil(c: Context, l: number, t: number, w: number, b: number) {
     }
     rect(c, l, 364, w, 2, '#837072')
   }
-  if (b > 710) {
-    rect(c, l, 720, w, b - 720, '#17111c')
-    for (let i = floor(l / 36); i * 36 < l + w; i++) {
-      const x = i * 36,
-        y = 712 + hash(i) * 12
-      poly(c, '#2d1f27', x, 728, x, y, x + 17, y - 4, x + 37, y + 1, x + 37, 728)
-      poly(c, '#c86435', x, y, x + 17, y - 4, x + 37, y + 1, x + 14, y)
-    }
-  }
 }
 type Stroke = { path: Path2D; size: number }
 type Trace = { count: number; min: number; max: number; strokes: Stroke[] }
@@ -361,10 +513,11 @@ function tunnels(c: Context, g: Game, l: number, t: number, w: number, b: number
   }
   if (!paths.length) return
   c.lineJoin = c.lineCap = 'round'
+  const k = layerAt(g.m.y)
   for (const [width, col] of [
-    [41, '#a85632'],
-    [38, '#4e2921'],
-    [33, '#21151b'],
+    [41, k < 3 ? '#a85632' : strata[k][2] + '80'],
+    [38, k < 3 ? '#4e2921' : strata[k][1]],
+    [33, k < 3 ? '#21151b' : '#0a0817'],
   ] as const) {
     c.strokeStyle = col
     for (const p of paths) {

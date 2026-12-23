@@ -7,6 +7,10 @@ type Tuning = {
   speed: number
   free: boolean
   energy: number
+  boostPower?: number
+  accel?: number
+  cooling?: number
+  deep?: boolean
 }
 type Blocked = (x: number, y: number, boosting: boolean) => boolean
 
@@ -33,6 +37,21 @@ export class Motion {
   // can extend the tail without abruptly straightening the last few segments.
   private path: Point[] = [{ x: 0, y: 40 }]
 
+  teleport(x: number, y: number) {
+    this.x = this.camera.x = x
+    this.y = this.camera.y = y
+    this.angle = this.vy = this.thrust = this.cooldown = this.ascent = this.recovery = 0
+    this.speed = this.vx = 155
+    this.boosting = false
+    this.path = [{ x, y }]
+    this.points = [{ x, y }]
+  }
+
+  extendBoost(seconds: number) {
+    this.thrust += Math.max(0, seconds)
+    if (this.thrust > 0) this.cooldown = 0
+  }
+
   step(dt: number, input: Input, opts: Tuning, blocked: Blocked): void {
     this.cooldown = Math.max(0, this.cooldown - dt)
     this.recovery = Math.max(0, this.recovery - dt)
@@ -45,7 +64,7 @@ export class Motion {
     this.boosting = opts.free || this.thrust > 0
     if (this.thrust > 0 && (this.thrust -= dt) <= 1e-8) {
       this.thrust = 0
-      this.cooldown = 3
+      this.cooldown = 3 * (opts.cooling ?? 1)
     }
 
     const stick = Math.min(1, Math.hypot(input.x, input.y))
@@ -57,15 +76,16 @@ export class Motion {
       const turn = ((this.boosting ? 2.85 : 4.65) * opts.turn * dt) / Math.sqrt(opts.size)
       this.angle += clamp(angleTo(this.angle, heading), -turn, turn)
       const cruise = 155 * (steering ? 0.55 + 0.45 * stick : 1)
-      const target = (this.boosting ? 275 : cruise) * opts.speed
-      this.speed = follow(this.speed, target, this.boosting ? 14 : 7, dt)
+      const target = (this.boosting ? 275 * (opts.boostPower ?? 1) : cruise) * opts.speed
+      this.speed = follow(this.speed, target, (this.boosting ? 14 : 7) * (opts.accel ?? 1), dt)
       this.vx = this.speed * Math.cos(this.angle)
       this.vy = this.speed * Math.sin(this.angle)
     } else {
       // A single impulse on ignition permits midair corrections, never hovering.
       if (ignition) {
-        this.vx += 105 * Math.cos(heading)
-        this.vy = Math.max(-345, this.vy + 105 * Math.sin(heading))
+        const force = 105 * (opts.boostPower ?? 1)
+        this.vx += force * Math.cos(heading)
+        this.vy = Math.max(-345, this.vy + force * Math.sin(heading))
       }
       if (steering) {
         this.vx = follow(this.vx, input.x * 195 * opts.speed, 1.65, dt)
@@ -77,13 +97,14 @@ export class Motion {
     }
 
     // Sweep in short steps so a fast re-entry cannot skip thin obstacles.
+    const limit = opts.deep ? Infinity : 720
     const n = Math.max(1, Math.ceil((this.speed * dt) / 2))
     for (let i = 0; i < n; i++) {
       const x = this.x + (this.vx * dt) / n,
         y = this.y + (this.vy * dt) / n
-      if (y >= 720 || (y >= 0 && blocked(x, y, this.boosting))) {
-        const wall = y < 720 && blocked(x, this.y, this.boosting)
-        const floor = y >= 720 || blocked(this.x, y, this.boosting)
+      if (y >= limit || (y >= 0 && blocked(x, y, this.boosting))) {
+        const wall = y < limit && blocked(x, this.y, this.boosting)
+        const floor = y >= limit || blocked(this.x, y, this.boosting)
         if (wall || !floor) this.vx *= -1
         if (floor || !wall) this.vy *= -1
         this.angle = Math.atan2(this.vy, this.vx)
@@ -109,7 +130,9 @@ export class Motion {
     this.spine(opts.segments, 13 * opts.size)
     const cam = this.camera
     cam.x = follow(cam.x, this.x + clamp(this.vx * 0.56, -145, 145), 8, dt)
-    cam.y = follow(cam.y, clamp(this.y + this.vy * 0.28, -360, 613) * 0.87, 7, dt)
+    const depth = this.y + clamp(this.vy * 0.28, -120, 120)
+    const center = opts.deep ? depth - clamp(depth, -180, 180) * 0.13 : clamp(depth, -360, 613) * 0.87
+    cam.y = follow(cam.y, center, 7, dt)
     const wide = clamp((this.speed - 155) / 120, 0, 1)
     cam.zoom = follow(cam.zoom, (1 - 0.16 * wide) / Math.sqrt(opts.size), 4, dt)
   }

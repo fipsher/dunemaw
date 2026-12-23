@@ -27,14 +27,21 @@ Offline caching works after a successful visit via HTTPS or localhost. Phones us
 | Touch | Keyboard | Action |
 |---|---|---|
 | Drag on the left | WASD or arrows | Turn. Release to keep moving. |
-| Boost | Space | Accelerate or adjust a jump. Break obstacles one tier higher. |
-| Pulse | E | Smash nearby objects. |
-| Frenzy | F | Spend a full charge on a blast and five seconds of free boost. |
+| Boost | Space | Accelerate or adjust a jump. Increase crushing and drilling power. |
+| Skills | E and Q | Use the two equipped abilities. Pulse is available immediately. |
+| Ultimate | F | Trigger the equipped ultimate or spend a full charge on Frenzy. |
 | Pause | Escape | Resume, change settings, or end a run. |
 
-Aim slightly up from the initial position to intercept the first herd. Launch from a deep dive to reach birds and aircraft. Eat prey and batteries to refill energy. Running out drains armor. Chain nine meals to trigger Frenzy. Pick one upgrade when the scrap bar fills. Every fifth selection is an evolution. Tier labels identify targets too tough to eat at cruising speed.
+Aim slightly up from the initial position to intercept the first herd. Launch from a deep dive to reach birds and aircraft. Eat prey and batteries to refill energy. Running out drains armor. Chain nine meals to trigger Frenzy. Choose a temporary upgrade when the run XP bar fills. Every fifth selection is an evolution. Check crushing power and intake diameter against vehicles, and drilling power against rock and layer boundaries.
 
-Follow event arrows for crystals, convoys and trains. When the Iron Mole arrives, hit it three times while boosting. Defeat bosses to unlock new rigs. Tap the machine's name in the garage to cycle unlocked blueprints. Each garage upgrade lasts across runs.
+## Progression
+
+- Each run banks worm XP and credits on death or when ended from Pause. Worm levels 1 through 50 each grant a talent point. Additional XP at level 50 earns equipment choices.
+- Spend talent points in Destruction, Engineering or Excavation. Every five points in one tree opens another row. Respec freely and save up to three builds.
+- Spend credits on 15 repeatable upgrades. Buy one rank, ten ranks or as many as you can afford.
+- Recover gear from machinery and caches. Equip eight slots, combine sets, salvage unwanted items, enhance gear and reroll stats.
+- Defeat guardians to unlock starting stations. The ninth layer begins at 15,000 m and continues indefinitely.
+- Progress is local to this browser. Older saves keep records, crystals, unlocked rigs and purchased ranks. Worm XP begins at level 1.
 
 ## Development
 

@@ -1,3 +1,4 @@
+import { layerAt } from './depth.ts'
 import type { Entity, Kind } from './world'
 
 type C = CanvasRenderingContext2D
@@ -248,6 +249,40 @@ function mole(c: C, t: number, hp: number) {
     box(c, x, cos(t * 20 + i) * r * 0.55 - 1, 5, 2, 1, '#ff7543')
   }
 }
+function cacheBox(c: C) {
+  box(c, -15, -11, 30, 22, 3, grad(c, -11, 22, ['#fff4bf', '#eaaa4d', '#713516']), ink)
+  box(c, -13, -9, 26, 18, 2, grad(c, -9, 18, armor), ink)
+  for (const x of [-11, 7]) box(c, x, -10, 4, 20, 0.5, grad(c, -10, 20, yellow), brown)
+  box(c, -7, -5, 14, 10, 2, ink, '#efca7f')
+  poly(c, [-4, 0, 0, -4, 4, 0, 0, 4], '#5bfffa')
+}
+function vent(c: C, t: number, warn: number) {
+  glow(c, 0, -2, 31 + warn * 24, '#fe4e16')
+  for (let i = 0; i < 7; i++) {
+    const p = (t * 1.6 + i * 0.14) % 1
+    oval(c, sin(i * 12) * 10 * p, -6 - p * (16 + 32 * warn), 1 - p * 0.7, 2 - p, '#ffb937')
+  }
+  poly(
+    c,
+    [-19, 10, -10, -9, 8, -11, 19, 10, 10, 15, -9, 15],
+    grad(c, -9, 24, ['#a04426', '#55222f', '#28131c']),
+    ink,
+  )
+  for (let i = -1; i <= 1; i++)
+    poly(c, [i * 6 - 1, -9, i * 8, 3, i * 9 + 2, 9, i * 9 - 2, 6, i * 8 - 3, 0], '#ec4d19')
+  oval(c, 0, -9, 10, 4, '#ff7626', '#ffcc4c')
+  oval(c, 0, -10, 8, 2, '#fff5b4')
+}
+function guardian(c: C, t: number, hp: number) {
+  glow(c, 0, 0, 47, '#d33aff')
+  for (let i = 0; i < 10; i++) {
+    c.rotate(PI / 5)
+    poly(c, [-6, -28, 3, -28, 5, -36, -3, -33], '#8138ac', '#ffaefa')
+  }
+  mole(c, t, hp)
+  box(c, -25, -7, 34, 14, 3, '#211634', '#bd5bed')
+  for (let i = 0; i < hp; i++) box(c, -22 + i * 6, -4, 4, 8, 1, '#ff89ff')
+}
 const cached = new Map<Kind, HTMLCanvasElement>()
 function stamp(c: C, k: Kind, draw: (ctx: C) => void) {
   let img = cached.get(k)
@@ -302,7 +337,15 @@ export function drawEntity(c: C, e: Entity, t: number): void {
     case 'train':
       stamp(c, k, train)
       break
+    case 'vent':
+      vent(c, t + phase, e.warn ?? 0)
+      break
+    case 'cache':
+      glow(c, 0, 0, 29 + sin(t * 3) * 5, '#ffcc34')
+      stamp(c, k, cacheBox)
+      break
     case 'mine':
+      if (e.warn) glow(c, 0, 0, 20 + e.warn * 28, '#ff2821')
       mine(c, t)
       break
     case 'barrel':
@@ -312,6 +355,12 @@ export function drawEntity(c: C, e: Entity, t: number): void {
       c.rotate(phase)
       c.scale(e.r / 34, e.r / 34)
       stamp(c, k, rock)
+      if (e.y >= 500) {
+        const ore = ['', '', '', '#ffc270', '#aba1bd', '#56d9ff', '#ff8239', '#ffde81', '#cb8cff'][
+          layerAt(e.y)
+        ]
+        poly(c, [-29, -15, -11, -6, -2, -12, 7, 0, 24, 4, 30, 17, 21, 8, 4, 4, -4, -7, -12, -2], ore)
+      }
       break
     case 'factory':
       stamp(c, k, factory)
@@ -320,7 +369,10 @@ export function drawEntity(c: C, e: Entity, t: number): void {
       heli(c, t)
       break
     case 'mole':
-      mole(c, t, e.hp)
+      if (e.guardian) {
+        c.scale(e.r / 33, e.r / 33)
+        guardian(c, t, e.hp)
+      } else mole(c, t, e.hp)
       break
     case 'shot':
       poly(c, [-19, 0, -3, -4, -3, 4], '#ff6118')

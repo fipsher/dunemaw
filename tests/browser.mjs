@@ -1,5 +1,9 @@
 import { chromium } from 'playwright'
+import { preview } from 'vite'
 import assert from 'node:assert/strict'
+const server = process.env.URL
+  ? null
+  : await preview({ preview: { host: '127.0.0.1', port: 4179, strictPort: true } })
 const browser = await chromium.launch({ channel: 'chrome', args: ['--disable-gpu'] })
 try {
   const p = await browser.newPage({ viewport: { width: 844, height: 390 }, hasTouch: true, isMobile: true })
@@ -13,16 +17,48 @@ try {
     await p.waitForTimeout(300)
     await p.screenshot({ path: '/tmp/crusher-' + n + '.png' })
   }
-  await p.goto(process.env.URL || 'http://127.0.0.1:8080/')
+  await p.goto(process.env.URL || 'http://127.0.0.1:4179/')
   await p.evaluate(() => {
-    localStorage.setItem('dunemaw', JSON.stringify({ gems: 9, best: 3570, levels: [1, 0, 0] }))
+    localStorage.setItem('dunemaw.v2', JSON.stringify({ gems: 9, best: 3570, levels: [1, 0, 0] }))
   })
   await p.reload()
   await snap('home')
   await tap('#garage')
   await snap('garage')
+  await tap('#talents')
+  await snap('talents')
+  await tap('[data-node="D1"]')
+  await tap('[data-do="plus"]')
+  await tap('[data-do="save"]')
+  await tap('[data-do="back"]')
+  const profile = () => p.evaluate(() => JSON.parse(localStorage.getItem('dunemaw.v3')))
+  assert.equal((await profile()).builds[0].ranks.D1, 1)
+  assert.equal((await profile()).levels[9], 1)
+  await p.evaluate(() => {
+    let s = JSON.parse(localStorage.getItem('dunemaw.v3'))
+    s.credits = 500
+    s.crates = [[{ slot: 0, level: 5, rarity: 2, unique: -1, set: -1, tune: 100, affixes: ['crush'] }]]
+    localStorage.setItem('dunemaw.v3', JSON.stringify(s))
+  })
+  await p.reload()
+  await tap('#garage')
+  await tap('#upgrades')
+  await snap('upgrades')
   await tap('[data-part="1"]')
-  assert.equal(await p.evaluate(() => JSON.parse(localStorage.getItem('dunemaw.v2')).gems), 4)
+  assert.equal((await profile()).credits, 490)
+  await tap('#toGarage')
+  await tap('#crates')
+  await tap('[data-loot="0"]')
+  await tap('#equipment')
+  await tap('[data-gear="item-1"]')
+  await tap('[data-gear=wear]')
+  assert.equal((await profile()).gear.equipped[0], 1)
+  assert.equal((await profile()).crates.length, 0)
+  await snap('equipment')
+  await tap('[data-gear=exit]')
+  await tap('#stations')
+  await snap('stations')
+  await tap('#toGarage')
   await tap('#back')
   await tap('#start')
   await snap('ready')
@@ -58,6 +94,12 @@ try {
   await tap('#home')
   await p.setViewportSize({ width: 390, height: 844 })
   await snap('phone')
+  await tap('#garage')
+  await snap('phoneGarage')
+  await tap('#talents')
+  await snap('phoneTalents')
+  await tap('[data-do=back]')
+  await tap('#back')
   await tap('#start')
   await snap('portrait')
   await p.setViewportSize({ width: 1366, height: 768 })
@@ -66,4 +108,5 @@ try {
   console.log('Browser smoke test passed')
 } finally {
   await browser.close()
+  server?.httpServer.close()
 }

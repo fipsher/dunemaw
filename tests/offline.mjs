@@ -18,7 +18,7 @@ try {
   await p.locator('#pause').tap({ timeout: 3000 })
   await p.locator('#quit').tap()
   await p.reload()
-  assert.equal(await p.evaluate(() => JSON.parse(localStorage.getItem('dunemaw.v2')).runs), 1)
+  assert.equal(await p.evaluate(() => JSON.parse(localStorage.getItem('dunemaw.v3')).runs), 1)
   assert.deepEqual(failures, [])
   console.log('Offline launch and persistence passed')
 } finally {

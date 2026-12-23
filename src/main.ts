@@ -1,5 +1,13 @@
 import { warning, effects } from './fx.ts'
 import './style.css'
+import { showTalents } from './talentUI.ts'
+import { showGear } from './gearUI.ts'
+import { equipped, rarities, colors, slots, stats, format, type Item } from './gear.ts'
+import { spent, treeSpent } from './talents.ts'
+import { wormGoal, quote, claim, machineStats, locks, rigInfo, saveFailed } from './profile.ts'
+import { layers, layerAt } from './depth.ts'
+import { abilities } from './game.ts'
+import './workshop.css'
 import { Game, save, persist, parts, buy, cards, blueprints } from './game.ts'
 import { drawWorm } from './worm.ts'
 import { drawTerrain } from './terrain.ts'
@@ -55,27 +63,147 @@ function change(name: string, html: string) {
   mode = name
   app.innerHTML = html
 }
+function remaining() {
+  return save.level - spent(save.builds[save.active])
+}
 function home() {
   change(
     'home',
     `<main class="screen home">
  <div class="bar"><div class="stats"><div class="pill">${icon('trophy')}<span>BEST</span>${save.best.toLocaleString()}</div>${wallet()}</div>
  <div class="row">${button('guide', 'How to play', 'help', 'square')}${button('settings', 'Settings', 'gear', 'square')}</div></div>
- <div class="menu"><div class="eyebrow"><i class="stripe"></i>Quarry Crusher</div><h1>Dune<span>Maw</span></h1>
- <div class="actions">${button('start', 'Play', 'play', 'action')}${button('garage', 'Garage', 'tool')}</div></div></main>`,
+ <div class="menu"><div class="eyebrow"><i class="stripe"></i>${blueprints[save.rig]}</div><h1>Dune<span>Maw</span></h1>
+ <div class="actions">${button('start', 'Play', 'play', 'action')}${button('garage', 'Garage', 'tool')}
+ <button class="home-level" id="talents">LV ${save.level} · ${remaining() ? remaining() + ' talent point' + (remaining() > 1 ? 's' : '') + ' available' : 'Talents'}</button>
+ </div></div></main>`,
   )
 }
+function header(title: string, id = 'back') {
+  return `<div class="bayHead"><div class="row">${button(id, 'Back', 'back', 'square')}<h2>${title}</h2></div><div class="row"><div class="pill gold">₵ ${save.credits.toLocaleString()}</div>${wallet()}</div></div>`
+}
+function xpBar() {
+  const goal = wormGoal(save.level)
+  return `<div class="wormXP"><div>Worm level ${save.level} <small>${save.xp.toLocaleString()} / ${goal.toLocaleString()} ${save.level === 50 ? 'crate XP' : 'XP'}</small></div><div><i style="width:${(100 * save.xp) / goal}%"></i></div></div>`
+}
+let finishes: string[] = []
+function updateFinishes() {
+  finishes = []
+  for (const item of equipped(save.gear)) finishes[item.slot] = colors[item.rarity]
+}
 function garage() {
+  updateFinishes()
+  const stats = machineStats()
+  const splits = (['D', 'E', 'X'] as const)
+    .map((tree) => treeSpent(save.builds[save.active], tree))
+    .join(' / ')
+  const menu = [
+    [
+      'talents',
+      'Talents',
+      'blast',
+      remaining() ? remaining() + (remaining() === 1 ? ' point ready' : ' points ready') : splits,
+    ],
+    ['equipment', 'Equipment', 'shield', save.gear.equipped.filter(Boolean).length + ' / 8 fitted'],
+    ['upgrades', 'Upgrades', 'boost', save.levels.reduce((a, b) => a + b, 0) + ' installed'],
+    [
+      'machines',
+      'Machines',
+      'gear',
+      blueprints.filter((_, i) => save.blueprints & (1 << i)).length + ' / 8 unlocked',
+    ],
+    ['stations', 'Stations', 'turn', layers[save.station].name],
+    [
+      save.crates.length ? 'crates' : 'start',
+      save.crates.length ? 'Open loot' : 'Play',
+      save.crates.length ? 'gem' : 'play',
+      save.crates.length ? save.crates.length + ' waiting' : 'Start run',
+    ],
+  ]
   change(
     'garage',
-    `<main class="screen workshop"><div class="bar"><div class="row">${button('back', 'Back', 'back', 'square')}<h2>Garage</h2></div>${wallet()}</div>
- <canvas id="display"></canvas><div class="machine"><button id="rig"><h3>${blueprints[save.rig]}${save.blueprints > 1 ? ' ›' : ''}</h3></button><p id="shopMsg">${['Defeat bosses for blueprints', '+25 starting armor', '+30% steering', '6s pulse cooldown'][save.rig]}</p></div>
- <div class="shop">${parts
+    `<main class="screen workshop bay">${header('Garage')}
+ <section class="bench"><div>${xpBar()}</div><canvas id="display"></canvas>
+ <div><h3>${blueprints[save.rig]}</h3><div class="benchStats">${[
+   ['Crush', stats.crush],
+   ['Drill', stats.drill],
+   ['Intake', stats.intake],
+   ['Energy', stats.energy],
+   ['Armor', stats.armor],
+ ]
+   .map(([k, v]) => `<div><b>${+Number(v).toFixed(2)}</b>${k}</div>`)
+   .join('')}</div></div></section>
+ <div class="bayNav">${menu.map(([id, n, k, info]) => `<button id="${id}" class="bayBtn ${id === 'start' || id === 'crates' ? 'hot' : ''}">${icon(k)}<span>${n}<small>${info}</small></span></button>`).join('')}</div></main>`,
+  )
+}
+function talentScreen() {
+  const fromHome = mode === 'home'
+  change('talents', '<div class="screen" id="host"></div>')
+  showTalents(
+    $('host'),
+    save.level,
+    save.builds,
+    save.active,
+    (builds, active) => {
+      save.builds = builds
+      save.active = active
+      persist()
+    },
+    fromHome ? home : garage,
+  )
+}
+function equipment() {
+  change('equipment', '<div class="screen" id="host"></div>')
+  showGear($('host'), save, persist, garage)
+}
+let qty = 1
+function upgrades(scroll = 0) {
+  change(
+    'upgrades',
+    `<main class="screen workshop bay">${header('Upgrades', 'toGarage')}
+ <div class="baySub"><span>Permanent · No rank limit</span><div class="row">${[1, 10, Infinity].map((n) => `<button data-qty="${n}" class="${qty === n ? 'chosen' : ''}">${n === Infinity ? 'Max' : '×' + n}</button>`).join('')}</div></div>
+ <div class="catalog" id="catalog">${parts
    .map(([name, desc, key], i) => {
-     const l = save.levels[i]
-     return `<button data-part="${i}" class="part" aria-label="Upgrade ${name}"><div class="row">${icon(key)}<h3>${name}</h3><small>${l === 5 ? 'MAX' : icon('gem') + 5 * (l + 1)}</small></div>
- <p>${desc}</p><div class="ranks">${[0, 1, 2, 3, 4].map((n) => '<i class="' + (n < l ? 'owned' : '') + '"></i>').join('')}</div></button>`
+     const { cost, n } = quote(i, qty)
+     return `<button data-part="${i}" class="purchase" ${!n || cost > save.credits ? 'disabled' : ''}>
+ ${icon(key)}<span>${name} <em>R${save.levels[i]}</em><small>${desc} / rank</small></span><b>₵ ${(n ? cost : quote(i, 1).cost).toLocaleString()}${qty === Infinity && n ? '<small>×' + n + '</small>' : ''}</b></button>`
    })
+   .join('')}</div></main>`,
+  )
+  $('catalog').scrollTop = scroll
+}
+function picker(stations: boolean) {
+  const selected = stations ? save.station : save.rig
+  change(
+    'picker',
+    `<main class="screen workshop bay">${header(stations ? 'Stations' : 'Machines', 'toGarage')}
+ <div class="baySub">${stations ? 'Defeat a layer guardian to start there' : 'Select a chassis for your next run'}</div>
+ <div class="catalog">${(stations ? layers.map((l) => l.name) : blueprints)
+   .map((name, i) => {
+     const owned = (stations ? save.stations : save.blueprints) & (1 << i)
+     return `<button class="purchase ${i === selected ? 'chosen' : ''}" data-${stations ? 'station' : 'rig'}="${i}" ${owned ? '' : 'disabled'}>${icon(stations ? 'turn' : 'gear')}<span>${name}<small>${stations ? layers[i].depth + ' m · ' + layers[i].power + ' drill' : owned ? rigInfo[i] : locks[i]}</small></span><b>${i === selected ? 'Active' : owned ? 'Select' : 'Locked'}</b></button>`
+   })
+   .join('')}</div></main>`,
+  )
+}
+function safe(s: string) {
+  return s.replace(/[<>&]/g, '')
+}
+function itemText(item: Item) {
+  return `<span style="color:${colors[item.rarity]}">${safe(item.name)} · Lv ${item.level}</span>`
+}
+function crates() {
+  change(
+    'crates',
+    `<main class="screen workshop bay">${header('Choose loot', 'toGarage')}<div class="baySub">Keep one item · ${save.crates.length} unopened</div>
+ <div class="catalog">${save.crates[0]
+   .map(
+     (item, i) =>
+       `<button data-loot="${i}" class="purchase"><span>${itemText(item)}<small>${rarities[item.rarity]} · ${slots[item.slot]}</small><small>${Object.entries(
+         stats(item),
+       )
+         .map(([k, v]) => k + ' ' + format(k, v))
+         .join(' · ')}</small></span><b>Keep</b></button>`,
+   )
    .join('')}</div></main>`,
   )
 }
@@ -106,6 +234,7 @@ function machine(t: number) {
     1.22,
     '',
     save.rig,
+    finishes,
   )
 }
 function panel(name: string, title: string, html: string) {
@@ -123,12 +252,12 @@ function guide() {
   panel(
     'guide',
     'Field guide',
-    `<p>Drag on the left or use <b>WASD</b> to steer. Aim upward from deep underground to leap. Boost with <b>Space</b> to smash tougher targets.</p>
- <p>Eat wildlife and collect batteries for energy. Empty fuel drains armor. Collect scrap for upgrades and crystals for the garage.</p>
- <p><b>Pulse (E)</b> crushes nearby targets. Chain nine meals or fill <b>Frenzy (F)</b> for five seconds of free boost. Ram the Iron Mole while boosting.</p>${button('back', 'Got it', '', 'action')}`,
+    `<p>Drag on the left or use <b>WASD</b>. Steer up to breach. Tap <b>Boost</b> or Space for extra speed and power.</p><p>Eat prey and batteries before energy runs out. Green targets are breakable, yellow need boost, red need a stronger rig. C shows required crushing power. D shows required drilling power.</p>
+ <p>Three-card upgrades last one run. Spend worm levels on talents, credits on permanent upgrades, and crystals and salvage on gear. Defeat guardians for deeper starts.</p><p>Skills use <b>E</b> and <b>Q</b>. Press <b>F</b> for your ultimate or charged Frenzy.</p>${button('back', 'Got it', '', 'action')}`,
   )
 }
 function start() {
+  updateFinishes()
   g = new Game(crypto.getRandomValues(new Uint32Array(1))[0])
   active = false
   play()
@@ -143,16 +272,19 @@ function play() {
  <div class="row"><div class="pill gem">${icon('gem')}<span id="loot"></span></div>${button('pause', 'Pause', 'pause', 'square')}</div></div>
  <div id="stick"><i></i></div><div id="callout"></div><div id="event"></div>
  <div class="controls">${[
-   ['pulse', 'blast'],
-   ['boost', 'boost'],
-   ['rage', 'bolt'],
+   ['pulse', 'blast', g.build.slots[0]],
+   ['second', 'tool', g.build.slots[1]],
+   ['boost', 'boost', 'boost'],
+   ['rage', 'bolt', g.ultimate || 'rage'],
  ]
+   .filter((v) => v[2])
    .map(
-     ([id, k]) =>
-       `<button id="${id}" aria-label="${id}" class="round ${id === 'boost' ? 'big' : ''}">${icon(k)}<span></span></button>`,
+     ([id, k, ability]) =>
+       `<button id="${id}" data-skill="${ability}" aria-label="${abilities[ability] || ability}" class="round ${id === 'boost' ? 'big' : ''}">${icon(k)}<span></span></button>`,
    )
    .join('')}</div></div>`,
   )
+
   if (!active)
     g.m.step(
       0,
@@ -168,26 +300,47 @@ function pause() {
   panel(
     'pause',
     'Paused',
-    `<p>${g.world.biome} · ${clock(g.time)} · ${g.score} pts<br>Tier ${g.tier} · Threat ${g.world.threat}/5</p>
+    `<p>${g.world.biome} · ${clock(g.time)} · ${g.score} pts<br>${layers[layerAt(g.m.y)].name} · ${Math.max(0, Math.floor(g.m.y))} m · Threat ${g.world.threat}/5</p>
+ <p>Crush <b>${g.power().toFixed(1)}</b> · Drill <b>${g.drill.toFixed(1)}</b> · Intake <b>${g.intake.toFixed(2)} m</b><br>Run XP ${Math.floor(g.scrap)} / ${g.goal}</p>
  ${button('resume', 'Resume', 'play', 'action')}${button('settings', 'Settings', 'gear')}${button('quit', 'End run')}`,
   )
 }
 function over() {
-  panel(
+  change(
     'over',
-    'Run complete',
-    `<h3 class="gold">${g.score.toLocaleString()} points</h3><p>${clock(g.time)} · ${g.kills} crushed · <b>+${g.gems} crystals</b></p>
- <div class="actions">${button('start', 'Retry', 'play', 'action')}${button('garage', 'Garage', 'tool')}${button('home', 'Home')}</div>`,
+    `<section class="screen overlay"><div class="results">
+ <div class="report"><div class="eyebrow">Run complete</div><h2>${g.score.toLocaleString()} pts</h2><p>${clock(g.time)} · ${g.kills} crushed · ${g.deep} m deep</p>
+ ${xpBar()}<h3 class="gold">+${g.wormXP} XP ${save.level > g.startLevel ? '· +' + (save.level - g.startLevel) + ' talent points' : ''}</h3>
+ <p>+${g.credits} credits · +${g.gems} crystals · +${g.salvaged} salvage</p>
+ ${g.rewards
+   .filter((i) => !i.salvaged)
+   .map((i) => '<p>' + itemText(i) + '</p>')
+   .join('')}
+ ${saveFailed ? '<p>Could not save. Check browser storage.</p>' : ''}</div>
+ <div class="resultActions">${save.crates.length ? button('crates', 'Open loot (' + save.crates.length + ')', 'gem', 'action') : ''}
+ ${button('start', 'Retry', 'play', save.crates.length ? 'secondary' : 'action')}${button('garage', 'Garage', 'tool')}${button('home', 'Home')}</div></div></section>`,
   )
 }
 function draft() {
   change(
     'draft',
-    `<div class="screen overlay draft"><div class="eyebrow"><i class="stripe"></i>Level ${g.level + 1}</div><h2>${g.level % 5 === 0 ? 'Evolve your rig' : 'Choose an upgrade'}</h2>
+    `<div class="screen overlay draft"><div class="eyebrow"><i class="stripe"></i>Run level ${g.level + 1}</div><h2>${g.level % 5 === 0 ? 'Evolve your rig' : 'Choose an upgrade'}</h2>
  <div class="choices">${g.draft
    .map((i) => {
      const [name, desc, k] = cards[i]
-     return `<button data-card="${i}" class="pick">${icon(k)}<h3>${name}</h3><p>${desc}</p><strong>INSTALL +</strong></button>`
+     const rarity =
+       i >= 8 && i <= 12
+         ? 'Evolution'
+         : i === 18
+           ? 'Legendary'
+           : i === 16 || i === 17
+             ? 'Epic'
+             : i === 15
+               ? 'Rare'
+               : i === 6 || i === 7
+                 ? 'Uncommon'
+                 : 'Common'
+     return `<button data-rarity="${rarity}" data-card="${i}" class="pick">${icon(k)}<h3>${name}</h3><p>${desc}</p><strong>${rarity} +</strong></button>`
    })
    .join('')}</div></div>`,
   )
@@ -208,21 +361,55 @@ app.onclick = (e) => {
     return
   }
   if (b.dataset.part !== undefined) {
-    const i = +b.dataset.part,
-      l = save.levels[i]
-    buy(i)
+    buy(+b.dataset.part, qty)
+    upgrades($('catalog').scrollTop)
+    return
+  }
+  if (b.dataset.qty !== undefined) {
+    qty = +b.dataset.qty
+    upgrades($('catalog').scrollTop)
+    return
+  }
+  if (b.dataset.rig !== undefined) {
+    save.rig = +b.dataset.rig
+    persist()
     garage()
-    $('shopMsg').textContent =
-      save.levels[i] > l ? parts[i][0] + ' upgraded' : l === 5 ? 'Fully upgraded' : 'Collect more crystals'
+    return
+  }
+  if (b.dataset.station !== undefined) {
+    save.station = +b.dataset.station
+    persist()
+    garage()
+    return
+  }
+  if (b.dataset.loot !== undefined) {
+    claim(+b.dataset.loot)
+    if (save.crates.length) crates()
+    else garage()
     return
   }
   switch (b.id) {
-    case 'rig':
-      do {
-        save.rig = (save.rig + 1) % 4
-      } while (!(save.blueprints & (1 << save.rig)))
-      persist()
+    case 'equipment':
+      equipment()
+      break
+    case 'talents':
+      talentScreen()
+      break
+    case 'machines':
+      picker(false)
+      break
+    case 'stations':
+      picker(true)
+      break
+    case 'upgrades':
+      upgrades()
+      break
+    case 'toGarage':
       garage()
+      break
+    case 'crates':
+      if (mode === 'over') returnTo = 'over'
+      crates()
       break
     case 'start':
       start()
@@ -256,10 +443,7 @@ app.onclick = (e) => {
       settings()
       break
     case 'quit':
-      save.runs++
-      save.best = Math.max(save.best, g.score)
-      save.record = Math.max(save.record, g.time)
-      persist()
+      g.finish()
       over()
       break
     case 'home':
@@ -289,7 +473,8 @@ app.onpointerdown = (e) => {
     if (b.id === 'boost') {
       boostId = e.pointerId
       input.boost = true
-    } else g.pulse(b.id === 'rage')
+    } else if (b.dataset.skill === 'rage') g.pulse(true)
+    else g.activate(b.dataset.skill || '')
   } else if (joystick === -1 && (e.clientX < innerWidth * 0.65 || e.pointerType === 'mouse')) {
     joystick = e.pointerId
     ox = e.clientX
@@ -325,11 +510,13 @@ window.onkeydown = (e) => {
     return
   }
   if (mode !== 'game') return
-  if (!/^(Key[WASDEF]|Arrow(Up|Down|Left|Right)|Space)$/.test(e.code)) return
+  if (!/^(Key[WASDEFQ]|Arrow(Up|Down|Left|Right)|Space)$/.test(e.code)) return
   e.preventDefault()
   keys.add(e.code)
   active = true
-  if (e.code === 'KeyE' || e.code === 'KeyF') g.pulse(e.code === 'KeyF')
+  if (e.code === 'KeyE') g.activate(g.build.slots[0])
+  if (e.code === 'KeyQ') g.activate(g.build.slots[1])
+  if (e.code === 'KeyF') g.ultimate ? g.activate(g.ultimate) : g.pulse(true)
 }
 window.onkeyup = (e) => keys.delete(e.code)
 window.onblur = pause
@@ -344,10 +531,10 @@ function hud() {
   const m = g.m
   text('points', g.score.toLocaleString())
   text('zone', g.world.biome.toUpperCase() + '  ·  ' + clock(g.time))
-  text('level', g.level + '  ·  T' + g.tier)
+  text('level', g.level + ' · ' + Math.max(0, Math.floor(m.y)) + 'm')
   text('loot', g.gems)
   for (const [i, n] of [g.armor, g.energy].entries()) {
-    $('bar' + i).style.transform = 'scaleX(' + n / (i ? 100 : g.maxArmor) + ')'
+    $('bar' + i).style.transform = 'scaleX(' + n / (i ? g.stats.energy : g.maxArmor) + ')'
     text('num' + i, Math.ceil(n))
   }
   $('xp').style.transform = 'scaleX(' + Math.min(1, g.scrap / g.goal) + ')'
@@ -364,12 +551,7 @@ function hud() {
       : g.energy < 18
         ? 'Low energy! Find food or a battery'
         : g.world.event
-          ? g.world.event +
-            '  ' +
-            dir +
-            ' ' +
-            Math.round(Math.hypot(goal!.x - m.x, goal!.y - m.y) / 10) +
-            ' m'
+          ? g.world.event + '  ' + dir + ' ' + Math.round(Math.hypot(goal!.x - m.x, goal!.y - m.y)) + ' m'
           : g.time < 6
             ? 'Eat creatures · Boost to smash'
             : g.world.threat > 1
@@ -386,20 +568,17 @@ function hud() {
           ? g.combo + '×'
           : '',
   )
-  for (const [k, n] of [
-    ['boost', m.cooldown],
-    ['pulse', g.skill],
-    ['rage', 100 - g.charge],
-  ] as const) {
-    const b = $(k),
-      label =
-        n > 0
-          ? k === 'rage'
-            ? Math.floor(g.charge) + '%'
-            : Math.ceil(n) + 's'
-          : k === 'rage'
-            ? 'FRENZY'
-            : k.toUpperCase()
+  for (const id of ['pulse', 'second', 'boost', 'rage']) {
+    const b = $(id)
+    if (!b) continue
+    const k = b.dataset.skill!,
+      n = k === 'boost' ? m.cooldown : k === 'rage' ? 100 - g.charge : g.cooldowns[k] || 0
+    const label =
+      n > 0
+        ? k === 'rage'
+          ? Math.floor(g.charge) + '%'
+          : Math.ceil(n) + 's'
+        : (abilities[k] || (k === 'rage' ? 'Frenzy' : k)).toUpperCase()
     b.classList.toggle('dim', n > 0)
     if (b.lastElementChild!.textContent !== label) b.lastElementChild!.textContent = label
   }
@@ -425,18 +604,26 @@ function render() {
     if (e.dead || e.x < x - 100 || e.x > x + w + 100 || e.y < y - 100 || e.y > y + h + 100) continue
     warning(c, e, g)
     drawEntity(c, e, g.time)
-    if (e.tier > g.tier + g.mods[8]) {
+    if (['tank', 'truck', 'train', 'heli', 'factory', 'mole', 'rock'].includes(e.kind)) {
+      const req = g.requirements(e),
+        rock = e.kind === 'rock',
+        need = rock ? e.power! : req.power
+      const now = rock ? g.drillAt(need, false) : g.power(false),
+        boost = rock ? g.drillAt(need, true) : g.power(true)
+      const intake = g.intake < req.intake
+      const col = intake || boost < need ? '#ff6861' : now < need || e.kind === 'mole' ? '#ffdc50' : '#7effaa'
+      const label = e.boss ? e.hp + ' HP' : intake ? req.intake + 'm' : (rock ? 'D' : 'C') + Math.ceil(need)
       c.fillStyle = '#192532'
-      c.fillRect(e.x - 11, e.y - e.r - 17, 22, 13)
+      c.fillRect(e.x - 16, e.y - e.r - 18, 32, 14)
       c.font = 'bold 10px sans-serif'
       c.textAlign = 'center'
-      c.fillStyle = '#ffd540'
-      c.fillText('T' + e.tier, e.x, e.y - e.r - 7)
+      c.fillStyle = col
+      c.fillText(label, e.x, e.y - e.r - 7)
     }
   }
   c.save()
   if (!save.reduce && g.immune > 0 && Math.sin(g.time * 32) < 0) c.globalAlpha = 0.6
-  drawWorm(c, m.points, g.time, m.boosting, g.frenzy > 0, g.size, g.evolution, save.rig)
+  drawWorm(c, m.points, g.time, m.boosting, g.heat, g.size, g.evolution, save.rig, finishes)
   c.restore()
   effects(c, g)
   const ring = g.ring

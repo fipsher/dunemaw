@@ -15,6 +15,7 @@ Object.defineProperty(globalThis, 'localStorage', {
 globalThis.window = globalThis
 globalThis.matchMedia = () => ({ matches: false })
 const { Game, buy, load, save } = await import('../src/game.ts')
+const { quote, runGoal, wormGoal } = await import('../src/profile.ts')
 beforeEach(() => {
   storage.clear()
   Object.assign(save, load())
@@ -35,29 +36,41 @@ test('migrates the pixel prototype save, extends the garage and prefers the new 
   const legacy = JSON.stringify({ best: 900, gems: 50, levels: [2, 3, 4], sound: false })
   storage.set('dunemaw', legacy)
   Object.assign(save, load())
-  assert.deepEqual(save.levels, [2, 3, 4, 0, 0, 0])
+  assert.deepEqual(save.levels, [0, 0, 0, 0, 3, 0, 0, 0, 0, 2, 4, 0, 0, 0, 0])
+  save.credits = 40
   buy(0)
   assert.equal(storage.get('dunemaw'), legacy)
   const restored = load()
   assert.equal(restored.best, 900)
-  assert.equal(restored.gems, 35)
+  assert.equal(restored.gems, 50)
+  assert.equal(restored.credits, 30)
   assert.equal(restored.sound, false)
-  assert.deepEqual(restored.levels, [3, 3, 4, 0, 0, 0])
+  assert.deepEqual(restored.levels, [1, 0, 0, 0, 3, 0, 0, 0, 0, 2, 4, 0, 0, 0, 0])
+  assert.ok(storage.has('dunemaw.v3'))
 })
 
-test('bad save data falls back safely, purchases respect funds and rank limits', () => {
+test('bad save data falls back safely, legacy rank limits and bulk purchases respect funds', () => {
   storage.set('dunemaw.v2', '{')
   assert.deepEqual(load(), save)
   storage.set('dunemaw.v2', JSON.stringify({ gems: -3, levels: [9, -2] }))
   const clean = load()
   assert.equal(clean.gems, 0)
-  assert.deepEqual(clean.levels, [5, 0, 0, 0, 0, 0])
+  assert.deepEqual(clean.levels, [0, 0, 0, 0, 0, 0, 0, 0, 0, 5, 0, 0, 0, 0, 0])
   buy(0)
   assert.equal(save.levels[0], 0)
   save.gems = 100
-  for (let i = 0; i < 6; i++) buy(0)
+  assert.equal(buy(0), false)
+  save.credits = 100
+  assert.deepEqual(quote(0, Infinity), { cost: 98, n: 5 })
+  assert.equal(buy(0, 6), false)
+  assert.equal(buy(0, Infinity), true)
   assert.equal(save.levels[0], 5)
-  assert.equal(save.gems, 25)
+  assert.equal(save.credits, 2)
+  assert.equal(save.gems, 100)
+  save.credits = 40
+  assert.equal(buy(0), true)
+  assert.equal(load().levels[0], 6)
+  assert.equal(new Game(0).armor, 118)
 })
 
 test('joystick turns through a full reversal, coasts and keeps the spine connected', () => {
@@ -193,6 +206,9 @@ test('time-limited events rotate and Iron Mole requires three separate hits', ()
 test('scrap triggers a three-choice pause, retains overflow and grants a fifth-level evolution', () => {
   const g = new Game(123)
   g.scrap = g.goal + 3
+  g.time = 9 - 1.5 * dt
+  g.step(dt, neutral)
+  assert.equal(g.draft.length, 0)
   g.step(dt, neutral)
   assert.equal(new Set(g.draft).size, 3)
   const t = g.time
@@ -206,14 +222,19 @@ test('scrap triggers a three-choice pause, retains overflow and grants a fifth-l
   assert.equal(g.scrap, 3)
   g.level = 5
   g.scrap = g.goal
+  g.time = t + 15 - 1.5 * dt
   g.step(dt, neutral)
-  assert.deepEqual(
-    [...g.draft].sort((a, b) => a - b),
-    [8, 9, 10],
-  )
-  g.choose(10)
-  assert.equal(g.tier, 2)
-  assert.equal(g.charge, 100)
+  assert.equal(g.draft.length, 0)
+  g.step(dt, neutral)
+  assert.equal(new Set(g.draft).size, 3)
+  assert.ok(g.draft.every((i) => i >= 8 && i <= 12))
+  const evolution = g.draft[0]
+  g.choose(evolution)
+  assert.equal(g.mods[evolution], 1)
+  assert.equal(g.growth, 1)
+  assert.ok(g.evolution)
+  if (evolution === 10) assert.equal(g.charge, 100)
+  g.charge = 100
   g.world.entities.length = 0 // Isolate spending the charge from rewards for blast kills.
   g.pulse(true)
   assert.equal(g.charge, 0)
@@ -224,8 +245,9 @@ test('food, nine-bite frenzy, armor invulnerability and persistent crystal credi
   const g = new Game(15)
   g.energy = 0
   g.consume(target('battery'))
-  assert.equal(g.energy, 30)
+  assert.equal(g.energy, 18)
   for (let i = 0; i < 9; i++) g.consume(target('goat', 'g' + i))
+  assert.equal(g.energy, 54)
   assert.equal(g.frenzy, 5)
   g.damage(18)
   assert.equal(g.armor, 100)
@@ -335,4 +357,66 @@ test('sustained steering through multiple day cycles retains finite motion and a
     }
   }
   assert.ok(g.time > 359)
+})
+
+test('run goals scale independently from permanent worm XP, deposited once on death', () => {
+  assert.deepEqual([1, 2, 3, 5, 10, 20].map(runGoal), [20, 40, 75, 200, 1400, 10000])
+  assert.deepEqual([1, 2, 3, 5, 10, 20].map(wormGoal), [100, 175, 275, 600, 1800, 7500])
+  const g = new Game(123)
+  for (let i = 0; i < 21; i++) g.consume(target('goat', 'g' + i))
+  assert.equal(g.wormXP, 105)
+  assert.equal(save.level, 1)
+  assert.equal(save.credits, 0)
+  g.finish()
+  g.finish()
+  const restored = load()
+  assert.equal(restored.level, 2)
+  assert.equal(restored.xp, 5)
+  assert.equal(restored.credits, 42)
+  assert.equal(restored.runs, 1)
+  assert.equal(new Game(456).level, 1)
+})
+
+test('fuel starvation causes gradual armor loss after starter reserves expire', () => {
+  const g = new Game(51)
+  for (let i = 0; i < 120 * 45 && g.armor > 0; i++) g.step(dt, neutral)
+  assert.equal(g.energy, 0)
+  assert.equal(g.armor, 0)
+  assert.equal(g.kills, 0)
+  assert.ok(g.time > 35 && g.time < 40)
+  assert.equal(load().runs, 1)
+})
+
+test('drilling power gates geology and a first descent bonus only fires once', () => {
+  const descend = (ranks) => {
+    save.levels[3] = ranks
+    const g = new Game(97)
+    g.m.angle = Math.PI / 2
+    for (let i = 0; i < 65; i++) g.step(dt, { ...neutral, y: 1 })
+    return g
+  }
+  const starter = descend(0)
+  assert.equal(starter.drill, 10)
+  assert.equal(starter.deep, 99)
+  assert.equal(starter.wormXP, 0)
+  const upgraded = descend(20)
+  assert.equal(upgraded.drill, 20)
+  assert.ok(upgraded.deep >= 100)
+  assert.equal(upgraded.wormXP, 500)
+  upgraded.finish()
+  assert.equal(load().deepest, upgraded.deep)
+  assert.equal(descend(20).wormXP, 0)
+})
+
+test('boost raises crushing power enough to consume a truck in one impact', () => {
+  for (const boost of [false, true]) {
+    const g = new Game(5)
+    const truck = g.world.entities.find((e) => e.kind === 'truck')
+    truck.x = 1
+    truck.y = 40
+    assert.equal(g.requirements(truck).power, 14)
+    g.step(dt, { ...neutral, boost })
+    assert.equal(g.power(), boost ? 16 : 10)
+    assert.equal(truck.dead, boost)
+  }
 })

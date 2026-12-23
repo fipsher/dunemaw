@@ -1,0 +1,419 @@
+.tl {
+  --gap: clamp(6px, 1.3vh, 14px);
+  --btn: clamp(38px, 6.6vh, 52px);
+  --head: 800 clamp(16px, 2.4vh, 24px) 'Barlow Condensed', sans-serif;
+  position: fixed;
+  inset: 0;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  gap: var(--gap);
+  background: radial-gradient(ellipse at 42% 10%, #213647 0, transparent 70%), #07131d;
+  padding: max(var(--gap), env(safe-area-inset-top))
+    max(2vw, env(safe-area-inset-left), env(safe-area-inset-right))
+    max(var(--gap), env(safe-area-inset-bottom));
+  color: #ecf6ff;
+  font:
+    700 clamp(13px, 1.9vh, 18px) Barlow,
+    sans-serif;
+}
+.tl[data-theme='D'],
+.tl [data-theme='D'] {
+  --hue: #ff9145;
+  --deep: #a43716;
+}
+.tl[data-theme='E'],
+.tl [data-theme='E'] {
+  --hue: #67d1ff;
+  --deep: #1350a1;
+}
+.tl[data-theme='X'],
+.tl [data-theme='X'] {
+  --hue: #69f59b;
+  --deep: #116345;
+}
+.tl,
+.tl * {
+  touch-action: pan-y;
+}
+.tl header,
+.tl footer,
+.tlProfiles,
+.tlTitle,
+.tlRank,
+.tlSlots,
+.tl nav {
+  display: flex;
+  align-items: center;
+  gap: var(--gap);
+}
+.tl header,
+.tl footer {
+  justify-content: space-between;
+}
+.tl h2 {
+  font-size: clamp(22px, 4.6vh, 40px);
+}
+.tl small {
+  color: #afc5d5;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  font-size: clamp(10px, 1.55vh, 14px);
+}
+.tl strong {
+  color: var(--yellow);
+  font: var(--head);
+  font-size: clamp(21px, 4vh, 34px);
+  white-space: nowrap;
+}
+.tl strong small {
+  color: inherit;
+}
+.tl button {
+  min-height: var(--btn);
+  min-width: var(--btn);
+  padding: 0 0.6em;
+  font: var(--head);
+  background: linear-gradient(152deg, #294358, #102031);
+  border: 1px solid #456076;
+  border-radius: 6px;
+  box-shadow:
+    inset 0 1px #fff1,
+    inset 0 -3px #0002;
+  text-transform: uppercase;
+  letter-spacing: 0.02em;
+  gap: 0.45em;
+}
+.tl .tlGold,
+.tlProfiles [aria-pressed='true'] {
+  color: #2c1f0c;
+  background: linear-gradient(#ffdf66, #ffb313);
+  border-color: #ffcd3c;
+}
+.tl footer button:last-child {
+  width: 26%;
+}
+.tlProfiles {
+  margin: auto;
+  gap: 4px;
+}
+.tlProfiles small {
+  margin-right: 5px;
+}
+.tlBody {
+  min-height: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1.6fr) minmax(255px, 1fr);
+  gap: var(--gap);
+}
+.tlTree,
+.tl aside {
+  min-height: 0;
+  border: 1px solid #ffffff24;
+  background: #0b1927c7;
+  border-radius: 10px;
+  overflow: hidden;
+}
+.tlTree {
+  display: grid;
+  grid-template-rows: auto 1fr;
+}
+.tl nav {
+  gap: 0;
+}
+.tl nav button {
+  border: 0;
+  border-bottom: 3px solid transparent;
+  flex: 1;
+  min-width: 0;
+  padding: 0 2px;
+  gap: 0.3em;
+  font-size: clamp(14px, 1.9vw, 22px);
+  border-radius: 0;
+  color: #a6bbcd;
+}
+.tl nav button[aria-pressed='true'] {
+  color: #fff;
+  border-bottom-color: var(--hue);
+  background: linear-gradient(145deg, var(--deep), #101e31);
+}
+.tl nav em {
+  color: var(--hue);
+  font-style: normal;
+}
+.tl nav svg {
+  color: var(--hue);
+}
+.tlMap,
+.tlDesc,
+.tlShade section {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-color: #50687c #0c1a28;
+  scrollbar-width: thin;
+}
+.tlMap {
+  --label: 30px;
+  background:
+    radial-gradient(ellipse at top, color-mix(in srgb, var(--deep) 26%, transparent), transparent 80%),
+    radial-gradient(#58728642 1px, transparent 1px) 0 0/14px 14px;
+}
+.tlGrid {
+  position: relative;
+  display: grid;
+  grid-template-columns: var(--label) repeat(4, 1fr);
+  grid-template-rows: repeat(7, 1fr);
+  min-height: max(100%, 490px);
+  height: 100%;
+  justify-items: center;
+  align-items: center;
+}
+.tlGrid > svg {
+  position: absolute;
+  left: var(--label);
+  top: 0;
+  width: calc(100% - var(--label));
+  height: 100%;
+  stroke: #768998;
+  stroke-width: 3;
+  fill: none;
+  stroke-linejoin: round;
+  pointer-events: none;
+}
+.tlGrid > svg .tlOn {
+  stroke: var(--hue);
+}
+.tlGrid small {
+  display: grid;
+  place-items: center;
+  align-self: stretch;
+  width: 100%;
+  background: #030e1877;
+  border-bottom: 1px solid #ffffff15;
+  font-size: 12px;
+}
+.tlGrid small.tlOn {
+  color: var(--hue);
+}
+.tl .tlNode {
+  width: min(80%, clamp(49px, 7vh, 74px));
+  aspect-ratio: 1;
+  min-width: 0;
+  position: relative;
+  padding: 0;
+  background: radial-gradient(ellipse at 50% 5%, var(--deep) 0, #121823 105%);
+  border: 2px solid var(--hue);
+  border-radius: 14px 4px;
+  box-shadow:
+    inset 0 0 0 2px #08121a,
+    0 3px 4px #0006;
+}
+.tlNode span {
+  display: grid;
+  place-items: center;
+  width: 100%;
+}
+.tlNode svg {
+  width: 58%;
+  height: auto;
+  color: #fff4d8;
+  filter: drop-shadow(0 2px 2px #0009);
+}
+.tlNode b {
+  position: absolute;
+  bottom: -6px;
+  right: -5px;
+  color: var(--hue);
+  background: #091420;
+  border: 1px solid #687c8c;
+  border-radius: 5px;
+  padding: 1px 5px;
+  font:
+    800 13px 'Barlow Condensed',
+    sans-serif;
+}
+.tl .tlNode.tlLocked {
+  background: linear-gradient(140deg, #334554, #0e1926);
+  border-color: #415467;
+}
+.tl .tlLocked span > svg {
+  color: #8ea4b7;
+}
+.tl .tlLocked b {
+  color: #9cb7ca;
+}
+.tl .tlLocked i {
+  position: absolute;
+  left: -4px;
+  top: -3px;
+  background: #0c1b2b;
+  border-radius: 4px;
+  padding: 2px;
+}
+.tl .tlLocked i svg {
+  width: 13px;
+  color: #c1d2df;
+}
+.tl .tlOwned b,
+.tl .tlMax b {
+  background: var(--hue);
+  color: #071621;
+}
+.tl .tlMax {
+  background: linear-gradient(140deg, var(--hue), var(--deep));
+}
+.tl .tlNode[aria-pressed='true'] {
+  box-shadow:
+    0 0 0 3px white,
+    0 0 18px var(--hue);
+}
+.tl aside {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto auto;
+  padding: clamp(8px, 2vh, 20px);
+  gap: var(--gap);
+  border-top: 3px solid var(--hue);
+  background: linear-gradient(155deg, #253b4f, #102131 70%);
+}
+.tlTitle > svg {
+  color: var(--hue);
+  width: 2.3em;
+  height: 2.3em;
+}
+.tlTitle small,
+.tlDesc b {
+  color: var(--hue);
+}
+.tl h3 {
+  font: var(--head);
+  font-size: clamp(20px, 3.8vh, 38px);
+  line-height: 1.04;
+}
+.tlDesc {
+  line-height: 1.3;
+  font-weight: 500;
+  min-height: 0;
+}
+.tlDesc p + p {
+  margin-top: 0.62em;
+}
+.tlDesc b {
+  margin-right: 0.3em;
+}
+.tlDesc .tlWarn {
+  color: #ffd272;
+  font-weight: 700;
+}
+.tlRank button:last-child,
+.tlSlots button {
+  flex: 1;
+}
+.tlSlots button {
+  min-width: 0;
+  font-size: clamp(13px, 2vh, 17px);
+  padding: 0 4px;
+  text-transform: none;
+}
+.tlSlots svg {
+  color: #6cf8e3;
+}
+.tlShade {
+  position: absolute;
+  inset: 0;
+  background: #030a13d9;
+  display: grid;
+  place-items: center;
+}
+.tlShade section {
+  width: min(360px, 92vw);
+  max-height: 92dvh;
+  background: #162b3c;
+  border: 1px solid #637990;
+  border-top: 4px solid var(--hue);
+  border-radius: 8px;
+  display: grid;
+  gap: 9px;
+  padding: 16px;
+}
+.tlShade h2 {
+  font-size: 27px;
+  margin: 6px 0 10px;
+}
+.tlShade [data-equip] {
+  justify-content: flex-start;
+}
+.tlShade small {
+  margin-left: auto;
+}
+@media (max-width: 850px) {
+  .tl nav svg {
+    display: none;
+  }
+}
+@media (max-width: 660px) and (orientation: portrait) {
+  .tl {
+    --btn: 40px;
+    --gap: 7px;
+  }
+  .tlBody {
+    grid-template-columns: 1fr;
+    grid-template-rows: minmax(0, 1fr) min(33vh, 260px);
+  }
+  .tl h2 {
+    font-size: 23px;
+  }
+  .tlProfiles small,
+  .tl header strong small,
+  .tl footer small {
+    display: none;
+  }
+  .tl header strong:after {
+    content: ' PT';
+    font-size: 14px;
+  }
+  .tl nav button {
+    font-size: clamp(13px, 3.8vw, 20px);
+  }
+  .tl aside {
+    padding: 9px;
+  }
+  .tl footer button:last-child {
+    width: 40%;
+  }
+}
+@media (max-height: 375px) {
+  .tl {
+    --btn: 34px;
+    --gap: 4px;
+  }
+  .tl h2 {
+    font-size: 22px;
+  }
+  .tlTitle svg {
+    width: 1.8em;
+    height: 1.8em;
+  }
+}
+@media (max-width: 685px) and (orientation: landscape) {
+  .tlBody {
+    grid-template-columns: 1fr 230px;
+  }
+  .tl nav button {
+    font-size: 12px;
+  }
+  .tl footer small,
+  .tlProfiles small {
+    display: none;
+  }
+}
+.tlMap {
+  padding-block: 5px;
+}
+.tlNode {
+  scroll-margin-block: 14px;
+}
+.tlGrid {
+  min-height: max(100%, 520px);
+}
+.tl .tlDesc {
+  font-size: clamp(13px, 1.7vh, 17px);
+}

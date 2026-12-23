@@ -242,6 +242,7 @@ export function drawWorm(
   size: number,
   evolution: string,
   rig = 0,
+  finishes: string[] = [],
 ): void {
   if (!points.length) return
   const p = points[0],
@@ -268,12 +269,24 @@ export function drawWorm(
     const marked = i % 3 === 0
     sprite(c, marked ? 'stripe' : 'shell', (ctx) => sleeve(ctx, marked))
     if (rig || evolution.includes('Predator') || evolution.includes('Excavator')) {
-      const tint = ['#ff842f', '#dceaf8', '#38dafc', '#ff4c29'][rig]
+      const tint = ['#ff842f', '#dceaf8', '#38dafc', '#ff4c29', '#56ebbd', '#bea3ff', '#ff632b', '#65aaff'][
+        rig
+      ]
       c.fillStyle = tint
       c.fillRect(-3, -8, 2, 16)
       if (rig === 2 || evolution.includes('Predator')) poly(c, [-6, -8, -10, -15, 4, -9], tint, iron, 1)
       if (rig === 1 || evolution.includes('Excavator'))
         poly(c, [-6, -8, -5, -12, 3, -12, 5, -8], tint, iron, 0.8)
+    }
+    if (finishes[1]) {
+      c.fillStyle = finishes[1]
+      c.fillRect(2, -8, 1.5, 16)
+    }
+    if (finishes[4] && marked) poly(c, [-6, -8, -4, -12, 4, -12, 6, -8], finishes[4], iron, 1)
+    if (finishes[2] && i >= points.length - 2) {
+      c.fillStyle = finishes[2]
+      c.fillRect(-6, -5, 3, 10)
+      aura(c, -6, 0, hot ? 13 : 7, finishes[2])
     }
     if (hot || evolution.includes('Quake')) {
       c.fillStyle = frenzy ? '#fff690' : '#ff7510'
@@ -286,6 +299,10 @@ export function drawWorm(
   c.rotate(angle)
   c.scale(size, cos(angle) < 0 ? -size : size)
   sprite(c, 'head', head)
+  if (finishes[0]) {
+    poly(c, [-9, -12, -4, -15, 2, -14, 0, -10, -9, -8], finishes[0], iron, 1)
+    poly(c, [-9, 12, -4, 15, 2, 14, 0, 10, -9, 8], finishes[0], iron, 1)
+  }
   const speed = frenzy ? 9 : boost ? 6 : 2.2
   rotor(c, phaseAt(c, time, speed), hot, evolution)
   c.globalCompositeOperation = 'lighter'

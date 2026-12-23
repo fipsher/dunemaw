@@ -1,3 +1,4 @@
+import { layerAt, layers } from './depth.ts'
 export type Kind =
   | 'goat'
   | 'bird'
@@ -14,6 +15,8 @@ export type Kind =
   | 'mole'
   | 'shot'
   | 'train'
+  | 'cache'
+  | 'vent'
 export type Entity = {
   id: string
   kind: Kind
@@ -34,6 +37,8 @@ export type Entity = {
   guard?: number
   boss?: string
   vent?: boolean
+  guardian?: number
+  power?: number
 }
 const width = 800
 const biomes = ['Quarry', 'Farmland', 'Foundry', 'Badlands', 'City', 'Glacier', 'Caldera']
@@ -53,6 +58,8 @@ const radii: Record<Kind, number> = {
   mole: 28,
   shot: 6,
   train: 21,
+  cache: 15,
+  vent: 16,
 }
 const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(v, b))
 function rng(s: number) {
@@ -75,6 +82,7 @@ function create(id: string, kind: Kind, x: number, y = -radii[kind], tier = 1): 
     y,
     r: radii[kind],
     tier,
+    power: kind === 'rock' ? Math.ceil(layers[layerAt(y)].power * 1.2) : undefined,
     hp: kind === 'mole' ? 3 : 1,
     dead: false,
     home: x,
@@ -91,8 +99,11 @@ export class World {
   event = ''
   goal: { x: number; y: number } | null = null
   private seed: number
+  private chunks = new Map<string, Entity[]>()
+  private guardians = new Map<number, Entity>()
   private center = NaN
-  private chunks = new Map<number, Entity[]>()
+  private first = NaN
+  private last = NaN
   private removed = new Set<string>()
   private targets: Entity[] = []
   private actors: Entity[] = []
@@ -100,7 +111,7 @@ export class World {
   private wave = 0
   private nextEvent = 30
   private expires = 0
-  private nextPatrol = 48
+  private nextPatrol = 15
   private nextMetro = 0
   private patrols = 0
   private calmUntil = 0
@@ -108,9 +119,11 @@ export class World {
   private lastX = 0
   private dir = 1
 
-  constructor(seed: number) {
+  private cacheMultiplier: number
+  constructor(seed: number, cacheBonus = 0) {
+    this.cacheMultiplier = 1 + clamp(cacheBonus, 0, 0.5)
     this.seed = seed
-    this.load(0)
+    this.load(0, 40)
   }
 
   // A chunk owns its moving inhabitants. Only destroyed IDs outlive evicted chunks.
@@ -144,7 +157,8 @@ export class World {
       } else put('truck', 620)
     }
     for (let n = 0; n < 3; n++) put('bird', 255 + 48 * n, -98 - roll() * 40)
-    put('battery', start ? (i === 0 ? 230 : 534) : 300 + roll() * 150, 72 + roll() * 36)
+    if (start || i % 3 === 0)
+      put('battery', start ? (i === 0 ? 230 : 534) : 300 + roll() * 150, 72 + roll() * 18)
     // Keep an open rail corridor at y=350 and fuel on all three hunting layers.
     for (let row = 0; row < 3; row++) {
       const depth = [135, 306, 585][row] + roll() * 16
@@ -177,36 +191,104 @@ export class World {
     }
     if (area === 6) {
       for (const cx of [180, 535]) {
-        const vent = put('mine', cx, 648)
+        const vent = put('vent', cx, 648)
         vent.vent = true
         vent.cooldown = 1.6 + roll() * 2
         for (let j = -1; j < 2; j++) put('crystal', cx + j * 37, 545 - Math.abs(j) * 8)
       }
     }
+    if (i === 0 || roll() < 0.3 * this.cacheMultiplier) put('cache', 490, 89)
+    if (!start) put('crystal', 95 + roll() * 125, 48)
     return list.filter((e) => !this.removed.has(e.id))
   }
 
-  private load(x: number) {
+  // Every deep chunk contains a winding line of ore, food, a fuel pocket,
+  // and a heavier seam hiding more valuable salvage.
+  private deepChunk(col: number, row: number) {
+    const roll = rng(this.seed ^ Math.imul(col, 0x9e3779b1) ^ Math.imul(row, 0x85ebca6b))
+    const list: Entity[] = []
+    const put = (kind: Kind, x: number, y: number) => {
+      const e = create('d' + row + ':' + col + ':' + list.length, kind, col * width + x, row * 720 + y)
+      e.phase = roll() * Math.PI * 2
+      list.push(e)
+      return e
+    }
+    const pocket = layerAt(row * 720 + 360)
+    for (let n = 0; n < 3; n++) {
+      const offset = 240 * n,
+        vein = 60 + roll() * 435,
+        h = offset + 42 + roll() * 40
+      for (let j = 0; j < (pocket === 5 ? 5 : 3); j++) put('crystal', vein + 34 * j, h + 13 * Math.sin(j + n))
+      put('battery', n % 2 ? 54 + roll() * 220 : 510 + roll() * 200, offset + 160)
+      const rock = put('rock', n % 2 ? 520 + roll() * 190 : 55 + roll() * 130, offset + 175)
+      rock.r = 24 + roll() * 20
+      const hazard = put(pocket === 6 || roll() < 0.24 ? 'vent' : 'mine', 350 + roll() * 90, offset + 180)
+      hazard.cooldown = 2 + roll() * 3
+    }
+    const den = 210 + roll() * 60
+    for (let n = 0; n < 3; n++) put('bug', den + 34 * n, 400 + 12 * Math.sin(n))
+    if (pocket === 7 || roll() < 0.55 * this.cacheMultiplier) put('cache', 590 + roll() * 115, 470)
+    return list.filter((e) => !this.removed.has(e.id))
+  }
+
+  private guardLayer(x: number, y: number) {
+    const index = layerAt(y)
+    if (!index) return
+    let guardian = this.guardians.get(index)
+    if (!guardian) {
+      guardian = create('guardian:' + index, 'mole', x + this.dir * 295, layers[index].depth + 65)
+      guardian.guardian = index
+      guardian.boss = 'Guardian'
+      guardian.hp = 3 + Math.floor(index / 4)
+      guardian.r = 30 + index
+      this.guardians.set(index, guardian)
+    }
+    if (guardian.dead) return
+    if (Math.hypot(x - guardian.x, y - guardian.y) > 950) {
+      guardian.x = x + this.dir * 395
+      guardian.y = y
+    }
+    this.entities.push(guardian)
+  }
+
+  private load(x: number, y: number) {
     const i = Math.floor(x / width)
     this.biome = biomes[zone(i)]
-    if (i !== this.center) {
+    const first = Math.max(0, Math.floor((y - 680) / 720)),
+      last = Math.max(0, Math.floor((y + 680) / 720))
+    if (i !== this.center || first !== this.first || last !== this.last) {
       this.center = i
-      for (const j of this.chunks.keys()) if (Math.abs(j - i) > 1) this.chunks.delete(j)
-      for (let j = i - 1; j <= i + 1; j++) if (!this.chunks.has(j)) this.chunks.set(j, this.generate(j))
+      this.first = first
+      this.last = last
+      const keep = new Set<string>()
+      for (let row = first; row <= last; row++)
+        for (let j = i - 1; j <= i + 1; j++) {
+          const key = row + ':' + j
+          keep.add(key)
+          if (!this.chunks.has(key))
+            this.chunks.set(key, row === 0 ? this.generate(j) : this.deepChunk(j, row))
+        }
+      for (const key of this.chunks.keys()) if (!keep.has(key)) this.chunks.delete(key)
     }
     this.entities.length = 0
-    for (let j = i - 1; j <= i + 1; j++)
-      for (const e of this.chunks.get(j)!) if (!e.dead) this.entities.push(e)
+    for (const chunk of this.chunks.values())
+      for (const e of chunk) {
+        if (e.dead || Math.abs(e.y - y) > 730) continue
+        if (e.kind === 'mine' && e.y < 100 && this.clock < 45) continue
+        this.entities.push(e)
+      }
+    this.guardLayer(x, y)
     for (const e of this.actors) if (!e.dead) this.entities.push(e)
   }
 
-  blocked(x: number, y: number, boost: boolean, tier: number) {
-    if (y < 190 || y > 560) return false
+  blocked(x: number, y: number, boost: boolean, power: number) {
+    // Older callers supplied a 1..6 tier; modern callers already include boost in power.
+    const available = power >= 1 && power <= 6 ? layers[power - 1 + Number(boost)].power * 1.2 : power
     return this.entities.some(
       (e) =>
         e.kind === 'rock' &&
         !e.dead &&
-        e.tier > tier + Number(boost) &&
+        (e.power ?? 0) > available &&
         (e.x - x) ** 2 + (e.y - y) ** 2 < (e.r + 10) ** 2,
     )
   }
@@ -251,7 +333,7 @@ export class World {
       ' · ' +
       (next.boss ? next.hp + ' HP' : this.targets.filter((e) => e.dead).length + '/' + this.targets.length)
   }
-  private encounter(x: number) {
+  private encounter(x: number, y: number) {
     const side = this.dir
     const type = this.wave < 4 ? this.wave : Math.floor(this.wave / 2 - 2) % 3
     this.wave++
@@ -263,6 +345,23 @@ export class World {
           : undefined
     this.nextEvent = this.clock + 65
     this.expires = this.clock + (boss ? 55 : 32)
+    const index = layerAt(y)
+    const rushDepth =
+      index === 0 ? 88 : clamp(y, layers[index].depth + 28, (layers[index + 1]?.depth ?? Infinity) - 28)
+    if (y >= 710) {
+      if (boss) {
+        const e = this.spawn('mole', x + side * 490, y + 48)
+        e.boss = 'Iron Mole'
+        e.hp = 4
+        this.targets.push(e)
+      } else {
+        for (let j = 0; j < 7; j++)
+          this.targets.push(
+            this.spawn('crystal', x + side * (490 + 34 * j), rushDepth + Math.sin(j) * (index ? 18 : 6)),
+          )
+      }
+      return
+    }
     if (boss) {
       const offset = x + side * 490
       const e =
@@ -283,7 +382,7 @@ export class World {
       const a = x + side * (490 + n * [36, 100, 55][type])
       const e =
         type === 0
-          ? this.spawn('crystal', a, 627 + 14 * Math.sin(n))
+          ? this.spawn('crystal', a, rushDepth + (index ? 14 : 6) * Math.sin(n))
           : type === 1
             ? this.spawn('truck', a)
             : this.spawn('train', a, 350)
@@ -316,9 +415,9 @@ export class World {
     if (time >= this.expires) for (const e of this.targets) e.dead = true
     if (time >= this.nextEvent) {
       this.targets = []
-      this.encounter(x)
+      this.encounter(x, y)
     }
-    if (time >= this.nextPatrol && time >= this.calmUntil) {
+    if (time >= this.nextPatrol && time >= this.calmUntil && y < 710) {
       const kind = this.threat >= 2 && this.patrols % 2 ? 'heli' : 'tank'
       this.patrols++
       const tier = kind === 'heli' ? 1 : Math.max(2, this.threat)
@@ -330,7 +429,7 @@ export class World {
       e.life = 25
       this.nextPatrol = time + 29 - 3 * this.threat
     }
-    if (zone(Math.floor(x / width)) === 4 && time >= this.nextMetro) {
+    if (y < 710 && zone(Math.floor(x / width)) === 4 && time >= this.nextMetro) {
       for (let i = 0; i < 4; i++) {
         const car = this.spawn('train', x + this.dir * (560 + i * 55), 350)
         car.vx = -this.dir * 125
@@ -341,7 +440,7 @@ export class World {
     this.actors = this.actors.filter(
       (e) => !e.dead && !(e.kind === 'train' && e.life !== undefined && Math.abs(e.x - x) > 2200),
     )
-    this.load(x)
+    this.load(x, y)
     for (const e of this.entities) {
       const dx = x - e.x,
         dy = y - e.y,
@@ -366,7 +465,20 @@ export class World {
           break
         }
         case 'mine':
-          if (!e.vent || dist > 580) break
+          if (e.y >= 1000 && dist < 235) {
+            e.cooldown = (e.cooldown ?? 3) - dt
+            e.warn = clamp(1 - e.cooldown, 0, 1)
+            if (e.cooldown <= 0) {
+              const shot = this.spawn('shot', e.x, e.y)
+              shot.vx = (dx * 180) / Math.max(1, dist)
+              shot.vy = (dy * 180) / Math.max(1, dist)
+              shot.life = 1.6
+              e.cooldown = 4
+            }
+          }
+          break
+        case 'vent':
+          if (dist > 400) break
           e.cooldown = e.cooldown! - dt
           e.warn = clamp(1 - e.cooldown, 0, 1)
           if (e.cooldown <= 0) {
@@ -394,7 +506,11 @@ export class World {
             e.vy = (e.vy ?? 0) + (pursuit * Math.sin(angle) - (e.vy ?? 0)) * dt * 3
           }
           e.x += e.vx! * dt
-          e.y = clamp(e.y + e.vy! * dt, 28, 690)
+          e.y = clamp(
+            e.y + e.vy! * dt,
+            e.guardian ? layers[e.guardian].depth + 22 : 28,
+            e.guardian ? (layers[e.guardian + 1]?.depth ?? Infinity) - 22 : Infinity,
+          )
           break
         case 'shot':
         case 'train':

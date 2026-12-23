@@ -7,7 +7,7 @@ export function warning(c: C, o: Entity, g: Game) {
   c.globalAlpha = 0.35 + o.warn * 0.6
   c.beginPath()
   c.moveTo(o.x, o.y)
-  c.lineTo(o.kind === 'mine' ? o.x : g.m.x, o.kind === 'mine' ? o.y - 145 : g.m.y)
+  c.lineTo(o.kind === 'vent' ? o.x : g.m.x, o.kind === 'vent' ? o.y - 145 : g.m.y)
   c.strokeStyle = '#ff3832'
   c.lineWidth = 1 + o.warn
   c.setLineDash([6, 6])
@@ -19,9 +19,146 @@ export function warning(c: C, o: Entity, g: Game) {
   c.stroke()
   c.restore()
 }
+function scanner(c: C, g: Game, t: number) {
+  const active = g.on('X7')
+  const radius = active ? 150 : g.t('X3') * 10
+  if (!radius) return
+  const { x, y } = g.m
+  c.save()
+  if (active) {
+    c.strokeStyle = '#7bfadd6e'
+    c.lineWidth = 1
+    c.fillStyle = '#39ead615'
+    c.beginPath()
+    c.arc(x, y, radius, 0, Math.PI * 2)
+    c.fill()
+    c.stroke()
+    if (!save.reduce) {
+      const phase = (t * 0.78) % 1
+      c.strokeStyle = 'rgba(104,255,225,' + 0.65 * (1 - phase) + ')'
+      c.beginPath()
+      c.arc(x, y, radius * phase, 0, Math.PI * 2)
+      c.stroke()
+    }
+  }
+  for (const e of g.world.entities) {
+    if (e.dead || (!active && e.kind !== 'crystal') || Math.hypot(e.x - x, e.y - y) > radius) continue
+    const hostile = e.boss || ['mine', 'vent', 'heli', 'tank', 'shot'].includes(e.kind)
+    c.strokeStyle = hostile
+      ? '#ff7352'
+      : e.kind === 'crystal'
+        ? '#86f9ff'
+        : e.kind === 'cache'
+          ? '#ffdc62'
+          : '#6dffcb'
+    c.lineWidth = 1.6
+    const r = e.r + 5 + Math.sin(t * 5)
+    c.beginPath()
+    for (let i = 0; i < 4; i++) {
+      const a = (i * Math.PI) / 2 + Math.PI / 4
+      c.moveTo(e.x + r * Math.cos(a - 0.34), e.y + r * Math.sin(a - 0.34))
+      c.arc(e.x, e.y, r, a - 0.34, a + 0.34)
+    }
+    c.stroke()
+  }
+  c.restore()
+}
+
+function talentEffects(c: C, g: Game) {
+  const t = save.reduce ? 0 : g.time
+  const { x, y, angle, points } = g.m
+  scanner(c, g, t)
+  const eater = g.on('D18'),
+    breaker = g.on('X18'),
+    ram = g.on('D12'),
+    blue = g.on('E12') || g.perfect > g.time
+  if (eater || breaker || ram || blue) {
+    c.save()
+    const accent = blue ? '#59caff' : eater ? '#ff8b1f' : breaker ? '#53ff96' : '#ff623f'
+    const size = g.size
+    c.lineCap = 'round'
+    if (eater || breaker || blue) {
+      c.strokeStyle = accent + '4d'
+      c.lineWidth = 20 * size
+      c.beginPath()
+      for (const p of points) c.lineTo(p.x, p.y)
+      c.stroke()
+      c.setLineDash([6 * size, 9 * size])
+      c.strokeStyle = accent
+      c.lineDashOffset = t * 48
+      c.lineWidth = 1.8 * size
+      c.stroke()
+      c.setLineDash([])
+    }
+    c.translate(x, y)
+    c.rotate(angle)
+    c.scale(size, size)
+    if (ram) {
+      c.strokeStyle = '#ffd35b'
+      c.lineWidth = 3
+      for (const tip of [35, 44]) {
+        c.beginPath()
+        c.moveTo(tip - 14, -20)
+        c.lineTo(tip, 0)
+        c.lineTo(tip - 14, 20)
+        c.stroke()
+      }
+    }
+    c.strokeStyle = accent
+    c.lineWidth = 2
+    for (let n = 0; n < 3; n++) {
+      const a = t * 3 + (2 * Math.PI * n) / 3
+      c.beginPath()
+      c.arc(3, 0, 28, a, a + 1.55)
+      c.stroke()
+    }
+    c.restore()
+  }
+
+  for (const p of g.shards) {
+    c.save()
+    c.translate(p.x, p.y)
+    c.rotate(Math.atan2(p.vy, p.vx))
+    c.globalAlpha = Math.min(1, p.life * 8)
+    c.fillStyle = '#ff742c'
+    c.beginPath()
+    c.moveTo(-p.s * (save.reduce ? 1 : 4), 0)
+    c.lineTo(1, -p.s * 0.72)
+    c.lineTo(1, p.s * 0.72)
+    c.fill()
+    c.fillStyle = p.color
+    c.fillRect(-2, -2, 5, 4)
+    c.restore()
+  }
+  for (const [i, d] of g.drones.entries()) {
+    if (d.returns > g.time) continue
+    c.save()
+    c.translate(d.x, d.y + Math.sin(t * 8 + i) * 1.5)
+    c.fillStyle = '#173038'
+    c.beginPath()
+    c.roundRect(-7, -5, 14, 10, 3)
+    c.fill()
+    c.strokeStyle = '#77d8e6'
+    c.lineWidth = 1
+    c.stroke()
+    c.fillStyle = '#71ffbf'
+    c.fillRect(-3, -1, 6, 2)
+    c.fillRect(-1, -3, 2, 6)
+    for (const side of [-1, 1]) {
+      c.fillStyle = '#acd9e5'
+      c.fillRect(side * 7 - 1, -5, 2, 5)
+      const blade = 3 + Math.cos(t * 28 + i) * 2
+      c.fillRect(side * 7 - blade, -6, 2 * blade, 1)
+      c.fillStyle = '#74fff2'
+      c.fillRect(side * 5 - 1, 5, 2, 2 + Math.sin(t * 12 + side))
+    }
+    c.restore()
+  }
+}
 export function effects(c: C, g: Game) {
   c.save()
   const m = g.m
+  talentEffects(c, g)
   if (!save.reduce) {
     const a = m.angle,
       dir = Math.sign(Math.cos(a)) || 1

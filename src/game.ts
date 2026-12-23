@@ -1,70 +1,29 @@
 import { Motion } from './motion.ts'
 import { World, type Entity, type Kind } from './world.ts'
-
-export const parts = [
-  ['Reactor', 'Reduce energy drain by 6%', 'bolt'],
-  ['Cutter', 'Increase bite radius by 5%', 'gear'],
-  ['Intake', 'Extend pickup range by 15', 'magnet'],
-  ['Plating', 'Add 8 starting armor', 'shield'],
-  ['Turbine', 'Increase speed by 3%', 'boost'],
-  ['Hydraulics', 'Improve steering by 5%', 'turn'],
-] as const
-export const blueprints = ['Quarry Crusher', 'Iron Mole', 'Flying Fortress', 'Armored Express']
-const meta = {
-  blueprints: 1,
-  rig: 0,
-  best: 0,
-  gems: 0,
-  levels: [0, 0, 0, 0, 0, 0],
-  sound: true,
-  reduce: false,
-  runs: 0,
-  bosses: 0,
-  record: 0,
-}
-export function load() {
-  const out = { ...meta, levels: meta.levels.slice() }
-  try {
-    const raw = JSON.parse(localStorage.getItem('dunemaw.v2') || localStorage.getItem('dunemaw') || '{}')
-    for (const key of ['best', 'gems', 'record', 'bosses', 'runs'] as const)
-      if (key === 'record' ? Number.isFinite(raw[key]) : Number.isSafeInteger(raw[key]))
-        out[key] = Math.max(0, raw[key])
-    out.blueprints = 1 | (raw.blueprints & 15)
-    out.rig = raw.rig >= 0 && raw.rig < 4 && out.blueprints & (1 << raw.rig) ? raw.rig : 0
-    out.sound = raw.sound !== false
-    out.reduce = raw.reduce ?? globalThis.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches ?? false
-    out.levels = parts.map((_, i) => Math.min(5, Math.max(0, Number(raw.levels?.[i]) || 0)))
-  } catch {}
-  return out
-}
-export const save = load()
-export function persist() {
-  try {
-    localStorage.setItem('dunemaw.v2', JSON.stringify(save))
-  } catch {}
-}
-export function buy(i: number) {
-  const cost = 5 * (1 + save.levels[i])
-  if (save.gems >= cost && save.levels[i] < 5) {
-    save.levels[i]++
-    save.gems -= cost
-    persist()
-  }
-}
+import { awardXP, blueprints, machineStats, persist, runGoal, save, syncSalvage } from './profile.ts'
+import { layers, layerAt } from './depth.ts'
+import { drop, lootOptions, type Item } from './gear.ts'
+export { save, load, persist, buy, parts, blueprints } from './profile.ts'
 export const cards = [
-  ['Overdrive', '+12% cruising speed', 'boost'],
+  ['Overdrive', '+15% cruising speed', 'boost'],
   ['Pivot joints', '+20% turning speed', 'turn'],
-  ['Wide bore', '+15% cutter reach', 'gear'],
-  ['Magnetic coils', '+35 pickup range', 'magnet'],
+  ['Wide bore', '+30% intake and bite range', 'gear'],
+  ['Magnetic coils', '+35 m pickup range', 'magnet'],
   ['Fuel cells', '+30% energy from prey', 'bolt'],
   ['Steel shell', 'Repair 40 and add 15 max armor', 'shield'],
   ['Recycler', 'Recover 8 energy per machine', 'tool'],
-  ['Aftershock', '+40 pulse radius', 'blast'],
-  ['Ram', 'Smash through a higher tier while cruising', 'shield'],
-  ['Vortex', 'Pull in targets from 100 units away', 'magnet'],
-  ['Quake', 'Crush targets as you land', 'blast'],
+  ['Aftershock', '+40 m pulse radius', 'blast'],
+  ['Ram', 'Double crushing power while cruising', 'shield'],
+  ['Vortex', 'Pull in targets from 100 m away', 'magnet'],
+  ['Quake', 'Blast a crater when you land', 'blast'],
   ['Predator', '+20% speed and tighter turns', 'boost'],
   ['Excavator', 'Double crystal yield below 300 m', 'tool'],
+  ['Diamond bit', '+50% drilling power', 'gear'],
+  ['Jaw pistons', '+40% crushing power', 'tool'],
+  ['Detonator', 'Every fifth kill triggers a blast', 'blast'],
+  ['Vacuum bomb', 'Exploding meals pull prey inward', 'magnet'],
+  ['Thermal loop', 'Deep drilling converts heat to fuel', 'bolt'],
+  ['Afterburn', 'Boost leaves a trail of fire', 'boost'],
 ] as const
 export type Particle = {
   x: number
@@ -78,12 +37,30 @@ export type Particle = {
 export type Control = { x: number; y: number; boost: boolean }
 const food = new Set<Kind>(['goat', 'bird', 'bug'])
 const hazards = new Set<Kind>(['shot', 'mine'])
+const machines = new Set<Kind>(['truck', 'heli', 'train', 'tank', 'factory', 'mole'])
+const pickups = new Set<Kind>(['battery', 'cache', 'crystal'])
+const distance = (a: { x: number; y: number }, b: { x: number; y: number }) =>
+  Math.hypot(a.x - b.x, a.y - b.y)
+export const abilities: Record<string, string> = {
+  pulse: 'Pulse',
+  D12: 'Ram',
+  E12: 'Overclock',
+  X7: 'Scan',
+  X10: 'Charge',
+  D18: 'Eater',
+  X18: 'Breaker',
+}
+const cds: Record<string, number> = { pulse: 10, D12: 18, E12: 30, X7: 30, X10: 25, D18: 120, X18: 120 }
 export class Game {
   m = new Motion()
   world: World
+  stats = machineStats()
+  gear = this.stats.gear
+  build = save.builds[save.active]
+  t = (id: string) => this.build.ranks[id] ?? 0
   time = 0
-  energy = 100
-  maxArmor = 100 + 8 * save.levels[3] + (save.rig === 1 ? 25 : 0)
+  energy = this.stats.energy
+  maxArmor = this.stats.armor
   armor = this.maxArmor
   score = 0
   kills = 0
@@ -99,8 +76,8 @@ export class Game {
   message = ''
   messageFor = 0
   draft: number[] = []
-  mods = cards.map(() => 0)
-  skill = 0
+  mods: number[] = cards.map(() => 0)
+  nextDraft = 9
   charge = 0
   particles: Particle[] = []
   trails = new Map<number, Float32Array[]>()
@@ -108,45 +85,190 @@ export class Game {
   private lastY = 40
   popups: { x: number; y: number; msg: string; life: number }[] = []
   explosions: { x: number; y: number; life: number }[] = []
+  shards: Particle[] = []
   private end = false
   private random: number
+  private damageByTarget = new WeakMap<Entity, number>()
+  private attackClock = new WeakMap<Entity, number>()
+  private oldTunnels = new Map<string, number>()
+  private inTunnel = false
+  private jumpHeight = 0
+  private dive = 0
+  private diveFuel = 0
+  private nextDive = 60
+  private shield = 0
+  private armorStacks = 0
+  private lastDamage = ''
+  private resistUntil = 0
+  private usedBattery = false
+  private usedFailsafe = false
+  private boostExtra = 0
+  private stackUntil = 0
+  private blood = 0
+  private chainUntil = 0
+  private chainCount = 0
+  private boss = ''
+  private frenzyUntil = 0
+  private resetAt = 0
+  private spentBoost = 0
+  private lastHeat = false
+  private heatCD = 0
+  private heatShield = 0
+  private excess = 0
+  private layerTime = 0
+  private resonance = 0
+  private resonanceUntil = 0
+  private recent: number[] = []
+  private perfectCooldown = 0
+  perfect = 0
+  private noDrain = 0
+  private singularity = 30
+  private pull = 0
+  private minerals = 0
+  private nextArmor = 5
+  private nextDrone = 10
+  private breach = new Set<string>()
+  private lastBlock = 0
+  private layerIndex = 0
+  deep = 0
+  wormXP = 0
+  credits = 0
+  startLevel = save.level
+  rewards: Item[] = []
+  salvaged = 0
+  cooldowns: Record<string, number> = {}
+  timer: Record<string, number> = {}
+  drones: { x: number; y: number; returns: number }[] = []
+  ring = { x: 0, y: 0, r: 0, t: 1 }
   constructor(seed: number) {
-    this.world = new World(seed)
     this.random = seed
+    this.world = new World(seed, this.t('X12') / 6)
+    this.layerIndex = save.station
+    this.lastY = layers[save.station].depth + (save.station ? 28 : 40)
+    this.m.teleport(0, this.lastY)
+    this.deep = this.lastY
+    this.drones = Array.from({ length: this.t('E15') }, () => ({ x: 0, y: this.lastY, returns: 0 }))
+    this.world.step(0, 0, this.lastY, 0, 0)
   }
   get goal() {
-    return Math.min(60, 12 + (this.level - 1) * 6)
+    return runGoal(this.level)
   }
-  get tier() {
-    return Math.min(6, 1 + Math.floor((this.level - 1) / 5))
+  get growth() {
+    return Math.min(5, Math.floor((this.level - 1) / 5))
+  }
+  get intake() {
+    return (
+      this.stats.intake *
+      (1 +
+        this.mods[2] * 0.3 +
+        Math.min(0.6, Math.floor(this.kills / 25) * this.t('D13') * 0.012) +
+        Math.min(1, this.gear.maw * Math.floor(this.kills / 10) * 0.02)) *
+      (this.on('D18') ? 2 : 1)
+    )
   }
   get size() {
-    return 1 + 0.08 * (this.tier - 1) + 0.035 * save.levels[1] + 0.045 * this.mods[2]
+    return Math.min(2.8, 1 + this.growth * 0.08 + (this.intake - 1) * 0.34)
   }
   get evolution() {
     return ['Ram', 'Vortex', 'Quake', 'Predator', 'Excavator'].filter((_, i) => this.mods[8 + i]).join(' ')
   }
-  private roll() {
+  get ultimate() {
+    return this.t('D18') ? 'D18' : this.t('X18') ? 'X18' : ''
+  }
+  get drill() {
+    return (
+      this.stats.drill *
+      (1 +
+        0.5 * this.mods[13] +
+        (this.on('E12') ? 0.75 : 0) +
+        (this.layerTime >= 3 ? 0.08 * this.t('X1') : 0) +
+        this.resonance * 0.03 * this.t('X13'))
+    )
+  }
+  get crush() {
+    return (
+      this.stats.crush *
+      (1 + 0.4 * this.mods[14] + (this.on('E12') ? 0.5 : 0)) *
+      (this.on('D18') || this.on('D12') ? 3 : 1)
+    )
+  }
+  power(boost = this.m.boosting) {
+    return (
+      this.crush *
+      (boost ? 1.6 : 1 + this.mods[8]) *
+      (1 + this.t('D2') * 0.08 * (boost ? 1 : Math.min(1, this.m.speed / 275)))
+    )
+  }
+  drillAt(needed: number, boost = this.m.boosting) {
+    return this.drill * (needed > this.stats.drill ? 1 + this.t('X4') * 0.1 : 1) * (boost ? 1.35 : 1)
+  }
+  get heat() {
+    return this.on('D18') || this.frenzy > 0 || this.on('E12')
+  }
+  on(id: string) {
+    return (this.timer[id] ?? 0) > this.time
+  }
+  private roll = () => {
     this.random = (Math.imul(this.random, 1664525) + 1013904223) >>> 0
     return this.random / 4294967296
   }
   msg(text: string) {
     this.message = text
-    this.messageFor = 1.65
+    this.messageFor = 1.6
   }
   grant(n: number) {
     this.gems += n
     save.gems += n
     persist()
   }
+  private earn(xp: number, credits: number) {
+    const reward = layers[this.layerIndex].reward
+    this.wormXP +=
+      xp * this.stats.xp * (1 + Math.log2(reward)) * (this.m.y >= 1000 ? 1 + 0.15 * this.t('X14') : 1)
+    this.credits += credits * this.stats.credits * reward
+  }
+  private crate(depth: number, quality: number) {
+    save.crates.push(
+      lootOptions(
+        save.gear,
+        depth,
+        quality,
+        this.stats.luck,
+        this.roll,
+        3 + this.t('X17'),
+        depth >= 8000 ? this.t('X15') * 0.06 : 0,
+      ),
+    )
+    this.msg('Equipment cache recovered')
+  }
+  finish() {
+    if (this.end) return
+    this.end = true
+    this.earn(Math.floor(this.time / 60) * 30, Math.floor(this.time / 3))
+    this.credits = Math.floor(this.credits)
+    this.wormXP = Math.floor(this.wormXP)
+    save.credits += this.credits
+    save.best = Math.max(save.best, this.score)
+    save.record = Math.max(save.record, this.time)
+    save.runs++
+    awardXP(this.wormXP, () => this.crate(this.deep, 3))
+    this.salvaged = save.gear.salvage
+    syncSalvage()
+    persist()
+  }
   offer() {
     const major = this.level % 5 === 0
     let pool = major
-      ? this.level === 5
-        ? [8, 9, 10]
-        : [8, 9, 10, 11, 12]
-      : [0, 1, 2, 3, 4, 5, 6, 7].filter((i) => this.mods[i] < [3, 4, 4, 4, 4, 10000, 3, 3][i])
-    for (const i of [8, 9, 10]) if (pool.length < 3) pool.push(i)
+      ? [8, 9, 10, 11, 12]
+      : [0, 1, 2, 3, 4, 5, 6, 7, 13, 14].filter(
+          (i) => this.mods[i] < ([3, 4, 5, 4, 5, Infinity, 3, 3][i] ?? Infinity),
+        )
+    if (!major && this.level >= 3) {
+      if (!this.mods[15]) pool.push(15)
+      if (this.mods[15] && (this.mods[3] || this.mods[9]) && !this.mods[16]) pool.push(16)
+      if (this.deep >= 250 && !this.mods[17]) pool.push(17)
+      if (!this.mods[18] && this.roll() < 0.25) pool.push(18)
+    }
     for (let i = 0; i < 3; i++) this.draft.push(pool.splice(Math.floor(this.roll() * pool.length), 1)[0])
   }
   choose(i: number) {
@@ -155,11 +277,12 @@ export class Game {
     this.scrap -= this.goal
     this.level++
     this.draft = []
+    this.nextDraft = this.time + Math.min(50, 15 + 7 * (this.level - 2))
     if (i === 5 || i === 8) {
       this.maxArmor += 15
       this.armor = Math.min(this.maxArmor, this.armor + 40)
     }
-    if (i === 9) this.energy = 100
+    if (i === 9) this.energy = this.stats.energy
     if (i === 10) this.charge = 100
     this.msg(cards[i][0] + ' fitted')
   }
@@ -178,104 +301,347 @@ export class Game {
       })
     }
   }
-  damage(n: number) {
-    if (this.immune > 0 || this.frenzy > 0) return
-    this.armor = Math.max(0, this.armor - n)
+  fuel(n: number) {
+    if (this.t('E16')) {
+      this.excess += Math.max(0, this.energy + n - this.stats.energy)
+      this.repair(Math.floor(this.excess / 5) * 2)
+      this.excess %= 5
+    }
+    this.energy = Math.min(this.stats.energy, this.energy + n)
+  }
+  repair(n: number) {
+    this.armor = Math.min(this.maxArmor, this.armor + n * (this.perfect > this.time ? 2 : 1))
+  }
+  damage(n: number, kind = 'impact') {
+    if (this.immune > 0 || this.frenzy > 0 || this.on('D12') || this.on('D18')) return
+    if (this.t('E11') && this.shield <= this.time && this.energy > this.stats.energy * 0.2) {
+      this.energy -= 10
+      this.shield = this.time + (this.t('E11') === 1 ? 20 : 12)
+      this.immune = 0.5
+      this.msg('Shield')
+      return
+    }
+    if (this.lastDamage !== kind || this.resistUntil < this.time) this.armorStacks = 0
+    const resist = Math.min(
+      0.8,
+      (this.armor > this.maxArmor / 2 ? this.t('E2') * 0.05 : 0) + this.armorStacks * 0.03 * this.t('E5'),
+    )
+    this.lastDamage = kind
+    this.resistUntil = this.time + 5
+    this.armorStacks = Math.min(3, this.armorStacks + 1)
+    this.armor = Math.max(0, this.armor - n * (1 - resist))
     this.combo = 0
     this.immune = 1
     this.flash = 0.35
     this.shake = 8
     this.burst(this.m.x, this.m.y, '#ff4532')
   }
-  consume(o: Entity) {
+  private resetCD(factor: number) {
+    for (const key of Object.keys(this.cooldowns)) if (key !== this.ultimate) this.cooldowns[key] *= factor
+    this.m.cooldown *= factor
+  }
+  private killBuffs() {
+    this.blood = Math.min(5, this.blood + 1)
+    this.stackUntil = this.time + 4
+    if (this.m.boosting) {
+      const extension = Math.min(3 - this.boostExtra, this.t('D7') * 0.09)
+      this.m.extendBoost(extension)
+      this.boostExtra += extension
+      const refund = this.spentBoost * 0.1 * this.t('E6')
+      this.fuel(refund)
+      this.spentBoost -= refund
+    }
+    if (this.frenzy > 0 && this.t('D16'))
+      this.frenzy = Math.min(this.frenzy + 0.5, this.frenzyUntil - this.time)
+    if (this.t('E18')) {
+      this.noDrain = this.time + 3
+      this.recent = this.recent.filter((n) => n > this.time - 15)
+      this.recent.push(this.time)
+      if (this.recent.length >= 10 && this.time >= this.perfectCooldown) {
+        this.perfect = this.time + 6
+        this.perfectCooldown = this.time + 30
+        this.msg('Perfect efficiency')
+      }
+    }
+  }
+  consume(o: Entity, generation = 0) {
     if (o.dead) return
-    this.burst(o.x, o.y, o.kind === 'crystal' ? '#22fff5' : food.has(o.kind) ? '#fff6de' : '#ffb527')
     const wasEvent = this.world.event
     const destroyed = this.world.hurt(o)
+    this.burst(o.x, o.y, o.kind === 'crystal' ? '#22fff5' : food.has(o.kind) ? '#fff6de' : '#ffb527')
     if (!destroyed) {
-      this.msg('Direct hit  ·  ' + o.hp + ' left')
+      this.msg('Direct hit · ' + o.hp + ' left')
       return
     }
     if (wasEvent && !this.world.event && !o.boss) {
       this.grant(4)
+      this.earn(150, 25)
       this.msg('Event complete  +4 ◆')
     }
-    if (o.kind === 'shot') return
+    if (o.kind === 'shot' || o.kind === 'vent') return
     if (o.kind === 'crystal') {
-      const n = o.y > 300 ? 1 + this.mods[12] : 1
+      this.scrap += 2
+      this.minerals++
+      this.resonanceUntil = this.time + 12
+      this.resonance = Math.min(3, this.resonance + 1)
+      const yieldMod =
+        (this.roll() < 0.05 * this.t('X6') ? 2 : 1) * (this.minerals % 5 === 0 ? 1 + 0.5 * this.t('X9') : 1)
+      const n = Math.max(
+        1,
+        Math.round(layers[layerAt(o.y)].reward * (o.y > 300 ? 1 + this.mods[12] : 1) * yieldMod),
+      )
       this.grant(n)
       this.score += 25
+      this.earn(3, 2)
       this.popups.push({ x: o.x, y: o.y, msg: '+' + n + ' ◆', life: 0.8 })
       return
     }
+    if (o.kind === 'cache') {
+      this.scrap += 6
+      this.crate(o.y, o.y >= 15000 ? 5 : o.y >= 8000 ? 4 : 2)
+      this.earn(20, 8)
+      return
+    }
     if (o.kind === 'battery') {
-      this.energy = Math.min(100, this.energy + 30)
-      this.msg('+30 energy')
+      const n =
+        18 *
+        (this.energy < this.stats.energy * 0.3 ? 1 + 0.15 * this.t('E3') : 1) *
+        (o.y > 100 ? 1 + 0.1 * this.t('X5') : 1)
+      this.fuel(n)
+      this.resetCD(1 - 0.09 * this.t('E13'))
+      this.msg('+' + Math.round(n) + ' energy')
       return
     }
     this.kills++
     this.combo++
     this.window = 3
+    this.killBuffs()
     const eat = food.has(o.kind),
-      big = ['truck', 'tank', 'train', 'heli', 'factory'].includes(o.kind)
-    const reward = eat ? 2 : big ? 12 : 5
+      big = machines.has(o.kind)
+    const reward = eat ? 2 : big ? 10 : 4
     const pts = reward * 5 * Math.min(10, this.combo) * (this.frenzy > 0 ? 2 : 1)
-    this.scrap += reward
+    this.scrap += reward * (1 + this.gear.yield) * (1 + Math.log2(layers[this.layerIndex].reward) * 0.6)
     this.score += pts
     this.popups.push({ x: o.x, y: o.y, msg: '+' + pts, life: 0.7 })
-    if (big || o.kind === 'barrel' || o.kind === 'mine') {
-      this.explosions.push({ x: o.x, y: o.y, life: 0.42 })
-      this.burst(o.x, o.y, '#ff6921', 20)
-      if (o.kind === 'barrel') {
-        for (const nearby of this.world.entities)
-          if (
-            !nearby.dead &&
-            nearby.tier <= this.tier + 1 &&
-            Math.hypot(nearby.x - o.x, nearby.y - o.y) < 116
-          )
-            this.consume(nearby)
+    this.earn(
+      o.boss
+        ? 750
+        : o.kind === 'factory'
+          ? 75
+          : o.kind === 'tank'
+            ? 40
+            : big
+              ? 15
+              : o.kind === 'goat'
+                ? 5
+                : 2,
+      reward,
+    )
+    if (big) {
+      this.fuel(this.mods[6] * 8 + this.t('E4') * 2)
+      this.repair(this.gear.repair)
+      if (o.kind !== 'factory' && ++save.vehicles >= 100) save.blueprints |= 32
+      if (
+        !o.boss &&
+        (this.roll() < 0.23 + this.stats.luck * 0.1 || (!save.gear.inventory.length && !this.rewards.length))
+      ) {
+        const item = drop(
+          save.gear,
+          o.y,
+          ['heli', 'tank', 'train'].includes(o.kind) ? 1 : 0,
+          this.stats.luck,
+          this.roll,
+        )
+        this.rewards.push(item)
+        this.msg(item.name)
       }
     }
-    this.energy = Math.min(100, this.energy + (eat ? 7 * (1 + this.mods[4] * 0.3) : this.mods[6] * 8))
+    if (eat) this.fuel(4 * (1 + this.mods[4] * 0.3))
     this.charge = Math.min(100, this.charge + reward * 1.6)
     this.shake = Math.max(this.shake, big ? 5 : 1.5)
     if (o.boss) {
-      const unlock = 1 << blueprints.indexOf(o.boss)
-      const fresh = !(save.blueprints & unlock)
-      save.blueprints |= unlock
+      if (o.guardian) {
+        save.stations |= 1 << o.guardian
+        this.msg('Station unlocked · ' + layers[o.guardian].name)
+      } else {
+        const unlock = 1 << blueprints.indexOf(o.boss)
+        save.blueprints |= unlock
+      }
       save.bosses++
       this.grant(15)
-      this.msg(fresh ? 'Blueprint unlocked' : o.boss + '  +15 ◆')
       this.armor = this.maxArmor
+      this.crate(o.y, o.y >= 15000 ? 5 : 3)
+      this.msg(o.guardian ? 'Station unlocked · ' + layers[o.guardian].name : o.boss + '  +15 ◆')
     }
     if (this.kills % 12 === 0) this.grant(2)
-    if (this.combo >= 9 && this.frenzy <= 0) this.rage()
+    if (this.combo >= 9 - this.t('D4') && this.frenzy <= 0) this.rage()
+    if (big || o.kind === 'barrel' || o.kind === 'mine') {
+      this.explosions.push({ x: o.x, y: o.y, life: 0.42 })
+      this.burst(o.x, o.y, '#ff6921', 20)
+    }
+    if (generation >= 4) return
+    if (big && this.t('D9')) {
+      for (let i = 0; i < 6; i++)
+        this.shards.push({
+          x: o.x,
+          y: o.y,
+          vx: 330 * Math.cos(i * 1.047),
+          vy: 330 * Math.sin(i * 1.047),
+          color: '#fff',
+          life: 0.44,
+          s: 4,
+        })
+    }
+    const building = o.kind === 'factory' && this.t('D17')
+    if (
+      building ||
+      o.kind === 'barrel' ||
+      (big && this.roll() < this.t('D6') * 0.1) ||
+      (generation > 0 && this.roll() < this.t('D15') * 0.25) ||
+      (this.mods[15] && this.kills % 5 === 0)
+    ) {
+      this.area(o.x, o.y, building ? 25 : 105, this.power() * (building ? 4 : 1), generation + 1)
+      if (this.mods[16]) this.pull = this.time + 2
+    }
   }
   rage() {
-    this.frenzy = 5
+    this.frenzy = Math.min(15, 5 + this.gear.frenzy)
+    this.frenzyUntil = this.time + 15
     this.combo = 0
-    this.energy = Math.min(100, this.energy + 20)
     this.msg('Frenzy')
+    if (this.t('E17') && this.time >= this.resetAt) {
+      this.resetCD(0)
+      this.resetAt = this.time + 20
+    }
   }
   pulse(ultimate = false) {
     if (ultimate) {
       if (this.charge < 100) return
       this.charge = 0
       this.rage()
-    } else {
-      if (this.skill > 0) return
-      this.skill = save.rig === 3 ? 6 : 10
+      this.blast(175)
+    } else this.activate('pulse')
+  }
+  activate(id: string) {
+    if (!id || !(id === this.ultimate || this.build.slots.includes(id)) || this.cooldowns[id] > 0 || !cds[id])
+      return
+    if (id === 'X10' && this.m.y < 0) {
+      this.msg('Use charge underground')
+      return
     }
-    this.blast(ultimate ? 175 : 92 + this.mods[7] * 40)
+    this.cooldowns[id] =
+      (id === 'pulse' && save.rig === 3 ? 6 : cds[id]) * (id === this.ultimate ? 1 : this.stats.cooling)
+    this.msg(abilities[id])
+    if (id === 'pulse') {
+      this.blast(92 + this.mods[7] * 40 + this.gear.pulse)
+      return
+    }
+    if (id === 'D12') this.m.extendBoost(0.8)
+    if (id === 'X10') {
+      const { x, y } = this.m
+      for (let i = -20; i <= 20; i += 4)
+        for (let j = -20; j <= 20; j += 4) {
+          if (i * i + j * j <= 400 && layers[layerAt(y + j)].power <= this.drill * 1.5)
+            this.breach.add(this.cell(x + i, y + j))
+        }
+      this.area(x, y, 20, this.drill * 1.5, 1, true)
+      return
+    }
+    this.timer[id] = this.time + ({ D12: 0.8, E12: 6, X7: 10, D18: 8, X18: 10 }[id] ?? 0)
   }
   blast(r: number) {
-    this.shake = 6
-    this.ring = { x: this.m.x, y: this.m.y, r, t: 0 }
-    for (const o of this.world.entities)
-      if (!o.dead && o.tier <= this.tier + 1 && Math.hypot(o.x - this.m.x, o.y - this.m.y) < r)
-        this.consume(o)
+    this.area(this.m.x, this.m.y, r, this.power() * 1.3, 1)
   }
-  ring = { x: 0, y: 0, r: 0, t: 1 }
+  private area(x: number, y: number, r: number, power: number, gen: number, drilling = false) {
+    this.shake = 6
+    this.ring = { x, y, r, t: 0 }
+    for (const o of this.world.entities)
+      if (!o.dead && distance(o, { x, y }) <= r + o.r && o.kind !== 'vent') {
+        const layer = layers[layerAt(o.y)]
+        if (layerAt(o.y) > this.layerIndex && layer.power > this.drillAt(layer.power) && !this.on('X18'))
+          continue
+        if (o.kind === 'rock') {
+          if (this.drillAt(o.power ?? 0) * (drilling ? 1.5 : 1) >= (o.power ?? 0)) this.consume(o, gen)
+        } else if (!pickups.has(o.kind) || layerAt(o.y) <= this.layerIndex || drilling)
+          this.hit(o, power, gen)
+      }
+  }
+  requirements(o: Entity) {
+    const k = o.kind
+    const crunch =
+      k === 'truck'
+        ? 14
+        : k === 'tank'
+          ? 28 + Math.max(0, o.r - 20) * 3
+          : k === 'factory'
+            ? 38 + Math.max(0, o.r - 38) * 1.5
+            : k === 'train'
+              ? 24
+              : k === 'heli'
+                ? 18
+                : k === 'mole'
+                  ? 16
+                  : 0
+    const diameter =
+      k === 'truck'
+        ? 0.98
+        : k === 'tank'
+          ? 1.25
+          : k === 'factory'
+            ? 1.6
+            : k === 'train'
+              ? 1.15
+              : k === 'heli'
+                ? 1.1
+                : 0
+    return { power: crunch * (1 - this.t('D5') * 0.07), intake: diameter }
+  }
+  private hit(o: Entity, power: number, gen = 0) {
+    if (o.dead || (o.guard ?? 0) > this.time || (this.attackClock.get(o) ?? 0) > this.time) return
+    if (!machines.has(o.kind)) {
+      this.consume(o, gen)
+      return
+    }
+    const req = this.requirements(o)
+    if (o.kind === 'factory') power *= 1 + this.t('D14') * 0.15
+    if (Math.abs(o.vx ?? 0) > 0) power *= 1 + this.t('D1') * 0.06
+    if (o.boss && this.boss === o.id && this.chainUntil > this.time)
+      power *= 1 + this.chainCount * this.t('D10') * 0.04
+    if (this.roll() < Math.min(0.8, this.gear.crit)) power *= 2
+    if (this.intake < req.intake && gen === 0) {
+      this.msg('Intake ' + this.intake.toFixed(2) + ' / ' + req.intake + ' m')
+      this.damage(9)
+      return
+    }
+    if (gen === 0 && power < req.power * 0.65) {
+      this.msg('Crush ' + Math.floor(power) + ' / ' + Math.ceil(req.power))
+      this.damage(8)
+      return
+    }
+    const health = (this.damageByTarget.get(o) ?? 1) - power / Math.max(1, req.power)
+    const execute = this.t('D11') * (o.boss ? 0.03 : 0.15)
+    this.attackClock.set(o, this.time + 0.52 / (1 + 0.014 * this.t('D3') * this.blood))
+    if (o.boss) {
+      this.chainCount =
+        this.boss === o.id && this.chainUntil > this.time ? Math.min(5, this.chainCount + 1) : 1
+      this.boss = o.id
+      this.chainUntil = this.time + 6
+    }
+    if (health > execute) {
+      this.damageByTarget.set(o, health)
+      this.burst(o.x, o.y, '#ffb300', 5)
+      if (!gen) this.msg('Crush ' + Math.floor(power) + ' / ' + Math.ceil(req.power))
+      return
+    }
+    this.damageByTarget.delete(o)
+    if (o.boss) {
+      if (o.hp > 1 && power > req.power * 1.9) o.hp = Math.max(1, o.hp - 1)
+    }
+    this.consume(o, gen)
+  }
+  private cell(x: number, y: number) {
+    return Math.floor(x / 12) + ':' + Math.floor(y / 12)
+  }
   private carve() {
     const { x, y } = this.m
     if (Math.hypot(x - this.lastX, y - this.lastY) < 5) return
@@ -295,83 +661,261 @@ export class Game {
       const i = path[0] + 1
       path.set([this.lastX, this.lastY, x, y, this.size], i)
       path[0] += 5
+      const cell = this.cell(x, y)
+      if (!this.oldTunnels.has(cell)) this.oldTunnels.set(cell, this.time)
+      if (this.on('X18')) this.breach.add(cell)
     }
     this.lastX = x
     this.lastY = y
   }
-  step(dt: number, input: Control) {
-    if (this.end || this.draft.length) return
+  private move(dt: number, input: Control) {
     const m = this.m,
-      old = m.y
-    this.time += dt
-    this.immune -= dt
-    this.window -= dt
-    this.frenzy -= dt
-    this.skill -= dt
-    this.messageFor -= dt
-    this.ring.t += dt
-    this.flash = Math.max(0, this.flash - dt)
-    this.shake = Math.max(0, this.shake - dt * 28)
-    if (this.window <= 0) this.combo = 0
-    this.world.step(dt, m.x, m.y, this.time, this.score)
-    const tier = this.tier + this.mods[8]
+      old = m.y,
+      wasBoost = m.boosting
+    this.inTunnel = m.y > 0 && (this.oldTunnels.get(this.cell(m.x, m.y)) ?? Infinity) < this.time - 1
+    const tunneling = this.inTunnel ? 1 + 0.09 * this.t('X8') : 1
+    const blocked = (x: number, y: number, b: boolean) => {
+      if (this.on('X18')) return false
+      const index = layerAt(y),
+        l = layers[index],
+        power = this.drillAt(l.power, b)
+      if (y > m.y && index > this.layerIndex && l.power > power && !this.breach.has(this.cell(x, y))) {
+        if (this.lastBlock <= this.time) {
+          this.msg(l.name + ' · Drill ' + Math.floor(power) + ' / ' + l.power)
+          this.burst(x, y, '#ffe081', 12)
+          this.lastBlock = this.time + 0.5
+        }
+        return true
+      }
+      return this.world.blocked(x, y, b, this.drillAt(l.power * 1.2, b))
+    }
+    const speed =
+      (this.stats.speed + 0.15 * this.mods[0] + 0.2 * this.mods[11]) * (this.on('E12') ? 1.5 : 1) * tunneling
+    const resistance =
+      this.layerIndex && !this.inTunnel && this.drill < layers[this.layerIndex].power ? 0.75 : 1
     m.step(
       dt,
       input,
       {
         size: this.size,
-        segments: 9 + this.tier,
-        turn:
-          1 + (save.rig === 2 ? 0.3 : 0) + this.mods[1] * 0.2 + this.mods[11] * 0.2 + save.levels[5] * 0.05,
-        speed: 1 + 0.03 * save.levels[4] + this.mods[0] * 0.12 + this.mods[11] * 0.2,
-        free: this.frenzy > 0,
+        segments: 10 + this.growth,
+        turn: this.stats.turn + 0.2 * (this.mods[1] + this.mods[11]),
+        speed: Math.min(3, speed) * resistance * (this.on('X18') && old >= 0 ? 2 : 1),
+        free: this.frenzy > 0 || this.on('D18'),
         energy: this.energy,
+        deep: true,
+        boostPower: this.stats.boost,
+        accel: this.stats.accel,
+        cooling: this.stats.cooling,
       },
-      (x, y, b) => this.world.blocked(x, y, b, tier),
+      blocked,
     )
+    if (!wasBoost && m.boosting) {
+      this.boostExtra = 0
+      this.spentBoost = 0
+    }
     this.carve()
+    if (m.y < 0) this.jumpHeight = Math.max(this.jumpHeight, -m.y)
     if (old < 0 !== m.y < 0) {
       this.burst(m.x, 0, '#ffb548', 26)
       this.shake = 3
-      if (m.y > 0 && this.mods[10]) this.blast(80 + this.mods[10] * 20)
+      if (m.y >= 0) {
+        const landing = this.t('D8')
+        if (this.jumpHeight >= 15 && landing)
+          this.area(m.x, 0, 4 + 4 * landing, this.power() * (0.5 + 0.5 * landing), 1)
+        if (this.mods[10]) this.blast(80 + this.mods[10] * 20)
+        this.jumpHeight = 0
+      }
     }
-    this.energy = Math.max(
-      0,
-      this.energy - dt * (1.5 * (1 - save.levels[0] * 0.06) + (m.boosting && this.frenzy <= 0 ? 3 : 0)),
+    if (m.y > old && m.y > 0) {
+      this.dive += m.y - Math.max(old, 0)
+      if (this.dive >= this.nextDive && this.diveFuel < 25) {
+        const n = Math.min(25 - this.diveFuel, this.t('E9'))
+        this.fuel(n)
+        this.diveFuel += n
+        this.nextDive += 10
+      }
+    } else if (m.y < old) {
+      this.dive = this.diveFuel = 0
+      this.nextDive = 60
+    }
+    const next = layerAt(m.y)
+    if (next !== this.layerIndex) {
+      this.layerTime = 0
+      this.layerIndex = next
+      this.msg(layers[next].name)
+      if (save.deepest < layers[next].depth) {
+        this.wormXP += 500
+        this.credits += 50 * next
+        this.msg(layers[next].name + ' · +500 XP')
+        if (next >= 4) save.blueprints |= 16
+        if (next >= 6) save.blueprints |= 64
+        if (next >= 7) save.blueprints |= 128
+      }
+    } else this.layerTime += dt
+    this.deep = Math.max(this.deep, Math.floor(m.y))
+    save.deepest = Math.max(save.deepest, this.deep)
+  }
+  private survival(dt: number) {
+    const m = this.m,
+      perfect = this.perfect > this.time
+    const base = (this.noDrain > this.time ? 0 : 3.5) * (m.boosting ? 1 : 1 - 0.05 * this.t('E1'))
+    const extra = perfect ? 0 : this.layerIndex * 0.48
+    const boost = m.boosting && !perfect && this.frenzy <= 0 && !this.on('D18') ? 8 : 0
+    const rate = Math.max(
+      0.25,
+      (1 - this.stats.efficiency) *
+        (this.inTunnel ? 1 - 0.06 * this.t('X8') : 1) *
+        (m.y >= 1000 ? 1 - 0.1 * this.t('X14') : 1),
     )
-    if (!this.energy) this.armor = Math.max(0, this.armor - 4 * dt)
-    const reach = 18 * this.size + this.mods[2] * 1.89 + save.levels[1] * 0.27
+    const cost = dt * rate * (this.on('E12') ? 2 : 1)
+    this.spentBoost += boost * cost
+    this.energy = Math.max(0, this.energy - cost * (base + extra + boost))
+    if (this.energy === 0) {
+      if (this.t('E7') && !this.usedBattery) {
+        this.fuel(0.35 * this.stats.energy)
+        this.usedBattery = true
+        this.msg('Emergency battery')
+      } else this.armor -= 10 * dt
+    }
+    if (this.layerIndex >= 2 && !this.on('X18'))
+      this.armor -= dt * 0.35 * (this.layerIndex - 1) * (1 - 0.06 * this.t('X2'))
+    if (this.time >= this.nextArmor) {
+      this.nextArmor += 5
+      if (this.energy > 0.75 * this.stats.energy) this.repair(0.006 * this.maxArmor * this.t('E8'))
+    }
+    if (this.time >= this.nextDrone) {
+      this.nextDrone += 10
+      this.repair(0.01 * this.maxArmor * this.drones.filter((d) => d.returns <= this.time).length)
+    }
+    if (this.gear.singularity && this.time >= this.singularity) {
+      this.singularity += 30
+      this.pull = this.time + 4
+      this.msg('Singularity')
+    }
+  }
+  private contacts(dt: number) {
+    const m = this.m
+    const reach = 18 * this.size + this.mods[2] * 2 + this.gear.reach
+    let hot = false
+    for (const [i, d] of this.drones.entries()) {
+      const a = this.time * 2 + (i * 6.28) / this.drones.length
+      d.x = m.x + 58 * Math.cos(a)
+      d.y = m.y + 50 * Math.sin(a)
+    }
     for (const o of this.world.entities) {
-      if (o.dead || (o.guard ?? 0) > this.time || Math.abs(o.x - m.x) > 400) continue
-      const dist = Math.hypot(o.x - m.x, o.y - m.y)
-      const hit = o.r + (o.kind === 'rock' && o.tier > tier + Number(m.boosting) ? 11 : reach)
-      const pickup = o.kind === 'crystal' || o.kind === 'battery'
+      if (o.dead || (o.guard ?? 0) > this.time || Math.abs(o.x - m.x) > 480) continue
+      const dist = distance(m, o)
+      if (o.kind === 'vent') {
+        if (dist < 15 + o.r) {
+          hot = true
+          if (this.t('X16')) this.fuel(0.04 * this.stats.energy * dt)
+        }
+        continue
+      }
+      const pickup = pickups.has(o.kind)
       if (
-        (pickup || food.has(o.kind)) &&
-        dist < hit + (pickup ? 15 * save.levels[2] + this.mods[3] * 35 : 0) + this.mods[9] * 100
+        pickup &&
+        layerAt(o.y) > this.layerIndex &&
+        layers[layerAt(o.y)].power > this.drillAt(layers[layerAt(o.y)].power) &&
+        !this.on('X18')
+      )
+        continue
+      if ((pickup || hazards.has(o.kind)) && dist < 100) {
+        const drone = this.drones.find((d) => d.returns <= this.time && distance(d, o) < o.r + 12)
+        if (drone) {
+          if (pickup) this.consume(o)
+          else {
+            this.world.hurt(o)
+            drone.returns = this.time + 30
+          }
+          continue
+        }
+      }
+      const hit = o.r + (o.kind === 'rock' ? 11 : reach)
+      const range = this.pull > this.time ? 300 : Math.max(this.on('X18') ? 100 : 0, this.mods[9] * 100)
+      const magnet =
+        o.kind === 'battery' && this.t('E10') < 3
+          ? 0
+          : this.stats.pickup + 35 * this.mods[3] + 5 * this.t('E10')
+      if (
+        (pickup || food.has(o.kind) || (this.pull > this.time && machines.has(o.kind) && !o.boss)) &&
+        dist < hit + (pickup ? magnet : 0) + range
       ) {
         o.x += (m.x - o.x) * dt * 11
         o.y += (m.y - o.y) * dt * 11
       }
-      if (dist > hit) continue
+      if (dist > hit) {
+        if (
+          o.kind !== 'rock' &&
+          (this.on('D18') || (this.mods[18] && m.boosting)) &&
+          m.points.some((p) => distance(p, o) < o.r + 12)
+        )
+          this.hit(o, this.power(), 1)
+        continue
+      }
       if (hazards.has(o.kind) && this.frenzy <= 0) {
-        this.damage(o.kind === 'mine' ? 18 : 10)
+        this.damage(o.kind === 'mine' ? 18 : 10, o.kind)
         this.world.hurt(o)
         continue
       }
-      if (o.tier > tier + (m.boosting ? 1 : 0) && this.frenzy <= 0) {
-        if (this.immune <= 0) {
-          this.msg('Requires tier ' + o.tier)
-          this.damage(6)
+      if (o.kind === 'mole' && !m.boosting) {
+        this.damage(15, 'mole')
+        continue
+      }
+      if (o.kind === 'rock' && !this.on('X18') && this.drillAt(o.power!) < o.power!) {
+        if (!this.immune) {
+          this.msg('Drill ' + Math.floor(this.drillAt(o.power!)) + ' / ' + o.power)
+          this.damage(6, 'rock')
         }
         continue
       }
-      if (o.kind === 'mole' && !m.boosting) {
-        this.damage(15)
-        continue
-      }
-      this.consume(o)
+      this.hit(o, this.power())
     }
+    if (hot) {
+      if (!this.lastHeat && this.time >= this.heatCD && this.t('X11') === 2) {
+        this.heatShield = this.time + 2
+        this.heatCD = this.time + 15
+      }
+      if (this.time > this.heatShield)
+        this.armor -= dt * 16 * (1 - [0, 0.35, 0.65][this.t('X11')]) * (save.rig === 6 ? 0.5 : 1)
+      if (this.mods[17]) this.fuel(18 * dt)
+    }
+    this.lastHeat = hot
+    for (const p of this.shards) {
+      p.x += dt * p.vx
+      p.y += dt * p.vy
+      p.life -= dt
+      const target = this.world.entities.find(
+        (o) =>
+          !o.dead && o.kind !== 'vent' && !pickups.has(o.kind) && o.kind !== 'rock' && distance(o, p) < o.r,
+      )
+      if (target) {
+        this.hit(target, this.crush * 0.4, 4)
+        p.life = 0
+      }
+    }
+    if (this.shards.length) this.shards = this.shards.filter((p) => p.life > 0)
+  }
+  step(dt: number, input: Control) {
+    if (this.end || this.draft.length) return
+    this.time += dt
+    this.immune = Math.max(0, this.immune - dt)
+    this.window -= dt
+    this.frenzy -= dt
+    this.messageFor -= dt
+    this.ring.t += dt
+    this.flash = Math.max(0, this.flash - dt)
+    this.shake = Math.max(0, this.shake - dt * 28)
+    if (this.window <= 0) this.combo = 0
+    if (this.stackUntil < this.time) this.blood = 0
+    if (this.resonanceUntil < this.time) this.resonance = 0
+    for (const k of Object.keys(this.cooldowns))
+      this.cooldowns[k] = Math.max(0, this.cooldowns[k] - dt * (this.perfect > this.time ? 1.5 : 1))
+    this.world.step(dt, this.m.x, this.m.y, this.time, this.score)
+    this.move(dt, input)
+    this.survival(dt)
+    this.contacts(dt)
     for (const p of this.popups) {
       p.life -= dt
       p.y -= dt * 45
@@ -387,11 +931,15 @@ export class Game {
     }
     if (this.particles.length) this.particles = this.particles.filter((p) => p.life > 0)
     if (this.armor <= 0) {
-      this.end = true
-      save.best = Math.max(save.best, this.score)
-      save.record = Math.max(save.record, this.time)
-      save.runs++
-      persist()
-    } else if (this.scrap >= this.goal) this.offer()
+      if (this.t('E14') && !this.usedFailsafe) {
+        this.usedFailsafe = true
+        this.armor = 0.15 * this.maxArmor * this.t('E14')
+        this.immune = 2 * this.t('E14')
+        this.msg('Failsafe engaged')
+      } else {
+        this.armor = 0
+        this.finish()
+      }
+    } else if (this.scrap >= this.goal && this.time >= this.nextDraft) this.offer()
   }
 }
