@@ -925,6 +925,14 @@ function combatCues(visible: Entity[], px: number, left: number, top: number, w:
         label(e.x, y - 8 * px, warning ? 'DODGE' : 'BOOST · ' + (e.strikes ?? 0) + '/3', hue)
     } else if ((stunned || danger) && !giant(e.kind) && !e.guardian)
       label(e.x, y - 20 * px, stunned ? 'STUNNED' : 'ESCAPE · S' + requiredSize(e), hue)
+    else if (e.escape?.crossing && !e.escape.crossing.returnTrip)
+      label(e.x, y - 16 * px, 'FLEEING', '#ffda51')
+    else if (e.escape && !e.escape.crossing && hunt === 1)
+      label(e.x, y - 16 * px, 'DIG TO INTERCEPT', '#ffc55b')
+    else if (e.reaction?.mode === 'brace' || e.reaction?.mode === 'charge')
+      label(e.x, y - 16 * px, 'BOOST TO COUNTER', '#ff9860')
+    else if (e.reaction?.mode === 'alert' && hunt === 1) label(e.x, y - 16 * px, 'ALERT', '#ffda51')
+    else if (e.reaction?.mode === 'guard') label(e.x, y - 16 * px, 'NEST GUARD', '#ffda51')
     else if (hunt === 1 && g.rank > 1 && e.variant && !danger && !stunned) {
       const req = g.requirements(e)
       const need =

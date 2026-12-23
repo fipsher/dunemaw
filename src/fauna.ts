@@ -50,7 +50,9 @@ export function drawFauna(c: CanvasRenderingContext2D, e: Entity, t: number, pos
     c.fill()
   }
   const breath = t && pose ? (1 - pose.effort) * 0.023 * Math.sin(t * 3 + (e.phase ?? 0)) : 0
-  c.scale(unit, unit * (1 + breath - 0.12 * brace))
+  const mode = e.reaction?.mode
+  const stance = mode === 'alert' ? 0.09 : mode === 'brace' ? -0.16 : mode === 'flee' ? -0.05 : 0
+  c.scale(unit, unit * (1 + breath + stance - 0.12 * brace))
   c.drawImage(
     a.image,
     (frame % cols) * sw,

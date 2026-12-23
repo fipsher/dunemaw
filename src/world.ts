@@ -1,3 +1,5 @@
+import { fitRooms, center } from './layout.ts'
+import { react, runEscape, shelter, type Escape, type Reaction } from './instinct.ts'
 import { Destruction, roofHeight } from './destruction.ts'
 import { Ecology, type Colony } from './ecology.ts'
 import { galleryFloor, gallerySpan, footing, giant, tiny, species, type Frontier } from './frontier.ts'
@@ -53,6 +55,11 @@ export type Entity = {
   chargeLane?: { x: number; y: number; start: number }
   colony?: Colony
   arriving?: boolean
+  roomSpan?: number
+  reaction?: Reaction
+  escape?: Escape
+  passage?: Escape
+  refuge?: { x: number; y: number; safeAt: number }
   lane?: { x: number; y: number; span: number }
   starter?: boolean
   size?: number
@@ -158,11 +165,13 @@ export class World {
   private last = NaN
   readonly damage = new Destruction()
   private ecology = new Ecology()
+  private launchClearance = new Set<string>()
   private removed = new Set<string>()
   private targets: Entity[] = []
   private actors: Entity[] = []
   // Starter and migrating packs open temporary hunting lanes. Their floors
   // stay behind even once the pack leaves, without renewing bonus meals.
+  private layoutDirty = true
   private lanes = new Map<number, Entity[]>()
   private serial = 0
   private wave = 0
@@ -186,6 +195,7 @@ export class World {
   // Spawn once per run at the chosen launch station, outside streamed chunks.
   nest(y: number) {
     this.feeding = true
+    this.layoutDirty = true
     this.load(0, y)
     const spacing = this.rank === 1 ? 15 : this.rank <= 3 ? 32 : this.rank <= 6 ? 65 : 110
     const roll = rng(this.seed ^ Math.imul(this.rank, 0x85ebca6b))
@@ -193,6 +203,10 @@ export class World {
     for (const e of this.entities) {
       if (Math.abs(e.x) > spacing * 4 + e.r + 18 || Math.abs(e.y - y) > e.r + 30) continue
       if (e.kind !== 'battery') {
+        if (footing[e.kind]) {
+          this.launchClearance.add(e.id)
+          this.layoutDirty = true
+        }
         e.dead = true
         this.removed.add(e.id)
       }
@@ -365,7 +379,7 @@ export class World {
     }
     for (let n = 0; n < 5; n++) put('bug', 65 + n * 156, 388 + roll() * 18)
     put('spider', 260, 174)
-    if (!start && area === 2) put('excavator', 630, 414)
+    if (!start && area === 2) put('excavator', 630, 490)
     // Stinger burrows bridge the lizard dens and the next stratum.
     // Leave the eastern mine and launch shelter clear.
     for (const x of [105, 320, 536]) {
@@ -426,6 +440,7 @@ export class World {
     const first = Math.max(0, Math.floor((y - 680) / 720)),
       last = Math.max(0, Math.floor((y + 680) / 720))
     if (i !== this.center || first !== this.first || last !== this.last) {
+      this.layoutDirty = true
       this.center = i
       this.first = first
       this.last = last
@@ -444,7 +459,7 @@ export class World {
     this.pockets.length = 0
     for (const chunk of this.chunks.values())
       for (const e of chunk) {
-        if (e.base! > 0 && footing[e.kind]) this.galleries.push(e)
+        if (e.base! > 0 && footing[e.kind] && !this.launchClearance.has(e.id)) this.galleries.push(e)
         if (e.colony && tiny(e.kind)) this.pockets.push(e)
         if (e.dead && !this.alarm && !this.activeGuardian) {
           const wrecked = this.damage.get(e)?.wrecked
@@ -454,7 +469,8 @@ export class World {
           e.dead ||
           (e.stage !== undefined && e.stage < this.rank - 2) ||
           Math.abs(e.y - y) > 730 ||
-          (e.colony && (Math.abs(e.home! - x) > 280 || Math.abs(e.base! - y) > 340)) ||
+          (e.colony &&
+            (Math.abs((e.refuge || e.escape ? e.x : e.home!) - x) > 280 || Math.abs(e.base! - y) > 340)) ||
           (tiny(e.kind) && Math.abs(e.x - x) > 340)
         )
           continue
@@ -469,7 +485,11 @@ export class World {
     }
     for (let col = i - 1; col <= i + 1; col++) {
       const lanes = this.lanes.get(col)
-      if (lanes) for (const e of lanes) if (Math.abs(e.base! - y) < 730) this.galleries.push(e)
+      if (lanes) for (const e of lanes) this.galleries.push(e)
+    }
+    if (this.layoutDirty) {
+      fitRooms(this.galleries)
+      this.layoutDirty = false
     }
   }
 
@@ -511,6 +531,7 @@ export class World {
       return false
     }
     e.dead = true
+    if (e.escape) e.escape.end = this.clock
     if (!e.id.startsWith('@')) {
       if (e.colony || ['scorpion', 'grub', 'bug', 'crab', 'rhino'].includes(e.kind))
         this.ecology.vacate(e, this.clock)
@@ -530,6 +551,7 @@ export class World {
       const lanes = this.lanes.get(col) ?? []
       lanes.push(e)
       this.lanes.set(col, lanes)
+      this.layoutDirty = true
     }
     this.actors.push(e)
     return e
@@ -560,10 +582,34 @@ export class World {
       (layers[index + 1]?.depth ?? Infinity) - 25,
     )
     const room = { x: x + this.dir * 5 * spacing, y: lane, span: spacing * 1.5 }
+    if (this.rank >= 4) {
+      // Prefer a free shelf for a migrating pack over painting a second
+      // chamber on top of a permanent habitat.
+      const nearby = this.galleries.filter(
+        (e) => Math.abs(center(e) - room.x) < gallerySpan(e) + room.span + 4,
+      )
+      let best = -Infinity
+      for (let offset = -185; offset <= 185; offset += 5) {
+        const floor = lane + offset + 10
+        if (layerAt(floor - 10) !== index || floor < 35) continue
+        let clearance = 1
+        for (const e of nearby) {
+          const dy = floor - galleryFloor(e)
+          const gap =
+            dy > 0 ? 0.58 * room.span + 0.21 * gallerySpan(e) : 0.21 * room.span + 0.58 * gallerySpan(e)
+          clearance = Math.min(clearance, (Math.abs(dy) - 3) / gap)
+        }
+        const score = clearance - Math.abs(offset) * 0.001
+        if (score > best) {
+          best = score
+          room.y = floor - 10
+        }
+      }
+    }
     for (let n = 0; n < 3; n++) {
       const px = x + this.dir * (4 + n) * spacing
-      if (this.blocked(px, lane, false, layers[index].power)) continue
-      const e = this.spawn(prey(this.rank, roll()), px, lane, 1, this.rank, 0.5 + roll() * 0.5)
+      if (this.blocked(px, room.y, false, layers[index].power)) continue
+      const e = this.spawn(prey(this.rank, roll()), px, room.y, 1, this.rank, 0.5 + roll() * 0.5)
       e.phase = roll() * Math.PI * 2
       if (footing[e.kind]) e.lane = room
       e.latePack = true
@@ -706,7 +752,7 @@ export class World {
     e.life = 50
     this.titan = e
   }
-  step(dt: number, x: number, y: number, time: number, score: number) {
+  step(dt: number, x: number, y: number, time: number, score: number, vibration = 0) {
     this.clock = time
     if (Math.abs(x - this.lastX) > 0.01) this.dir = Math.sign(x - this.lastX)
     this.lastX = x
@@ -754,6 +800,14 @@ export class World {
       const phase = e.phase ?? 0
       if (e.life !== undefined && (e.life -= dt) <= 0) {
         e.dead = true
+        continue
+      }
+      if (e.refuge) {
+        shelter(e, x, y, time, dt)
+        continue
+      }
+      if (e.escape) {
+        runEscape(e, time)
         continue
       }
       // Keep magnets and knockback from leaving grounded targets suspended.
@@ -813,6 +867,7 @@ export class World {
           e.kind === 'crab' ||
           e.kind === 'rhino')
       ) {
+        e.reaction = undefined
         const escape = tiny(e.kind) ? 14 : 38
         const threatX = this.activeGuardian?.x ?? x
         const destination = e.home! + (e.home! >= threatX ? escape : -escape)
@@ -821,19 +876,16 @@ export class World {
         continue
       }
       if (e.colony) {
-        // Feeding groups break in opposite directions from the approaching
-        // worm. Bound the escape to their own home, then trickle back.
+        if (react(e, x, y, time, dt, this.rank, vibration, this.galleries, this.damage)) continue
         const stage = e.stage!
         const reach = 6 * (stage - 1)
         const t = time * traits.pace + phase
-        const fleeing = stage <= this.rank && dist < 13 * stage
-        const side = Math.sign(e.home! - x) || 1
-        const target = e.home! + reach * (fleeing ? side : 0.32 * Math.sin(t))
+        const target = e.home! + reach * 0.32 * Math.sin(t)
         const speed = reach * 1.35 * traits.pace
         e.vx = clamp((target - e.x) * 2.8, -speed, speed)
         e.x += e.vx * dt
         if (!footing[e.kind]) {
-          const lift = fleeing ? Math.sign(e.base! - y) * reach * 0.65 : Math.sin(t * 1.6) * 2.5
+          const lift = Math.sin(t * 1.6) * 2.5
           e.y += (e.base! + lift - e.y) * Math.min(1, dt * 2)
         }
         continue

@@ -1,3 +1,4 @@
+import { digging } from './dig.ts'
 import { drawFauna } from './fauna.ts'
 import { footing, species, giant, anatomy, type Frontier } from './frontier.ts'
 import { gait, foot, type Pose } from './gait.ts'
@@ -1025,6 +1026,7 @@ const strideLength: Partial<Record<Kind, number>> = {
 }
 export function drawEntity(c: C, e: Entity, t: number, attack?: { angle: number; brace: number }): void {
   if (e.dead) return
+  if (e.escape) digging(c, e, t, false)
   const k = e.kind,
     v = e.vx ?? 0,
     phase = e.phase ?? 0
@@ -1042,7 +1044,7 @@ export function drawEntity(c: C, e: Entity, t: number, attack?: { angle: number;
   const crawler = k === 'grub' || k === 'bug'
   const biological = k === 'scorpion' || strideLength[k] !== undefined
   const stride = k === 'scorpion' ? (e.stage === 4 ? 15 : e.stage === 5 ? 13 : 14) : (strideLength[k] ?? 22)
-  const pose = biological ? gait(e, t, stride, crawler || !!attack) : undefined
+  const pose = biological ? gait(e, t, stride, crawler || !!attack || !!e.escape) : undefined
   if (k === 'mole' || k === 'shot') c.rotate(Math.atan2(e.vy ?? 0, v))
   else if (attack) {
     const left = cos(attack.angle) < 0
@@ -1051,11 +1053,22 @@ export function drawEntity(c: C, e: Entity, t: number, attack?: { angle: number;
     if (left) c.scale(-1, 1)
     c.translate(-e.r * attack.brace * 0.18, 0)
   } else if (pose) {
-    if ((t ? pose.facing : v) < 0) c.scale(-1, 1)
+    const r = e.reaction
+    const facing =
+      r && (r.mode === 'alert' || r.mode === 'guard' || r.mode === 'brace' || r.mode === 'charge')
+        ? r.side
+        : t
+          ? pose.facing
+          : v
+    if (e.escape) {
+      c.scale(Math.sign(e.escape.to - e.escape.from), 1)
+      c.rotate(Math.max(-0.55, Math.min(0.55, pose.pitch)))
+    } else if (facing < 0) c.scale(-1, 1)
     if (crawler) c.rotate(pose.pitch)
   } else if (v < -0.05 && k !== 'cell') c.scale(-1, 1)
   if (drawFauna(c, e, t, pose, attack?.brace)) {
     c.restore()
+    if (e.escape) digging(c, e, t, true)
     return
   }
   if (k === 'cell') {

@@ -56,6 +56,7 @@ export const footing: Partial<Record<Kind, number>> = {
 // Both the painted chamber and the simulation use this fixed world-space floor.
 // A colony may change species without moving its walls.
 export function gallerySpan(e: Entity) {
+  if (e.roomSpan !== undefined) return e.roomSpan
   if (e.lane) return e.lane.span
   if (e.colony) return e.colony.stage === 4 ? 66 : 81
   if (e.kind === 'scorpion') return 71

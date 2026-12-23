@@ -1,0 +1,40 @@
+import { galleryFloor, gallerySpan } from './frontier.ts'
+import type { Entity } from './world.ts'
+
+export function center(e: Entity) {
+  return (e.colony ?? e.lane)?.x ?? e.home!
+}
+
+// The chamber paintings extend 63 units above and 23 below their floor
+// for every 110 units of half-width. Fit both axes before drawing or collision.
+export function fitRooms(galleries: Entity[]) {
+  const groups = new Map<object, Entity[]>()
+  for (const e of galleries) {
+    e.roomSpan = undefined
+    const key = e.colony ?? e.lane ?? e
+    const members = groups.get(key)
+    if (members) members.push(e)
+    else groups.set(key, [e])
+  }
+  const rooms = Array.from(groups.values(), (members) => {
+    const e = members[0],
+      span = gallerySpan(e)
+    return { members, x: center(e), floor: galleryFloor(e), span, fit: span }
+  }).sort((a, b) => a.x - b.x)
+  for (let i = 0; i < rooms.length; i++) {
+    const a = rooms[i]
+    for (let j = i + 1; j < rooms.length; j++) {
+      const b = rooms[j],
+        dx = b.x - a.x
+      if (dx > 360) break
+      const [upper, lower] = a.floor < b.floor ? [a, b] : [b, a]
+      const horizontal = (dx - 4) / (a.span + b.span)
+      const vertical = (lower.floor - upper.floor - 3) / (0.21 * upper.span + 0.58 * lower.span)
+      const scale = Math.max(vertical, horizontal)
+      if (scale >= 1) continue
+      a.fit = Math.min(a.fit, a.span * scale)
+      b.fit = Math.min(b.fit, b.span * scale)
+    }
+  }
+  for (const room of rooms) for (const e of room.members) e.roomSpan = Math.max(1, room.fit)
+}

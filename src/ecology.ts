@@ -69,6 +69,10 @@ export class Ecology {
     e.y = e.base!
     e.vx = e.vy = 0
     e.arriving = false
+    e.reaction = undefined
+    e.escape = undefined
+    e.refuge = undefined
+    e.passage = undefined
     e.guard = e.stunnedUntil = e.windupUntil = e.strikes = undefined
     e.r /= e.size ?? 1
     specialize(e, a.roll, a.stage)

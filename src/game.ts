@@ -1286,6 +1286,22 @@ export class Game {
           this.hit(o, this.power(), 1)
         continue
       }
+      if (
+        o.reaction?.mode === 'charge' &&
+        !m.boosting &&
+        !this.immune &&
+        this.frenzy <= 0 &&
+        this.pull <= this.time &&
+        (o.stunnedUntil ?? 0) <= this.time &&
+        this.world.damage.get(o)?.wrecked === undefined
+      ) {
+        this.damage(6, 'nest')
+        o.reaction.mode = 'recover'
+        o.reaction.until = this.time + 1.55
+        o.vx = -o.reaction.side * 64
+        o.guard = this.time + 0.32
+        continue
+      }
       if (hazards.has(o.kind) && this.frenzy <= 0) {
         this.damage(o.kind === 'mine' ? 18 : 10, o.kind)
         this.world.hurt(o)
@@ -1360,7 +1376,14 @@ export class Game {
     this.world.activeGuardian = this.territory.step(dt, this.time, this.m, this.rank, (text) =>
       this.msg(text),
     )
-    this.world.step(dt, this.m.x, this.m.y, this.time, this.score)
+    this.world.step(
+      dt,
+      this.m.x,
+      this.m.y,
+      this.time,
+      this.score,
+      this.m.boosting ? 1 : Math.min(0.7, this.m.speed / 200),
+    )
     this.move(dt, input)
     this.predators.step(this, dt)
     if (this.rank >= 2 && this.rank <= 5 && this.m.y < 600 && this.world.entities.length) {

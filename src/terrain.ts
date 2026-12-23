@@ -1,3 +1,4 @@
+import { passage } from './dig.ts'
 import { roomArt } from './destruction.ts'
 import { drawRoom } from './caves.ts'
 import { habitats } from './habitats.ts'
@@ -708,7 +709,11 @@ export function drawTerrain(c: Context, g: Game, left: number, top: number, w: n
     fineSand(c, left, top, w, b, g.size)
     burrows(c, g)
     tunnels(c, g, left, top, w, b)
+    for (const e of g.world.galleries) if (e.passage?.crossing) passage(c, e, g.time)
     mineGalleries(c, g, left, top, w, b)
+    for (const e of g.world.galleries)
+      if (e.passage && !e.passage.crossing && e.home! > left - 160 && e.home! < left + w + 160)
+        passage(c, e, g.time)
   }
   c.restore()
 }
