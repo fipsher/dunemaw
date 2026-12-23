@@ -1,3 +1,5 @@
+import { drawDamage, prepareRoof } from './rockfall.ts'
+import type { RoomArt, Ruin } from './destruction.ts'
 import { sheet } from './atlas.ts'
 
 type Context = CanvasRenderingContext2D
@@ -51,28 +53,26 @@ const den = chamber('den'),
   mine = chamber('mine'),
   burrow = chamber('burrow'),
   geode = chamber('geode')
+const panels = { den, burrow, mine, geode }
 export function drawRoom(
   c: Context,
   x: number,
   y: number,
   span: number,
-  industrial: boolean,
-  stage: number,
+  art: RoomArt,
   time: number,
+  reduced: boolean,
+  damage?: Ruin,
 ) {
-  // The slot and native habitat determine the backdrop, even when a new
-  // species moves in. Alternate neighbouring rooms along each depth band.
-  const slot = Math.floor(x / (y >= 720 ? 132 : stage === 4 ? 800 / 6 : 160))
-  const alternate = Math.abs(slot % 2) === 1
-  const native = stage === 4 ? burrow : stage === 5 ? den : geode
-  const alternateRoom = stage === 5 ? burrow : den
-  const panel = industrial ? mine : alternate ? alternateRoom : native
+  const panel = panels[art]
   if (!panel.width) return false
-  const t = time + Math.abs(x) * 0.017
+  const t = (reduced ? 0 : time) + Math.abs(x) * 0.017
   c.save()
   c.translate(x, y)
   c.scale(span / 110, span / 110)
-  c.drawImage(panel, -110, panel === burrow || panel === geode ? -63 : -62, 220, 84.65)
+  const top = panel === burrow || panel === geode ? -63 : -62
+  prepareRoof(panel, top, damage, reduced ? Infinity : time)
+  c.drawImage(panel, -110, top, 220, 84.65)
   function glow(x: number, y: number, r: number, col: string) {
     const gr = c.createRadialGradient(x, y, 0, x, y, r)
     gr.addColorStop(0, col)
@@ -86,22 +86,32 @@ export function drawRoom(
     c.ellipse(x, y, w, h, 0, 0, Math.PI * 2)
     c.fill()
   }
-  if (industrial) {
-    for (const [x, y] of [
-      [-55, -32],
-      [17, -36],
-      [63, -28],
-    ])
-      glow(x, y, 14 + Math.sin(7 * t + x), '#ffae364a')
-    for (let j = 0; j < 14; j++) {
-      const u = (t * 0.26 + j / 14) % 1
-      oval(12 + 26 * u, -7 - 12 * u, 0.83, 0.49, '#7eb3bb')
+  if (art === 'mine') {
+    const alarm = damage
+      ? Math.min(damage.wrecked ?? Infinity, ...Array.from(damage.falls, (start) => start ?? Infinity))
+      : Infinity
+    const shut = alarm <= time
+    if (!shut) {
+      for (const [x, y] of [
+        [-55, -32],
+        [17, -36],
+        [63, -28],
+      ])
+        glow(x, y, 14 + Math.sin(7 * t + x), '#ffae364a')
+      for (let j = 0; j < 14; j++) {
+        const u = (t * 0.26 + j / 14) % 1
+        oval(12 + 26 * u, -7 - 12 * u, 0.83, 0.49, '#7eb3bb')
+      }
     }
-    for (let j = 0; j < 3; j++) {
-      const x = -45 + j * 43 + Math.sin(t * 1.35 + j) * 11
+    const fleeing = shut ? (reduced ? Infinity : time - alarm) : 0
+    for (let j = 0; j < 3 && fleeing < 2; j++) {
+      const phase = (t - fleeing) * 1.35 + j
+      const dir = shut ? (j === 0 ? -1 : 1) : Math.cos(phase) < 0 ? -1 : 1
+      const x = -45 + j * 43 + Math.sin(phase) * 11 + dir * fleeing * 58
+      if (Math.abs(x) > 95) continue
       c.save()
       c.translate(x, 0)
-      c.scale(Math.cos(t * 1.35 + j) < 0 ? -1 : 1, 1)
+      c.scale(dir, 1)
       oval(0, 0, 4, 0.63, '#160d0a99')
       c.lineWidth = 0.92
       c.strokeStyle = '#13222b'
@@ -147,6 +157,7 @@ export function drawRoom(
       ])
         glow(x, y, 8 + Math.sin(t * 2 + x) * 2, '#1cfbc436')
   }
+  if (damage) drawDamage(c, damage, art, reduced ? Infinity : time, Math.floor(x))
   c.restore()
   return true
 }

@@ -1,3 +1,4 @@
+import { Destruction, roofHeight } from './destruction.ts'
 import { Ecology, type Colony } from './ecology.ts'
 import { galleryFloor, gallerySpan, footing, giant, tiny, species, type Frontier } from './frontier.ts'
 import { specialize, traitsOf } from './roster.ts'
@@ -155,6 +156,7 @@ export class World {
   private center = NaN
   private first = NaN
   private last = NaN
+  readonly damage = new Destruction()
   private ecology = new Ecology()
   private removed = new Set<string>()
   private targets: Entity[] = []
@@ -444,7 +446,10 @@ export class World {
       for (const e of chunk) {
         if (e.base! > 0 && footing[e.kind]) this.galleries.push(e)
         if (e.colony && tiny(e.kind)) this.pockets.push(e)
-        if (e.dead && !this.alarm && !this.activeGuardian) this.ecology.revisit(e, this.clock, x, y)
+        if (e.dead && !this.alarm && !this.activeGuardian) {
+          const wrecked = this.damage.get(e)?.wrecked
+          if (wrecked === undefined || this.clock >= wrecked + 70) this.ecology.revisit(e, this.clock, x, y)
+        }
         if (
           e.dead ||
           (e.stage !== undefined && e.stage < this.rank - 2) ||
@@ -474,11 +479,11 @@ export class World {
       const bottom = galleryFloor(e)
       if (bottom < y || bottom >= floor) continue
       const span = gallerySpan(e)
-      const u = Math.abs(x - ((e.colony ?? e.lane)?.x ?? e.home!)) / span
-      if (u > 0.94) continue
+      const u = (x - ((e.colony ?? e.lane)?.x ?? e.home!)) / span
+      if (Math.abs(u) > 0.94) continue
       // The vault narrows at the entrances. Large rigs still bore through
       // the surrounding rock when the opening cannot fit their diameter.
-      const height = span * (0.44 - 0.33 * u ** 4)
+      const height = span * (roofHeight(u) + this.damage.breach(e, u, this.clock))
       if (height >= 32 * size && bottom - y < height) floor = bottom
     }
     return floor === Infinity ? undefined : floor

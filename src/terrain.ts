@@ -1,3 +1,4 @@
+import { roomArt } from './destruction.ts'
 import { drawRoom } from './caves.ts'
 import { habitats } from './habitats.ts'
 import { footing, anatomy, species, galleryFloor, gallerySpan } from './frontier.ts'
@@ -392,8 +393,7 @@ function mineGalleries(c: Context, g: Game, l: number, t: number, w: number, b: 
         : footing[e.kind]! * 2 * (e.size ?? 1) + 16
     if (x + span < l || x - span > l + w || y < t - span * 0.22 || y - Math.max(h, span * 0.57) > b) continue
     const industrial = species(e.kind)!.power > 0
-    if (drawRoom(c, x, y, span, industrial, e.colony?.stage ?? e.stage ?? 0, save.reduce ? 0 : g.time))
-      continue
+    if (drawRoom(c, x, y, span, roomArt(e), g.time, save.reduce, g.world.damage.get(e))) continue
     c.save()
     c.translate(x, y)
     c.beginPath()

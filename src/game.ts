@@ -727,6 +727,7 @@ export class Game {
   }
   private area(x: number, y: number, r: number, power: number, gen: number, drilling = false) {
     this.shake = 6
+    this.world.damage.impact(this.world.galleries, x, y, r, this.time)
     this.ring = { x, y, r, t: 0 }
     for (const o of this.world.entities)
       if (!o.dead && distance(o, { x, y }) <= r + o.r && o.kind !== 'vent') {
@@ -1010,6 +1011,20 @@ export class Game {
       },
       blocked,
     )
+    if (m.boosting && m.y > 0) {
+      const reach = 20 * this.size
+      const broken = this.world.damage.impact(
+        this.world.galleries,
+        m.x + reach * Math.cos(m.angle),
+        m.y + reach * Math.sin(m.angle),
+        reach,
+        this.time,
+      )
+      if (broken) {
+        this.drive.strike(0.7, m.angle)
+        this.shake = Math.max(3, this.shake)
+      }
+    }
     if (m.landed && !save.reduce) this.burst(m.x, m.y + 15 * this.size, '#ce9051', 5)
     if (m.collided) this.drive.strike(beforeSpeed / 185, beforeAngle)
     this.drive.step(dt, m.speed, m.boosting || this.heat, m.y >= 0)

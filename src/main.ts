@@ -1050,7 +1050,8 @@ function render() {
       const wave = c.createRadialGradient(ring.x, ring.y, 0, ring.x, ring.y, Math.max(1, r))
       wave.addColorStop(0, '#7deaff00')
       wave.addColorStop(0.76, '#7deaff0c')
-      wave.addColorStop(1, '#81ffffa1')
+      wave.addColorStop(0.99, '#81ffffa1')
+      wave.addColorStop(1, '#81ffff00')
       c.fillStyle = wave
       c.fillRect(ring.x - r, ring.y - r, 2 * r, 2 * r)
       c.setLineDash([6, 8])
