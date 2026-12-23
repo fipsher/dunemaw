@@ -1,6 +1,6 @@
 import { FoodChain, type Activity } from './foodchain.ts'
 import { fitRooms, center } from './layout.ts'
-import { react, runEscape, shelter, type Escape, type Reaction } from './instinct.ts'
+import { evacuate, react, runEscape, shelter, type Escape, type Reaction } from './instinct.ts'
 import { Destruction, roofHeight } from './destruction.ts'
 import { Ecology, type Colony } from './ecology.ts'
 import { galleryFloor, gallerySpan, footing, giant, tiny, species, type Frontier } from './frontier.ts'
@@ -515,7 +515,8 @@ export class World {
       // The vault narrows at the entrances. Large rigs still bore through
       // the surrounding rock when the opening cannot fit their diameter.
       const height = span * (roofHeight(u) + this.damage.breach(e, u, this.clock))
-      if (height >= 32 * size && bottom - y < height) floor = bottom
+      const rise = this.damage.rise(e, x, this.clock)
+      if (height - rise >= 32 * size && bottom - y < height) floor = bottom - rise
     }
     return floor === Infinity ? undefined : floor
   }
@@ -859,6 +860,10 @@ export class World {
           }
         }
         continue
+      }
+      if (e.colony && footing[e.kind] && this.damage.unstable(e, time)) {
+        e.arriving = false
+        if (evacuate(e, time, dt, this.galleries, this.damage)) continue
       }
       if (e.arriving) {
         const d = e.home! - e.x

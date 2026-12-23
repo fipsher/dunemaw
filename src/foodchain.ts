@@ -106,6 +106,8 @@ export class FoodChain {
       }
       const interrupted =
         blocked ||
+        world.damage.unstable(a, time) ||
+        world.damage.unstable(b, time) ||
         !quiet(b.colony!, x, y) ||
         !quiet(a.colony!, x, y) ||
         (a.stunnedUntil ?? 0) > time ||
@@ -123,7 +125,13 @@ export class FoodChain {
     const groups = new Map<Colony, Entity[]>()
     for (const e of world.galleries) {
       const room = e.colony
-      if (!room || !available(e, time) || world.damage.get(e)?.wrecked !== undefined || !quiet(room, x, y))
+      if (
+        !room ||
+        world.damage.unstable(e, time) ||
+        !available(e, time) ||
+        world.damage.get(e)?.wrecked !== undefined ||
+        !quiet(room, x, y)
+      )
         continue
       const members = groups.get(room)
       if (members) members.push(e)

@@ -1019,6 +1019,7 @@ export class Game {
         m.y + reach * Math.sin(m.angle),
         reach,
         this.time,
+        true,
       )
       if (broken) {
         this.drive.strike(0.7, m.angle)

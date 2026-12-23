@@ -3,7 +3,7 @@ import type { Entity } from './world.ts'
 
 // Positions use the same local coordinates as the 220-unit cave paintings.
 export const ribs = [-68, -34, 0, 34, 68]
-export type Ruin = { falls: (number | undefined)[]; wrecked?: number }
+export type Ruin = { unsafeUntil?: number; falls: (number | undefined)[]; wrecked?: number }
 export type RoomArt = 'mine' | 'den' | 'burrow' | 'geode'
 
 export function roomArt(e: Entity): RoomArt {
@@ -27,7 +27,7 @@ export function roofHeight(u: number) {
 // Taper to zero at each section boundary so intact and broken rock meet.
 export function roofLoss(offset: number) {
   const u = Math.min(1, Math.abs(offset) / 17)
-  return 0.048 * (1 - u * u) ** 2
+  return 0.071 * (1 - u * u) ** 2
 }
 
 // Permanent changes are sparse: at most five roof timestamps and one
@@ -43,7 +43,7 @@ export class Destruction {
     return this.rooms.get(key(e))
   }
 
-  impact(galleries: Entity[], x: number, y: number, radius: number, time: number) {
+  impact(galleries: Entity[], x: number, y: number, radius: number, time: number, drilling = false) {
     let changes = 0
     for (const e of galleries) {
       const center = (e.colony ?? e.lane)?.x ?? e.home!
@@ -57,16 +57,36 @@ export class Destruction {
         reach = radius / scale
       const id = key(e)
       const room: Ruin = this.rooms.get(id) ?? { falls: [] }
-      const roofReach = Math.min(reach, Math.max(40, reach * 0.56))
+      const roofReach = Math.min(reach, Math.max(40, reach * 0.56)) + (drilling ? 5 : 0)
       const before = changes
+      let direct = 0
       for (let i = 0; i < ribs.length; i++) {
         const col = ribs[i]
         if (room.falls[i] !== undefined) continue
         const dx = Math.max(0, Math.abs(px - col) - 13)
         const distance = Math.hypot(dx, py + roofHeight(col / 110) * 110)
         if (distance > roofReach) continue
-        room.falls[i] = time + distance / 350
+        direct |= 1 << i
+        room.falls[i] = time + 0.21 + distance / 350
+        room.unsafeUntil = Math.max(room.unsafeUntil ?? 0, room.falls[i]! + 2.4)
         changes++
+      }
+      // A pair of missing supports can shear off the next overhang.
+      // Propagate only from a new direct strike, never recursively.
+      if (changes > before) {
+        const struck = room.falls.slice()
+        for (let i = 0; i < ribs.length; i++) {
+          const start = struck[i]
+          if (start === undefined || !(direct & (1 << i))) continue
+          for (const d of [-1, 1]) {
+            const j = i + d
+            if (struck[i - d] === undefined || j < 0 || j >= ribs.length || room.falls[j] !== undefined)
+              continue
+            room.falls[j] = start + 0.32
+            room.unsafeUntil = Math.max(room.unsafeUntil ?? 0, start + 2.72)
+            changes++
+          }
+        }
       }
       const prop = fixture(roomArt(e))
       if (
@@ -81,6 +101,18 @@ export class Destruction {
     return changes
   }
 
+  unstable(e: Entity, time: number) {
+    return time < (this.get(e)?.unsafeUntil ?? -Infinity)
+  }
+
+  // Overlapping fans of scree build a ridge between adjacent breaks.
+  rise(e: Entity, x: number, time: number) {
+    const room = this.get(e)
+    if (!room) return 0
+    const scale = gallerySpan(e) / 110
+    return scale * ridge(room, (x - ((e.colony ?? e.lane)?.x ?? e.home!)) / scale, time)
+  }
+
   // A missing section extends the open air above the old vault.
   breach(e: Entity, u: number, time: number) {
     const room = this.get(e)
@@ -91,4 +123,13 @@ export class Destruction {
     const offset = u * 110 - ribs[index]
     return roofLoss(offset)
   }
+}
+
+export function ridge(room: Ruin, x: number, time: number) {
+  const i = Math.round(x / 34) + 2
+  const a = room.falls[i]
+  const neighbor = Math.min(room.falls[i - 1] ?? Infinity, room.falls[i + 1] ?? Infinity)
+  if (a === undefined || neighbor === Infinity) return 0
+  const f = Math.min(1, Math.max(0, (time - Math.max(a, neighbor) - 0.47) * 3.5))
+  return 5.6 * f * Math.cos((Math.PI * (x - ribs[i])) / 34) ** 2
 }

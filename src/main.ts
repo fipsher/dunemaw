@@ -1037,7 +1037,14 @@ function render() {
               predator.phase === 'aim' && !save.reduce ? 1 - (predator.until - g.time) / predator.windup : 0,
           }
         : undefined
+    const rise =
+      e.colony && !e.refuge && !e.escape ? g.world.damage.rise(e, e.x, save.reduce ? Infinity : g.time) : 0
+    if (rise) {
+      c.save()
+      c.translate(0, -rise)
+    }
     drawEntity(c, e, save.reduce || (e.stunnedUntil ?? 0) > g.time ? 0 : g.time, attack, m)
+    if (rise) c.restore()
     if (behind) c.globalAlpha = 1
     else if (e.stage || e.boss || e.kind === 'rock' || e.kind === 'cell') visible.push(e)
   }

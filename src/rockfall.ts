@@ -1,5 +1,6 @@
 import { sprite } from './atlas.ts'
-import { fixture, ribs, roofHeight, roofLoss, type RoomArt, type Ruin } from './destruction.ts'
+import { trajectory } from './debris.ts'
+import { fixture, ridge, ribs, roofHeight, roofLoss, type RoomArt, type Ruin } from './destruction.ts'
 
 type Context = CanvasRenderingContext2D
 const noise = (i: number) => {
@@ -89,64 +90,114 @@ function cracks(c: Context, x: number, y: number, seed: number) {
   c.restore()
 }
 
-// Each fragment keeps its final position. Calculate flight and bounce from
-// the impact timestamp, so leaving a chunk needs no active particle objects.
-function rubble(c: Context, x: number, y: number, age: number, seed: number, prop: boolean) {
+// Fracture grit precedes the large slabs. Bounce, spin and the first
+// impact plume all share the same ballistic clock.
+function rubble(c: Context, x: number, y: number, age: number, seed: number, room?: Ruin, now = 0) {
   const rock = sprite('rock', 96)
-  const settled = age > 1.8
-  if (settled) {
-    c.fillStyle = '#160d0ab3'
+  const settled = age > 2.6
+  c.save()
+  c.translate(x, 0)
+  if (room && age > 0.46) {
+    // Fine scree fills the gaps underneath the blocks.
+    const build = clamp((age - 0.46) * 4)
     c.beginPath()
-    c.ellipse(x, 0.15, 16, 1.3, 0, 0, Math.PI * 2)
+    c.moveTo(-18, 0.5)
+    for (let i = -18; i <= 18; i++) {
+      const depth =
+        ridge(room, x + i, now) * 0.68 + (1.6 + noise(seed + i) * 2.1) * build * (1 - Math.abs(i) / 18)
+      c.lineTo(i, 0.45 - depth)
+    }
+    c.lineTo(18, 0.5)
+    const bed = c.createLinearGradient(0, -6, 0, 1)
+    bed.addColorStop(0, '#95603c')
+    bed.addColorStop(0.52, '#41261a')
+    bed.addColorStop(1, '#211613')
+    c.fillStyle = bed
     c.fill()
   }
-  for (let j = 0; j < (settled ? 16 : 36); j++) {
-    const id = seed * 31 + j * 4
-    const t = age - noise(id) * 0.34
+  if (age > 0.42 || !room) {
+    c.fillStyle = '#140c0999'
+    c.beginPath()
+    c.ellipse(0, 0.12, 17, 1.55, 0, 0, Math.PI * 2)
+    c.fill()
+  }
+  for (let j = 0; j < (settled ? 16 : 38); j++) {
+    const id = seed * 117 + j * 13
+    const chip = j >= 16
+    const t = age + (chip && room ? 0.18 : 0) - noise(id + 3) * 0.21
     if (t < 0) continue
-    const offset = (noise(id + 1) - 0.5) * 31
-    const r =
-      j >= 16 ? 0.24 + noise(id + 3) * 0.65 : (1 + noise(id + 2) * 3.9) * (1 - 0.036 * Math.abs(offset))
-    const endY = -r * 0.51 - 1.6 * clamp(1 - Math.abs(offset) / 11) * noise(id + 15)
-    const duration = 0.46 + noise(id + 6) * 0.28
-    const f = clamp(t / duration)
-    const b = clamp((t - duration) / 0.25)
-    const px = x + offset * (0.75 + 0.25 * f)
-    const py = y + (endY - y) * f * f - (prop ? 6 : 0) * 4 * f * (1 - f) - b * (1 - b) * r * 3
+    const offset = j === 0 ? 0 : (noise(id + 1) - 0.5) * 27
+    const r = chip
+      ? 0.25 + noise(id + 2) * 0.72
+      : j === 0 && room
+        ? 5.3 + noise(id + 10) * 1.6
+        : (1.5 + noise(id + 2) * 3.2) * (1 - 0.033 * Math.abs(offset))
+    const vx = (noise(id + 5) - 0.5) * (chip ? 26 : 10) + offset * 0.25
+    const top = room ? -110 * roofHeight((x + offset) / 110) : y
+    const h = Math.max(1, -top - r * 0.65)
+    const flight = trajectory(h, vx, chip ? 0.39 : 0.19 + 0.12 * noise(id + 7), t)
+    const px = offset + flight.x
+    const since = t - flight.fall
+    const pile = room ? ridge(room, x + px, now) : 0
+    const py = flight.y - r * 0.65 - pile * clamp((since + 0.05) * 12) * (j === 0 ? 0.06 : 0.48)
+    if (!chip && !flight.landed && room) {
+      c.fillStyle = '#1c110b70'
+      c.beginPath()
+      c.ellipse(px, 0, r * (1 + 0.008 * py), 0.7, 0, 0, Math.PI * 2)
+      c.fill()
+    }
     c.save()
     c.translate(px, py)
-    c.rotate((noise(id + 4) - 0.5) * (f * 8 + b))
-    if (rock && j < 16) c.drawImage(rock, -r, -r * 0.84, r * 2, r * 1.68)
+    c.rotate(noise(id + 4) * 6.28 + flight.x / Math.max(1, r))
+    if (rock && !chip) c.drawImage(rock, -r, -r * 0.82, r * 2, r * 1.64)
     else {
       c.fillStyle = j % 3 ? '#ac703e' : '#ffce87'
       c.fillRect(-r, -r * 0.7, r * 2, r * 1.4)
     }
     c.restore()
-  }
-  if (!settled)
-    for (let k = 0; k < 8; k++) {
-      const t = age - 0.45 - 0.27 * noise(k + seed)
-      if (t <= 0 || t >= 1) continue
-      dust(
-        c,
-        x + (noise(k + seed * 3) - 0.5) * (20 + 20 * t),
-        -t * (8 + 13 * noise(k)),
-        4 + 12 * t,
-        Math.sin(t * Math.PI) * 0.46,
-      )
+    if (!settled && j < 10 && since > 0 && since < 1.78) {
+      const f = since / 1.78
+      const drift = Math.sign(vx) * (1 - Math.exp(-4 * f)) * (9 + 14 * noise(id + 6))
+      const lift = 2 + Math.sqrt(f) * (11 + 24 * noise(id + 8))
+      dust(c, px + drift, -lift, 8 + f * 19, clamp(f * 16) * (1 - f) ** 1.5 * 0.91)
     }
+  }
+  c.restore()
 }
 
 export function drawDamage(c: Context, room: Ruin, art: RoomArt, now: number, seed: number) {
   for (let i = 0; i < ribs.length; i++) {
     const start = room.falls[i]
-    if (start === undefined || start > now) continue
+    if (start === undefined || start > now + 0.21) continue
     const x = ribs[i],
       y = -110 * roofHeight(x / 110)
     const age = now - start
     cracks(c, x, y, seed + i)
-    if (age < 0.85) dust(c, x, y + age * 12, 18, 1 - age / 0.85)
-    rubble(c, x, y, age, seed + i, false)
+    if (age >= 0) {
+      // Broken lip follows the same tapered span as the collision opening.
+      c.beginPath()
+      for (let j = -16; j <= 16; j++) {
+        const roof = -110 * roofHeight((x + j) / 110)
+        c.lineTo(x + j, roof - roofLoss(j) * 110 * (0.62 + noise(seed + j + i) * 0.46))
+      }
+      for (let j = 16; j >= -16; j--) {
+        const roof = -110 * roofHeight((x + j) / 110)
+        c.lineTo(x + j, roof - roofLoss(j) * 110 * noise(seed + j * 3) * 0.34)
+      }
+      const seam = c.createLinearGradient(0, y - 7, 0, y + 1)
+      seam.addColorStop(0, '#100d0ae6')
+      seam.addColorStop(0.8, '#25160eab')
+      seam.addColorStop(1, '#c6864a6b')
+      c.fillStyle = seam
+      c.fill()
+    }
+    if (age < 1.15) {
+      for (let j = 0; j < 5; j++) {
+        const f = clamp((age + 0.12 - 0.05 * j) / 1.07)
+        dust(c, x + (j - 2) * 6, y + f * 30, 6 + f * 12, Math.sin(Math.PI * f) * 0.34)
+      }
+    }
+    rubble(c, x, y, age, seed + i, room, now)
   }
   if (room.wrecked === undefined) return
   const x = fixture(art),
@@ -173,5 +224,5 @@ export function drawDamage(c: Context, room: Ruin, art: RoomArt, now: number, se
     c.restore()
   }
   c.restore()
-  rubble(c, x, -5, age, seed + 7, true)
+  rubble(c, x, -5, age, seed + 7)
 }

@@ -8,6 +8,7 @@ export type Reaction = {
   until: number
   safeAt: number
   side: number
+  collapse?: boolean
   escaped?: boolean
   approach?: boolean
 }
@@ -17,6 +18,7 @@ const limit = (n: number, r: number) => Math.max(-r, Math.min(r, n))
 // Escapees keep their real collision bodies while digging. The jaws can
 // intercept the moving animal underneath the den, and Pulse still reaches it.
 export type Escape = {
+  sheltering?: boolean
   crossing?: { y: number; targetY: number; returnTrip: boolean }
   end?: number
   start: number
@@ -51,6 +53,10 @@ export function runEscape(e: Entity, time: number) {
     if (route.crossing) {
       e.reaction = undefined
       if (!route.crossing.returnTrip) e.refuge = { x: e.x, y: e.y, safeAt: time + 3 }
+      return
+    }
+    if (route.sheltering) {
+      e.reaction = undefined
       return
     }
     e.reaction = {
@@ -111,7 +117,7 @@ export function visitNeighbor(
       distance = ahead
     }
   }
-  if (!nearest || damage.get(nearest)?.wrecked !== undefined) return false
+  if (!nearest || damage.unstable(nearest, time) || damage.get(nearest)?.wrecked !== undefined) return false
   const room = nearest.colony!
   const span = gallerySpan(nearest)
   const landing = room.x + side * (span - 16)
@@ -243,6 +249,43 @@ export function react(
   if (small) {
     const lift = r.mode === 'flee' ? (slot % 2 ? 7 : -7) : 0
     e.y += (e.base! + lift - e.y) * Math.min(1, dt * 5)
+  }
+  return true
+}
+
+// Split the group toward opposite exits. An animal unable to find an
+// open neighboring den takes cover under the floor until the fall ends.
+export function evacuate(e: Entity, time: number, dt: number, galleries: Entity[], damage: Destruction) {
+  const den = e.colony!
+  const ruin = damage.get(e)!
+  const radius = Math.max(5, gallerySpan(e) - 14)
+  if (!e.reaction?.collapse) {
+    const first = Math.min(
+      ...Array.from(ruin.falls, (t) => (t !== undefined && t >= time - 0.4 ? t : Infinity)),
+    )
+    const source = den.x + ((ruin.falls.indexOf(first) - 2) * 34 * gallerySpan(e)) / 110
+    const side =
+      (Math.abs(e.x - den.x) < radius * 0.25 ? Math.sign(source - e.x) : Math.sign(den.x - e.x)) || 1
+    e.reaction = { mode: 'flee', side, collapse: true, until: time + 0.12, safeAt: ruin.unsafeUntil! }
+  }
+  const r = e.reaction
+  const delta = den.x - r.side * radius - e.x
+  e.vx = limit(delta * 12, 74 * traitsOf(e).pace)
+  e.x += e.vx * dt
+  if (Math.abs(delta) < 5 && time >= r.until) {
+    if (!visitNeighbor(e, r.side, time, galleries, damage)) {
+      const slot = den.slots.indexOf(e.id)
+      e.passage = e.escape = {
+        sheltering: true,
+        from: e.x,
+        to: Math.abs(e.home! - e.x) < 1 ? e.x + r.side * 2 : e.home!,
+        start: time,
+        duration: Math.max(1.65, ruin.unsafeUntil! - time + 0.25 + slot * 0.29),
+        depth: 21 + slot * 4,
+      }
+      e.vx = 0
+    }
+    e.reaction = undefined
   }
   return true
 }
