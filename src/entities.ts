@@ -1,3 +1,4 @@
+import { drawFauna } from './fauna.ts'
 import { footing, species, giant, anatomy, type Frontier } from './frontier.ts'
 import { gait, foot, type Pose } from './gait.ts'
 import { sprite } from './atlas.ts'
@@ -1035,6 +1036,8 @@ export function drawEntity(c: C, e: Entity, t: number, attack?: { angle: number;
     if (k === 'train') c.translate(0, 15 * (1 - scale))
     c.scale(scale, scale)
   }
+  // Mixed packs share a single walkable floor, including larger crabs.
+  if (e.lane) c.translate(0, 10 - (footing[k] ?? 10))
   const scale = e.size ?? 1
   const crawler = k === 'grub' || k === 'bug'
   const biological = k === 'scorpion' || strideLength[k] !== undefined
@@ -1051,6 +1054,10 @@ export function drawEntity(c: C, e: Entity, t: number, attack?: { angle: number;
     if ((t ? pose.facing : v) < 0) c.scale(-1, 1)
     if (crawler) c.rotate(pose.pitch)
   } else if (v < -0.05 && k !== 'cell') c.scale(-1, 1)
+  if (drawFauna(c, e, t, pose, attack?.brace)) {
+    c.restore()
+    return
+  }
   if (k === 'cell') {
     const a = phase + t * 1.8
     c.scale(scale, scale)

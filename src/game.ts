@@ -983,6 +983,7 @@ export class Game {
       input,
       {
         size: this.size,
+        caveFloor: this.world.caveFloor(m.x, m.y, this.size),
         segments: this.segments,
         turn:
           (this.stats.turn + 0.2 * (this.mods[1] + this.mods[11])) * Math.min(1, Math.sqrt(this.size) * 1.6),
@@ -1009,6 +1010,7 @@ export class Game {
       },
       blocked,
     )
+    if (m.landed && !save.reduce) this.burst(m.x, m.y + 15 * this.size, '#ce9051', 5)
     if (m.collided) this.drive.strike(beforeSpeed / 185, beforeAngle)
     this.drive.step(dt, m.speed, m.boosting || this.heat, m.y >= 0)
     if (!wasBoost && m.boosting) {
@@ -1253,6 +1255,12 @@ export class Game {
         o.x += (m.x - o.x) * dt * pull
         o.y += (m.y - o.y) * dt * pull
         dist = distance(m, o)
+      }
+      // Small rodents stand below their nominal gallery position. Include
+      // the lower half of their sprite when the jaws skim the floor.
+      if (dist > hit && o.kind === 'scorpion' && o.stage === 4 && o.home !== undefined && m.y > o.y) {
+        const belly = o.y + Math.max(0, 10 - o.r)
+        dist = Math.hypot(m.x - o.x, Math.max(0, m.y - belly))
       }
       if (dist > hit) {
         if (

@@ -216,9 +216,9 @@ export function habitats(c: C, g: Game, l: number, t: number, w: number, b: numb
   }
   // Trails are anchored to the home chamber, not to fleeing animals.
   c.lineCap = 'round'
-  for (const e of g.world.entities) {
+  for (const e of g.world.pockets) {
     const den = e.colony
-    if (!den || e.dead || e.stage! > 3 || e.stage! < g.rank - 1) continue
+    if (!den) continue
     const x = e.home!,
       y = e.base!
     if (

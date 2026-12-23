@@ -39,7 +39,7 @@ export function gait(e: Entity, time: number, stride: number, climbing = false) 
   const cycles = travel / (stride * (e.size ?? 1))
   const blend = 1 - Math.exp(-dt * 17)
   p.effort += (Math.min(1, (cycles / dt) * 0.52) - p.effort) * blend
-  p.phase = (p.phase + tau * Math.min(cycles, dt * 4.8)) % tau
+  p.phase += tau * Math.min(cycles, dt * 4.8)
   // Require sustained travel before reversing. Tiny movements at the end of
   // a flee or a magnet pull shouldn't flip a resting animal every frame.
   p.turn = Math.max(0, p.turn - dx * p.facing)

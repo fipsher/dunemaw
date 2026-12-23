@@ -1,5 +1,6 @@
+import { drawRoom } from './caves.ts'
 import { habitats } from './habitats.ts'
-import { footing, anatomy, species } from './frontier.ts'
+import { footing, anatomy, species, galleryFloor, gallerySpan } from './frontier.ts'
 import { geologyArt, bedrockArt, sheet } from './atlas.ts'
 import { strataLight, horizon } from './lighting.ts'
 import { layers, layerAt } from './depth.ts'
@@ -372,25 +373,27 @@ function rockFace(c: Context, k: number, l: number, t: number, w: number, b: num
 function mineGalleries(c: Context, g: Game, l: number, t: number, w: number, b: number) {
   const drawn = new Set<{ x: number; y: number }>()
   for (const e of g.world.galleries) {
-    if (e.stage && e.stage < g.rank - 2) continue
     // A family shares one floor. Drawing a chamber per animal leaves
     // overlapping rims and seams as individual members are eaten.
-    if (e.colony) {
-      if (drawn.has(e.colony)) continue
-      drawn.add(e.colony)
+    const room = e.colony ?? e.lane
+    if (room) {
+      if (drawn.has(room)) continue
+      drawn.add(room)
     }
-    const x = e.colony?.x ?? e.home!,
-      y = e.base! + footing[e.kind]!,
-      span = e.colony ? (e.stage === 4 ? 66 : 81) : (species(e.kind)!.width * (e.size ?? 1)) / 2 + 57,
+    const x = room?.x ?? e.home!,
+      y = galleryFloor(e),
+      span = gallerySpan(e),
       h = e.colony
-        ? e.stage === 4
+        ? e.colony.stage === 4
           ? 23
-          : e.stage === 6
+          : e.colony.stage === 6
             ? 42
             : 29
         : footing[e.kind]! * 2 * (e.size ?? 1) + 16
-    if (x + span < l || x - span > l + w || y < t - 6 || y - h > b) continue
+    if (x + span < l || x - span > l + w || y < t - span * 0.22 || y - Math.max(h, span * 0.57) > b) continue
     const industrial = species(e.kind)!.power > 0
+    if (drawRoom(c, x, y, span, industrial, e.colony?.stage ?? e.stage ?? 0, save.reduce ? 0 : g.time))
+      continue
     c.save()
     c.translate(x, y)
     c.beginPath()

@@ -1,4 +1,5 @@
-import { footing, giant, tiny, species, type Frontier } from './frontier.ts'
+import { Ecology, type Colony } from './ecology.ts'
+import { galleryFloor, gallerySpan, footing, giant, tiny, species, type Frontier } from './frontier.ts'
 import { specialize, traitsOf } from './roster.ts'
 import { arrivalAt, layerAt, layers } from './depth.ts'
 export type Kind =
@@ -49,7 +50,9 @@ export type Entity = {
   form?: number
   latePack?: boolean
   chargeLane?: { x: number; y: number; start: number }
-  colony?: { x: number; y: number }
+  colony?: Colony
+  arriving?: boolean
+  lane?: { x: number; y: number; span: number }
   starter?: boolean
   size?: number
   stunnedUntil?: number
@@ -141,6 +144,7 @@ export class World {
   private cells = new Map<string, Entity[]>()
   private nextTitan = 8
   galleries: Entity[] = []
+  pockets: Entity[] = []
   threat = 1
   biome = biomes[0]
   event = ''
@@ -151,9 +155,13 @@ export class World {
   private center = NaN
   private first = NaN
   private last = NaN
+  private ecology = new Ecology()
   private removed = new Set<string>()
   private targets: Entity[] = []
   private actors: Entity[] = []
+  // Starter and migrating packs open temporary hunting lanes. Their floors
+  // stay behind even once the pack leaves, without renewing bonus meals.
+  private lanes = new Map<number, Entity[]>()
   private serial = 0
   private wave = 0
   private nextEvent = 30
@@ -188,8 +196,13 @@ export class World {
       }
     }
     for (const side of [-1, 1]) {
+      let lane: Entity['lane']
       for (let n = 0; n < 4; n++) {
         const e = this.spawn(prey(this.rank, roll()), side * (0.8 + n) * spacing, y, 1, this.rank)
+        if (footing[e.kind]) {
+          if (n % 2 === 0) lane = { x: e.x + (side * spacing) / 2, y, span: spacing }
+          e.lane = lane
+        }
         e.starter = true
         e.phase = roll() * Math.PI * 2
       }
@@ -237,7 +250,16 @@ export class World {
     for (const key of this.cells.keys()) if (!keep.has(key)) this.cells.delete(key)
   }
 
-  // A chunk owns its moving inhabitants. Only destroyed IDs outlive evicted chunks.
+  // Keep the original floor anchors even for empty rooms and spent mines.
+  private restoreChunk(list: Entity[]) {
+    for (const e of list) {
+      e.colony?.slots.push(e.id)
+      if (this.removed.has(e.id)) e.dead = true
+      else this.ecology.restore(e)
+    }
+    return list
+  }
+
   private generate(i: number) {
     const roll = rng(this.seed ^ Math.imul(i, 0x9e3779b1)),
       left = i * width,
@@ -312,7 +334,7 @@ export class World {
       for (let n = 0; n < count; n++) {
         const cx = spacing * (n + 0.5 + (roll() - 0.5) * 0.19)
         const cy = top + roll() * (bottom - top)
-        const colony = { x: left + cx, y: cy }
+        const colony: Colony = { x: left + cx, y: cy, stage, slots: [] }
         const side = roll() < 0.5 ? -1 : 1
         const members = roll() < 0.6 ? 3 : 2
         for (let k = 0; k < members; k++) {
@@ -331,7 +353,7 @@ export class World {
     // Shallow burrows sit above the gaps in the first rock shelf. A
     // recently grown worm can feed here before making the crossing.
     for (const x of [30, 277, 506]) {
-      const colony = { x: left + x, y: 212 + roll() * 6 }
+      const colony: Colony = { x: left + x, y: 212 + roll() * 6, stage: 4, slots: [] }
       for (const offset of [-16, 16]) put('scorpion', x + offset, colony.y).colony = colony
     }
     // Keep matching prey on both sides of the first drilling barrier.
@@ -345,10 +367,10 @@ export class World {
     // Stinger burrows bridge the lizard dens and the next stratum.
     // Leave the eastern mine and launch shelter clear.
     for (const x of [105, 320, 536]) {
-      const colony = { x: left + x, y: 680 + roll() * 17 }
+      const colony: Colony = { x: left + x, y: 680 + roll() * 17, stage: 6, slots: [] }
       for (const offset of [-26, 26]) put('scorpion', x + offset, colony.y, 1, 6).colony = colony
     }
-    return list.filter((e) => !this.removed.has(e.id))
+    return this.restoreChunk(list)
   }
 
   // Every deep chunk contains a winding line of ore, food, a fuel pocket,
@@ -393,7 +415,7 @@ export class World {
     const machine = local < 6 ? 'spider' : local <= 7 ? 'excavator' : local <= 9 ? 'saw' : 'walker'
     put(machine, 528, 455, local + (col % 2 ? 1 : 0))
     if (layerAt(floor) === 6) put('rhino', 210, 455, local)
-    return list.filter((e) => !this.removed.has(e.id))
+    return this.restoreChunk(list)
   }
 
   private load(x: number, y: number) {
@@ -417,8 +439,12 @@ export class World {
     }
     this.entities.length = 0
     this.galleries.length = 0
+    this.pockets.length = 0
     for (const chunk of this.chunks.values())
       for (const e of chunk) {
+        if (e.base! > 0 && footing[e.kind]) this.galleries.push(e)
+        if (e.colony && tiny(e.kind)) this.pockets.push(e)
+        if (e.dead && !this.alarm && !this.activeGuardian) this.ecology.revisit(e, this.clock, x, y)
         if (
           e.dead ||
           (e.stage !== undefined && e.stage < this.rank - 2) ||
@@ -427,7 +453,6 @@ export class World {
           (tiny(e.kind) && Math.abs(e.x - x) > 340)
         )
           continue
-        if (e.base! > 0 && footing[e.kind]) this.galleries.push(e)
         if (e.kind === 'mine' && e.y < 100 && this.clock < 45) continue
         this.entities.push(e)
       }
@@ -435,9 +460,28 @@ export class World {
     if (this.activeGuardian && !this.activeGuardian.dead) this.entities.push(this.activeGuardian)
     for (const e of this.actors) {
       if (e.dead || (e.stage !== undefined && e.stage < this.rank - 2 && !e.boss)) continue
-      if (footing[e.kind] && e.base! > 0) this.galleries.push(e)
       this.entities.push(e)
     }
+    for (let col = i - 1; col <= i + 1; col++) {
+      const lanes = this.lanes.get(col)
+      if (lanes) for (const e of lanes) if (Math.abs(e.base! - y) < 730) this.galleries.push(e)
+    }
+  }
+
+  caveFloor(x: number, y: number, size: number) {
+    let floor = Infinity
+    for (const e of this.galleries) {
+      const bottom = galleryFloor(e)
+      if (bottom < y || bottom >= floor) continue
+      const span = gallerySpan(e)
+      const u = Math.abs(x - ((e.colony ?? e.lane)?.x ?? e.home!)) / span
+      if (u > 0.94) continue
+      // The vault narrows at the entrances. Large rigs still bore through
+      // the surrounding rock when the opening cannot fit their diameter.
+      const height = span * (0.44 - 0.33 * u ** 4)
+      if (height >= 32 * size && bottom - y < height) floor = bottom
+    }
+    return floor === Infinity ? undefined : floor
   }
 
   blocked(x: number, y: number, boost: boolean, power: number) {
@@ -462,7 +506,11 @@ export class World {
       return false
     }
     e.dead = true
-    if (!e.id.startsWith('@')) this.removed.add(e.id)
+    if (!e.id.startsWith('@')) {
+      if (e.colony || ['scorpion', 'grub', 'bug', 'crab', 'rhino'].includes(e.kind))
+        this.ecology.vacate(e, this.clock)
+      else this.removed.add(e.id)
+    }
     if (e.boss) this.calmUntil = this.clock + 25
     if (this.targets.includes(e)) this.track()
     return true
@@ -472,6 +520,12 @@ export class World {
     const e = create('@' + this.serial++, kind, x, y, tier)
     specialize(e, formRoll ?? rng(this.seed ^ Math.imul(this.serial, 0x85ebca6b))(), stage)
     if (y === undefined) e.base = e.y = -e.r
+    if (footing[kind] && e.base! > 0) {
+      const col = Math.floor(x / width)
+      const lanes = this.lanes.get(col) ?? []
+      lanes.push(e)
+      this.lanes.set(col, lanes)
+    }
     this.actors.push(e)
     return e
   }
@@ -500,11 +554,13 @@ export class World {
       layers[index].depth + 20,
       (layers[index + 1]?.depth ?? Infinity) - 25,
     )
+    const room = { x: x + this.dir * 5 * spacing, y: lane, span: spacing * 1.5 }
     for (let n = 0; n < 3; n++) {
       const px = x + this.dir * (4 + n) * spacing
       if (this.blocked(px, lane, false, layers[index].power)) continue
       const e = this.spawn(prey(this.rank, roll()), px, lane, 1, this.rank, 0.5 + roll() * 0.5)
       e.phase = roll() * Math.PI * 2
+      if (footing[e.kind]) e.lane = room
       e.latePack = true
       e.life = 45
       this.packStage = this.rank
@@ -731,6 +787,14 @@ export class World {
             e.cooldown = 2.4
           }
         }
+        continue
+      }
+      if (e.arriving) {
+        const d = e.home! - e.x
+        const speed = tiny(e.kind) ? 8 : 19
+        e.vx = clamp(d * 3, -speed, speed)
+        e.x += e.vx * dt
+        if (Math.abs(d) < 1 || this.alarm || this.activeGuardian) e.arriving = false
         continue
       }
       // A disturbed gallery empties towards its outer edges. Stay inside
