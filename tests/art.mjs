@@ -43,6 +43,30 @@ try {
       drawWorm(c, g.m.points, g.time, false, false, 1, '')
       finishFrame(c, g)
     }
+    window.rig = (turn, boost) => {
+      const g = new Game(31),
+        m = g.m
+      m.teleport(0, 4400)
+      for (let i = 0; i < 100; i++) {
+        const a = (turn * i) / 100
+        const ignite = boost && i >= 50
+        m.step(
+          1 / 120,
+          { x: Math.cos(a), y: Math.sin(a), boost: ignite },
+          { size: 1, speed: 1, turn: 1, energy: 100, free: false, deep: true, segments: 10 },
+          () => false,
+        )
+        g.drive.step(1 / 120, m.speed, ignite, true)
+        g.time += 1 / 120
+      }
+      const x = m.points[5].x,
+        y = m.points[5].y
+      c.setTransform(3, 0, 0, 3, 422 - x * 3, 195 - y * 3)
+      drawTerrain(c, g, x - 141, y - 65, 282, 130)
+      workLight(c, g)
+      drawWorm(c, m.points, g.time, m.boosting, false, 1, '', 0, [], g.drive)
+      finishFrame(c, g)
+    }
     window.sheet = (t) => {
       c.resetTransform()
       c.fillStyle = '#665042'
@@ -86,6 +110,10 @@ try {
           'mole',
           'factory',
           'guardian',
+          'cutter',
+          'jacket',
+          'engine',
+          'nozzle',
           'rock',
           'ore',
         ].every((k) => sprite(k))
@@ -98,6 +126,13 @@ try {
   for (let i = 1; i <= 8; i++) {
     await page.evaluate((i) => window.shot(i), i)
     await page.screenshot({ path: '/tmp/dune-depth-' + i + '.png' })
+  }
+  for (const [name, turn, boost] of [
+    ['boost', -0.6, true],
+    ['bend', 3.65, false],
+  ]) {
+    await page.evaluate(([turn, boost]) => window.rig(turn, boost), [turn, boost])
+    await page.screenshot({ path: '/tmp/dune-rig-' + name + '.png' })
   }
   await page.evaluate(() => {
     for (let i = 0; i < 60; i++) window.sheet(i / 60)

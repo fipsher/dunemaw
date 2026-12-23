@@ -162,8 +162,8 @@ export function effects(c: C, g: Game) {
   if (!save.reduce) {
     const a = m.angle,
       dir = Math.sign(Math.cos(a)) || 1
-    const ex = m.x + (-12 * Math.cos(a) + 22 * dir * Math.sin(a)) * g.size
-    const ey = m.y + (-12 * Math.sin(a) - 22 * dir * Math.cos(a)) * g.size
+    const ex = m.x + (-9 * Math.cos(a) + 26 * dir * Math.sin(a)) * g.size
+    const ey = m.y + (-9 * Math.sin(a) - 26 * dir * Math.cos(a)) * g.size
     if (m.y < 10) {
       for (let j = 0; j < 10; j++) {
         const u = (g.time * 2 + j * 0.1) % 1
@@ -180,19 +180,28 @@ export function effects(c: C, g: Game) {
         c.fill()
       }
     } else if (g.time > 0) {
-      for (let j = 0; j < 14; j++) {
-        const u = (g.time * 4 + j * 0.071) % 1
-        const theta = a + Math.sin(7 * j) * 1.6
-        c.fillStyle = j % 3 ? '#eda041' : '#ffeeb1'
-        c.globalAlpha = 1 - u
-        const r = (18 + u * 19) * g.size
-        c.fillRect(
-          m.x + r * Math.cos(theta) - m.vx * u * 0.15,
-          m.y + r * Math.sin(theta) - m.vy * u * 0.15,
-          2,
-          2,
-        )
+      // Tangential sparks fly backwards from the two edges of the cutting drum.
+      const drive = g.drive
+      c.save()
+      c.translate(m.x, m.y)
+      c.rotate(a)
+      c.scale(g.size, g.size)
+      const count = 10 + Math.round(drive.pressure * 8 + drive.load * 10)
+      for (let j = 0; j < count; j++) {
+        const side = j % 2 ? 1 : -1
+        const u = (g.time * 3.6 + j * 0.618) % 1
+        const spread = 6 + 10 * Math.sin(j * 13.7) ** 2
+        const x = 17 - u * (33 + spread + drive.pressure * 24)
+        const y = side * (15 + u * spread + 2 * Math.sin(j))
+        c.globalAlpha = (1 - u) * 0.86
+        c.strokeStyle = j % 3 ? '#ffc164' : '#fff5b4'
+        c.lineWidth = 0.85 + (j % 3) * 0.3
+        c.beginPath()
+        c.moveTo(x, y)
+        c.lineTo(x - 3 - 7 * drive.pressure, y + side * spread * 0.1)
+        c.stroke()
       }
+      c.restore()
     }
   }
   for (const p of g.explosions) {

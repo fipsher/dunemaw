@@ -1,3 +1,5 @@
+import { sprite as part } from './atlas.ts'
+import type { Drive } from './drive.ts'
 type Context = CanvasRenderingContext2D
 type Point = { x: number; y: number }
 type Color = string | CanvasGradient
@@ -233,6 +235,197 @@ function phaseAt(c: Context, time: number, speed: number) {
   rotations.set(c, { time, phase })
   return phase
 }
+function vortex(c: Context, time: number) {
+  for (let i = 0; i < 3; i++) {
+    const u = (i / 3 + time * 1.3) % 1
+    c.globalAlpha = 1 - u
+    c.beginPath()
+    c.ellipse(12 + u * 18, 0, 5 + u * 4, 11 + u * 8, 0, 0, 2 * PI)
+    c.strokeStyle = '#5af8ff'
+    c.lineWidth = 0.9
+    c.stroke()
+  }
+}
+// Axis through the teeth, projected onto the inclined face of the steel bearing.
+function cuttingRing(c: Context, head: HTMLCanvasElement, phase: number, heat: number) {
+  c.save()
+  c.translate(13.7, 0.1)
+  c.scale(10.95, 19.5)
+  c.beginPath()
+  c.arc(0, 0, 1, 0, PI * 2)
+  c.clip()
+  c.save()
+  c.rotate(phase)
+  c.drawImage(head, -45.7 / 10.95, -29.1 / 19.5, 58 / 10.95, 51 / 19.5)
+  c.restore()
+  // Keep the furnace and the specular key light fixed relative to the casing.
+  const gleam = c.createLinearGradient(0, -1, 0, 1)
+  gleam.addColorStop(0, '#ffecbd47')
+  gleam.addColorStop(0.33, '#ffeabd00')
+  gleam.addColorStop(1, '#280f1655')
+  c.fillStyle = gleam
+  c.fillRect(-1, -1, 2, 2)
+  c.globalCompositeOperation = 'lighter'
+  c.globalAlpha = 0.6 + heat * 0.35
+  aura(c, -0.12, 0.04, 0.57 + heat * 0.27, '#ff4e07')
+  c.restore()
+}
+
+function exhaust(c: Context, pressure: number, time: number) {
+  const reach = 10 + pressure * 39
+  c.save()
+  c.translate(-20, 0)
+  c.globalCompositeOperation = 'lighter'
+  c.globalAlpha = 0.28 + pressure * 0.5
+  aura(c, 0, 0, 7 + 9 * pressure, '#ff5707')
+  if (pressure > 0.06) {
+    const jet = c.createLinearGradient(0, 0, -reach, 0)
+    jet.addColorStop(0, '#ffedb9')
+    jet.addColorStop(0.34, '#ff7b12aa')
+    jet.addColorStop(1, '#ff4c0000')
+    for (let i = 0; i < 5; i++) {
+      const y = (i - 2) * 1.8
+      const x = -reach * (0.78 + 0.22 * sin(time * 57 + i * 7))
+      poly(c, [1, y - 2, x, y * 1.6 + sin(i + time * 29) * 2, 1, y + 2], jet)
+    }
+  }
+  c.restore()
+}
+
+function heavyRig(
+  c: Context,
+  points: Point[],
+  time: number,
+  hot: boolean,
+  size: number,
+  evolution: string,
+  rig: number,
+  finishes: string[],
+  drive?: Drive,
+  reduce = false,
+) {
+  const tx = c.getTransform()
+  const scalePixels = size * Math.hypot(tx.a, tx.b)
+  const detail = scalePixels < 1.38 ? 1 : scalePixels < 2.8 ? 2 : scalePixels < 5 ? 4 : 6
+  const head = part('cutter', detail * 74),
+    jacket = part('jacket', detail * 40),
+    engine = part('engine', detail * 40),
+    tail = part('nozzle', detail * 54)
+  if (!head || !jacket || !engine || !tail || points.length < 4) return false
+  const n = points.length - 1,
+    count = Math.max(2, Math.round((n - 3) / 2))
+  const phase = reduce ? 0 : (drive?.spin ?? time * 1.5)
+  const pressure = drive?.pressure ?? (hot ? 1 : 0)
+  const heat = Math.min(1, pressure + (drive?.load ?? 0) * 0.6)
+  const accent = ['', '#c2dbef', '#57deff', '#ff6934', '#50efac', '#ae9aff', '#ff4212', '#599eff'][rig]
+  c.save()
+  c.lineCap = c.lineJoin = 'round'
+  c.beginPath()
+  for (const p of points) c.lineTo(p.x, p.y)
+  c.strokeStyle = '#130f13'
+  c.lineWidth = 24 * size
+  c.stroke()
+  c.strokeStyle = '#67554b'
+  c.lineWidth = 20 * size
+  c.stroke()
+  c.strokeStyle = '#1d1b20'
+  c.lineWidth = 16 * size
+  c.stroke()
+  // Each heavy drum spans two spine samples. Interpolate the mounting points
+  // so adding an odd segment lengthens the assembly without leaving a gap.
+  for (let mount = 2 * count; mount >= 0; mount--) {
+    // Draw half-step bellows behind all armor.
+    const coupling = mount > count
+    const i = coupling ? mount - count - 0.5 : mount
+    const u = 3 + (i * (n - 3)) / count,
+      j = Math.floor(u),
+      f = u - j
+    const a = points[j],
+      b = points[Math.min(n, j + 1)]
+    const front = points[j - 1],
+      rear = points[Math.min(n, j + 1)]
+    const angle = atan2(front.y - rear.y, front.x - rear.x)
+    const last = i === count,
+      vent = i % 2 === 0
+    const scale = size * (1 - 0.12 * (i / count) ** 2)
+    const width = last ? 42 : Math.min(31, ((n - 3) * 13) / count + 2)
+    c.save()
+    c.translate(a.x + (b.x - a.x) * f, a.y + (b.y - a.y) * f)
+    c.rotate(angle)
+    c.scale(size, cos(angle) < 0 ? -scale : scale)
+    if (coupling) {
+      sprite(c, 'bellows', (ctx) => {
+        for (let k = -2; k <= 2; k++) drum(ctx, k * 2.7 - 1.3, 2.7, 13.3, 1.3, rubber)
+      })
+      c.restore()
+      continue
+    }
+    if (!reduce) c.translate(drive?.offset(j) ?? 0, 0)
+    if (last) exhaust(c, pressure, reduce ? 0 : time)
+    c.drawImage(last ? tail : vent ? engine : jacket, -width / 2, -16, width, 32)
+    if (!last) {
+      // Polished piston spans the inside of the flexible coupling.
+      for (const side of [-1, 1]) {
+        const y = side * 9.5
+        c.fillStyle = '#231e1f'
+        c.fillRect(width * 0.38, y - 1.6, 6, 3.2)
+        c.fillStyle = '#c9a776'
+        c.fillRect(width * 0.38, y - 1, 5.7, 0.8)
+      }
+    }
+    const trim = last ? finishes[2] : finishes[1] || accent
+    if (trim) {
+      c.fillStyle = trim
+      c.fillRect(last ? -10 : width * 0.3, -8, 1.3, 16)
+    }
+    if (
+      !last &&
+      (rig === 1 ||
+        rig === 2 ||
+        finishes[4] ||
+        evolution.includes('Predator') ||
+        evolution.includes('Excavator'))
+    ) {
+      const blade = rig === 2 || evolution.includes('Predator')
+      poly(c, [-8, -14, -9, blade ? -21 : -17, 6, -17, 9, -14], gradient(c, -20, 7, steel), iron, 0.6)
+      c.fillStyle = finishes[4] || accent || '#ffc56a'
+      c.fillRect(-7, -16.6, 12, 0.9)
+    }
+    if (!last && vent) {
+      c.globalCompositeOperation = 'lighter'
+      c.globalAlpha = 0.26 + 0.55 * heat
+      aura(c, -1, 0, 7 + heat * 6, evolution.includes('Quake') ? '#68ceff' : '#ff660a')
+    }
+    c.restore()
+  }
+  const p = points[0],
+    next = points[1]
+  const angle = atan2(p.y - next.y, p.x - next.x)
+  c.translate(p.x, p.y)
+  c.rotate(angle)
+  c.scale(size, cos(angle) < 0 ? -size : size)
+  if (!reduce) c.translate(drive?.offset(0) ?? 0, 0.23 * sin(phase * 6))
+  c.drawImage(head, -32, -29, 58, 51)
+  cuttingRing(c, head, phase, heat)
+  if (finishes[0] || accent) {
+    c.fillStyle = finishes[0] || accent
+    c.fillRect(-21, -10, 1.65, 19)
+  }
+  if (evolution.includes('Ram')) {
+    for (const sign of [-1, 1])
+      poly(c, [3, 15 * sign, 23, 19 * sign, 5, 20 * sign], gradient(c, -19, 38, steel), iron, 0.6)
+  }
+  c.globalCompositeOperation = 'lighter'
+  for (const sign of [-1, 1]) {
+    ellipse(c, -7, sign * 14, 2, 0.75, '#ffdb93')
+    aura(c, -7, sign * 14, 6, '#ff9023')
+  }
+  aura(c, 12, 0, 7 + heat * 12, '#ff5b0d')
+  if (evolution.includes('Vortex')) vortex(c, time)
+  c.restore()
+  return true
+}
+
 export function drawWorm(
   c: Context,
   points: Point[],
@@ -243,8 +436,11 @@ export function drawWorm(
   evolution: string,
   rig = 0,
   finishes: string[] = [],
+  drive?: Drive,
+  reduce = false,
 ): void {
   if (!points.length) return
+  if (heavyRig(c, points, time, boost || frenzy, size, evolution, rig, finishes, drive, reduce)) return
   const p = points[0],
     next = points[1] ?? { x: p.x - 1, y: p.y }
   const angle = atan2(p.y - next.y, p.x - next.x)
@@ -337,16 +533,6 @@ export function drawWorm(
     aura(c, -13, 0, 9, '#ff5800')
     aura(c, -13, -23, 6, '#ff9700')
   }
-  if (evolution.includes('Vortex')) {
-    for (let i = 0; i < 3; i++) {
-      const u = (i / 3 + time * 1.3) % 1
-      c.globalAlpha = 1 - u
-      c.beginPath()
-      c.ellipse(12 + u * 18, 0, 5 + u * 4, 11 + u * 8, 0, 0, 2 * PI)
-      c.strokeStyle = '#5af8ff'
-      c.lineWidth = 0.9
-      c.stroke()
-    }
-  }
+  if (evolution.includes('Vortex')) vortex(c, time)
   c.restore()
 }

@@ -222,7 +222,7 @@ function machine(t: number) {
   const a = $('display') as HTMLCanvasElement
   const w = a.clientWidth,
     h = a.clientHeight,
-    s = Math.min(w / 165, h / 92),
+    s = Math.min(w / 202, h / 98),
     r = Math.min(devicePixelRatio, 2)
   if (a.width !== Math.round(w * r) || a.height !== Math.round(h * r)) {
     a.width = Math.round(w * r)
@@ -231,21 +231,23 @@ function machine(t: number) {
   const b = a.getContext('2d')!
   b.setTransform(r, 0, 0, r, 0, 0)
   b.clearRect(0, 0, w, h)
-  b.translate(w * 0.47, h * 0.51)
+  b.translate(w * 0.53, h * 0.51)
   b.scale(s, s)
   drawWorm(
     b,
     Array.from({ length: 10 }, (_, i) => ({
-      x: 54 - i * 12,
+      x: 55 - i * 13,
       y: -14 + Math.pow(i, 1.52) + Math.sin(t * 2 - i * 0.3) * 2,
     })),
     t,
     false,
     false,
-    1.22,
+    1,
     '',
     save.rig,
     finishes,
+    undefined,
+    save.reduce,
   )
 }
 function panel(name: string, title: string, html: string) {
@@ -650,8 +652,8 @@ function render() {
   const unit = Math.min(cv.height / 376, cv.width / 396) * cam.zoom,
     w = cv.width / unit,
     h = cv.height / unit
-  const x = cam.x - w / 2 + shake * (Math.random() - 0.5),
-    y = cam.y - h / 2 + shake * (Math.random() - 0.5)
+  const x = cam.x - w / 2 + (save.reduce ? 0 : g.drive.recoilX + shake * 0.29 * Math.sin(g.time * 82)),
+    y = cam.y - h / 2 + (save.reduce ? 0 : g.drive.recoilY + shake * 0.32 * Math.sin(g.time * 108))
   c.setTransform(unit, 0, 0, unit, -x * unit, -y * unit)
   drawTerrain(c, g, x, y, w, h)
   workLight(c, g)
@@ -682,7 +684,19 @@ function render() {
   }
   c.save()
   if (!save.reduce && g.immune > 0 && Math.sin(g.time * 32) < 0) c.globalAlpha = 0.6
-  drawWorm(c, m.points, g.time, m.boosting, g.heat, g.size, g.evolution, save.rig, finishes)
+  drawWorm(
+    c,
+    m.points,
+    g.time,
+    m.boosting,
+    g.heat,
+    g.size,
+    g.evolution,
+    save.rig,
+    finishes,
+    g.drive,
+    save.reduce,
+  )
   c.restore()
   effects(c, g)
   const ring = g.ring

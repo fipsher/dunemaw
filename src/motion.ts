@@ -25,6 +25,7 @@ export class Motion {
   speed = 155
   vx = 155
   vy = 0
+  collided = false
   boosting = false
   cooldown = 0
   camera = { x: 0, y: 0, zoom: 1 }
@@ -42,6 +43,7 @@ export class Motion {
     this.y = this.camera.y = y
     this.angle = this.vy = this.thrust = this.cooldown = this.ascent = this.recovery = 0
     this.speed = this.vx = 155
+    this.collided = false
     this.boosting = false
     this.path = [{ x, y }]
     this.points = [{ x, y }]
@@ -53,6 +55,7 @@ export class Motion {
   }
 
   step(dt: number, input: Input, opts: Tuning, blocked: Blocked): void {
+    this.collided = false
     this.cooldown = Math.max(0, this.cooldown - dt)
     this.recovery = Math.max(0, this.recovery - dt)
     if (opts.free) {
@@ -103,6 +106,7 @@ export class Motion {
       const x = this.x + (this.vx * dt) / n,
         y = this.y + (this.vy * dt) / n
       if (y >= limit || (y >= 0 && blocked(x, y, this.boosting))) {
+        this.collided = true
         const wall = y < limit && blocked(x, this.y, this.boosting)
         const floor = y >= limit || blocked(this.x, y, this.boosting)
         if (wall || !floor) this.vx *= -1

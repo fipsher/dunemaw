@@ -1,3 +1,4 @@
+import { Drive } from './drive.ts'
 import { Motion } from './motion.ts'
 import { World, type Entity, type Kind } from './world.ts'
 import { awardXP, blueprints, machineStats, persist, runGoal, save, syncSalvage } from './profile.ts'
@@ -72,6 +73,7 @@ export class Game {
   frenzy = 0
   immune = 0
   flash = 0
+  readonly drive = new Drive()
   shake = 0
   message = ''
   messageFor = 0
@@ -333,6 +335,7 @@ export class Game {
     this.combo = 0
     this.immune = 1
     this.flash = 0.35
+    this.drive.strike(1, this.m.angle)
     this.shake = 8
     this.burst(this.m.x, this.m.y, '#ff4532')
   }
@@ -602,6 +605,10 @@ export class Game {
   }
   private hit(o: Entity, power: number, gen = 0) {
     if (o.dead || (o.guard ?? 0) > this.time || (this.attackClock.get(o) ?? 0) > this.time) return
+    if (!gen && (o.kind === 'rock' || machines.has(o.kind))) {
+      const mass = o.boss ? 1.35 : o.kind === 'rock' ? 0.7 : o.kind === 'factory' ? 1.2 : 0.88
+      this.drive.strike(mass * Math.min(1.3, this.m.speed / 155), this.m.angle)
+    }
     if (!machines.has(o.kind)) {
       this.consume(o, gen)
       return
@@ -697,6 +704,8 @@ export class Game {
       (this.stats.speed + 0.15 * this.mods[0] + 0.2 * this.mods[11]) * (this.on('E12') ? 1.5 : 1) * tunneling
     const resistance =
       this.layerIndex && !this.inTunnel && this.drill < layers[this.layerIndex].power ? 0.75 : 1
+    const beforeAngle = m.angle,
+      beforeSpeed = m.speed
     m.step(
       dt,
       input,
@@ -714,6 +723,8 @@ export class Game {
       },
       blocked,
     )
+    if (m.collided) this.drive.strike(beforeSpeed / 185, beforeAngle)
+    this.drive.step(dt, m.speed, m.boosting || this.heat, m.y >= 0)
     if (!wasBoost && m.boosting) {
       this.boostExtra = 0
       this.spentBoost = 0
@@ -738,6 +749,7 @@ export class Game {
           })
         }
       }
+      this.drive.strike(Math.abs(m.vy) / (m.y >= 0 ? 205 : 385), m.angle)
       this.shake = 3
       if (m.y >= 0) {
         const landing = this.t('D8')

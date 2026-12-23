@@ -129,16 +129,23 @@ export function workLight(c: C, g: Game) {
   c.save()
   // The underside carries a contact shadow even as the worm changes direction.
   c.beginPath()
-  for (const p of m.points) c.lineTo(p.x, p.y + 5 * g.size)
+  for (const p of m.points) c.lineTo(p.x, p.y + 4 * g.size)
   c.lineCap = c.lineJoin = 'round'
-  c.lineWidth = 28 * g.size
-  c.strokeStyle = '#12091770'
-  c.stroke()
+  for (const [width, color] of [
+    [40, '#1209170c'],
+    [35, '#12091715'],
+    [30, '#12091724'],
+    [25, '#12091736'],
+  ] as const) {
+    c.lineWidth = width * g.size
+    c.strokeStyle = color
+    c.stroke()
+  }
   c.translate(m.x, m.y)
   c.rotate(m.angle)
   c.scale(g.size, g.size)
   c.globalCompositeOperation = 'lighter'
-  const hot = m.boosting || g.heat
+  const power = g.drive.pressure
   if (m.y > 0) {
     const light = c.createLinearGradient(14, 0, 128, 0)
     light.addColorStop(0, '#ffae5377')
@@ -152,8 +159,8 @@ export function workLight(c: C, g: Game) {
     c.lineTo(12, 10)
     c.fill()
   }
-  c.globalAlpha = hot ? 0.78 : 0.42
-  halo(c, 11, 0, hot ? 85 : 55, '#ff721d')
+  c.globalAlpha = 0.42 + 0.36 * power
+  halo(c, 11, 0, 55 + 30 * power, '#ff721d')
   c.restore()
 }
 export function finishFrame(c: C, g: Game) {

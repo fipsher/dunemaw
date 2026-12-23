@@ -6,11 +6,16 @@ export function sheet(name: string) {
 }
 export const geologyArt = sheet('geology'),
   cavernArt = sheet('caverns')
-const fauna = sheet('fauna'),
+const crusher = sheet('crusher'),
+  fauna = sheet('fauna'),
   fleet = sheet('fleet'),
   borers = sheet('borers')
 type Frame = [HTMLImageElement, number, number, number, number]
 const frames = {
+  cutter: [crusher, 4, 10, 633, 554],
+  jacket: [crusher, 655, 105, 577, 431],
+  engine: [crusher, 16, 714, 587, 429],
+  nozzle: [crusher, 638, 714, 606, 430],
   goat: [fauna, 43, 9, 546, 577],
   bird: [fauna, 651, 210, 661, 205],
   bug: [fauna, 10, 667, 589, 491],
@@ -25,19 +30,30 @@ const frames = {
   guardian: [borers, 606, 745, 648, 379],
 } satisfies Record<string, Frame>
 type Name = keyof typeof frames
-const sprites = new Map<Name, HTMLCanvasElement>()
+const sprites = new Map<string, HTMLCanvasElement>()
 // Downsample once with high quality filtering to keep fine features legible at phone scale.
-export function sprite(key: Name) {
-  const ready = sprites.get(key)
+export function sprite(key: Name, pixels = 0) {
+  const id = pixels ? key + pixels : key
+  const ready = sprites.get(id)
   if (ready) return ready
   const [img, x, y, w, h] = frames[key]
   if (!img.naturalWidth) return
   const tile = document.createElement('canvas')
-  tile.width = key === 'factory' ? 320 : ['goat', 'bird', 'bug'].includes(key) ? 88 : 192
+  tile.width =
+    pixels ||
+    (img === crusher
+      ? key === 'cutter'
+        ? 512
+        : 320
+      : key === 'factory'
+        ? 320
+        : ['goat', 'bird', 'bug'].includes(key)
+          ? 88
+          : 192)
   tile.height = Math.round((tile.width * h) / w)
   const c = tile.getContext('2d')!
   c.imageSmoothingQuality = 'high'
   c.drawImage(img, x, y, w, h, 0, 0, tile.width, tile.height)
-  sprites.set(key, tile)
+  sprites.set(id, tile)
   return tile
 }

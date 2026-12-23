@@ -17,6 +17,17 @@ function createMixer() {
   filter.frequency.value = 200
   motor.connect(filter).connect(drive)
   motor.start()
+  // Separate low shaft drone and gear mesh. The upper partial carries on phone speakers.
+  const shaft = ctx.createOscillator(),
+    gear = ctx.createOscillator(),
+    mesh = ctx.createGain()
+  shaft.type = 'triangle'
+  shaft.connect(drive)
+  shaft.start()
+  gear.type = 'sine'
+  mesh.gain.value = 0.12
+  gear.connect(mesh).connect(drive)
+  gear.start()
   const buffer = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate),
     samples = buffer.getChannelData(0)
   for (let i = 0; i < samples.length; i++) samples[i] = Math.random() * 2 - 1
@@ -53,7 +64,8 @@ function createMixer() {
       src.stop(t + duration)
     }
   }
-  let last: Game | undefined,
+  let impact = 0,
+    last: Game | undefined,
     boost = false,
     air = false,
     kills = 0,
@@ -68,6 +80,7 @@ function createMixer() {
       t = ctx.currentTime
     if (last !== g) {
       last = g
+      impact = 0
       boost = false
       air = false
       kills = gems = flash = heavy = 0
@@ -77,7 +90,21 @@ function createMixer() {
     }
     const flying = m.y < 0
     drive.gain.setTargetAtTime(flying ? 0.038 : m.boosting ? 0.16 : 0.092, t, 0.055)
-    motor.frequency.setTargetAtTime(33 + Math.min(420, m.speed) * 0.135 + (m.boosting ? 26 : 0), t, 0.08)
+    const { rpm, pressure, load } = g.drive
+    const base = 34 + 0.235 * rpm
+    shaft.frequency.setTargetAtTime(base, t, 0.06)
+    motor.frequency.setTargetAtTime(base * 1.52, t, 0.07)
+    gear.frequency.setTargetAtTime(base * 3.03, t, 0.045)
+    mesh.gain.setTargetAtTime(0.08 + 0.13 * pressure + 0.15 * load, t, 0.035)
+    filter.frequency.setTargetAtTime(155 + rpm * 1.2 + load * 130, t, 0.06)
+    if (impact !== g.drive.impact) {
+      impact = g.drive.impact
+      const power = g.drive.strength
+      note(102, 37, 0.4 * power, 0.32)
+      note(1500, 110, 0.37 * power, 0.21, true)
+      note(286, 124, 0.085 * power, 0.14, false, 0.056)
+      note(208, 102, 0.044 * power, 0.11, false, 0.114)
+    }
     earth.frequency.setTargetAtTime(flying ? 1400 : m.boosting ? 780 : 330, t, 0.05)
     if (m.boosting && !boost) {
       note(78, 265, 0.19, 0.38)
