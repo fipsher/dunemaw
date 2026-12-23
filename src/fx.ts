@@ -198,6 +198,29 @@ export function effects(c: C, g: Game) {
   for (const p of g.explosions) {
     const u = p.life / 0.42,
       r = 12 + (1 - u) * 57
+    if (!save.reduce) {
+      // A sharp pressure rim outruns the fireball. The heavy fragments fall behind.
+      c.globalAlpha = u * u * 0.9
+      c.lineWidth = u * 3
+      c.strokeStyle = '#ffdc8a'
+      c.beginPath()
+      c.arc(p.x, p.y, r * 1.35, 0, Math.PI * 2)
+      c.stroke()
+      for (let j = 0; j < 11; j++) {
+        const a = j * 2.4 + p.x,
+          dist = r * (0.81 + 0.35 * Math.sin(13 * j))
+        const x = p.x + Math.cos(a) * dist,
+          y = p.y + Math.sin(a) * dist - 36 * (1 - u) + 41 * (1 - u) ** 2
+        c.save()
+        c.translate(x, y)
+        c.rotate(a + u * 6)
+        c.fillStyle = '#372026'
+        c.fillRect(-3, -2, 7, 5)
+        c.fillStyle = '#ffac2b'
+        c.fillRect(-3, -2, 7, 1.3)
+        c.restore()
+      }
+    }
     const f = c.createRadialGradient(p.x, p.y, 0, p.x, p.y, r)
     f.addColorStop(0, '#ffffcd')
     f.addColorStop(0.4, '#ffb300')

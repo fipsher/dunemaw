@@ -781,3 +781,61 @@ p {
     padding: 0 10px;
   }
 }
+.hud .track i {
+  background-image: repeating-linear-gradient(90deg, transparent 0 9px, #10243b73 9px 10px);
+  box-shadow:
+    inset 0 2px 0 #fff6,
+    inset 0 -2px 0 #06223633;
+}
+.hud .vitals {
+  background: linear-gradient(120deg, #0b2031fa, #0a1729db);
+  box-shadow: inset 0 1px #ffffff57;
+}
+#stick {
+  background: radial-gradient(
+    circle,
+    #0c182778 37%,
+    #101b2c44 40%,
+    #101829a3 67%,
+    #ffc25952 69%,
+    #14192588 71%
+  );
+}
+#stick i {
+  background: radial-gradient(circle at 42% 30%, #536578, #172435 66%);
+  border: 2px solid #cfe9f8aa;
+  box-shadow:
+    0 3px 8px #000b,
+    inset 0 0 0 4px #0e1e2f;
+}
+.round {
+  position: relative;
+  background: radial-gradient(circle at 50% 28%, #22435a, #081524 80%);
+  box-shadow:
+    0 0 0 4px #06131dd9,
+    0 5px 12px #000a,
+    inset 0 2px 0 #ffffff66;
+}
+.round.big {
+  background: linear-gradient(#ffeb82, #ffb610 52%, #ed8500);
+  box-shadow:
+    0 0 0 4px #101822,
+    0 4px 14px #000a,
+    inset 0 -5px 0 #99460366;
+}
+.round.dim {
+  background: #102132ed;
+  border-color: #536175;
+}
+.round.dim::before {
+  content: '';
+  position: absolute;
+  inset: -3px;
+  border-radius: 50%;
+  background: conic-gradient(var(--cyan) var(--ready), transparent 0);
+  mask: radial-gradient(farthest-side, transparent calc(100% - 4px), black calc(100% - 3px));
+}
+#boost.dim::before,
+#rage.dim::before {
+  background: conic-gradient(var(--yellow) var(--ready), transparent 0);
+}

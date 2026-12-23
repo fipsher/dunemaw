@@ -90,6 +90,10 @@ try {
   }
   await tap('#pause')
   await tap('#settings')
+  await tap('#sound')
+  assert.equal((await profile()).sound, false)
+  await tap('#sound')
+  assert.equal((await profile()).sound, true)
   await tap('#motion')
   await tap('#back')
   await tap('#resume')

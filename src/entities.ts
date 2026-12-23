@@ -57,6 +57,7 @@ function goat(c: C, t: number, v: number) {
     moving = v > 1
   const stride = moving ? sin(t * 12) : 0
   shadow(c, 0, 10.6, 11)
+
   c.translate(0, moving ? -0.6 - abs(stride) * 2 : 0.1 * sin(t * 4))
   for (const i of [-1, 1])
     for (const j of [-1, 1]) {
@@ -203,6 +204,16 @@ function rock(c: C) {
   poly(c, [15, 32, -4, 18, 17, 7], '#564451')
   poly(c, [-21, -28, 6, -34, -6, -29, -29, -14], '#dec1a9')
   poly(c, [-12, -21, -4, -15, -7, -9, 4, -3, -5, -11, -2, -15], '#392e39')
+  c.save()
+  c.globalCompositeOperation = 'source-atop'
+  for (let i = 0; i < 650; i++) {
+    const x = 34 * sin(i * 73.42),
+      y = 34 * cos(i * 63.53),
+      r = 0.3 + (i % 17) * 0.085
+    c.fillStyle = i % 2 ? '#32203438' : '#fff0c628'
+    c.fillRect(x, y, r * 1.8, r)
+  }
+  c.restore()
 }
 function barrel(c: C) {
   shadow(c, 0, 11, 11)
@@ -314,6 +325,10 @@ export function drawEntity(c: C, e: Entity, t: number): void {
   else if (v < -0.05) c.scale(-1, 1)
   switch (k) {
     case 'goat':
+      c.translate(0, 10)
+      const scale = 0.94 + 0.12 * cos(phase)
+      c.scale(scale, scale)
+      c.translate(0, -10)
       goat(c, t + phase, abs(v))
       break
     case 'bird':
@@ -330,6 +345,11 @@ export function drawEntity(c: C, e: Entity, t: number): void {
       break
     case 'truck':
       stamp(c, k, truck)
+      glow(c, 19, 4, 7, '#ffecac')
+      if (sin(t * 9 + phase) > 0.15) {
+        box(c, 6, -13, 4, 3, 1, '#ffb024')
+        glow(c, 8, -12, 8, '#ff961c')
+      }
       break
     case 'tank':
       stamp(c, k, tank)
@@ -352,10 +372,11 @@ export function drawEntity(c: C, e: Entity, t: number): void {
       stamp(c, k, barrel)
       break
     case 'rock':
+      oval(c, 1, 4, e.r * 1.08, e.r * 1.03, '#1709146e')
       c.rotate(phase)
       c.scale(e.r / 34, e.r / 34)
       stamp(c, k, rock)
-      if (e.y >= 500) {
+      if (layerAt(e.y) >= 3) {
         const ore = ['', '', '', '#ffc270', '#aba1bd', '#56d9ff', '#ff8239', '#ffde81', '#cb8cff'][
           layerAt(e.y)
         ]

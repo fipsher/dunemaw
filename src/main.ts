@@ -1,3 +1,5 @@
+import { unlockSound, soundFrame, silence } from './sound.ts'
+import { workLight, finishFrame } from './lighting.ts'
 import { registerOffline, refreshOffline, checkBuild } from './update.ts'
 import { warning, effects } from './fx.ts'
 import './style.css'
@@ -62,6 +64,7 @@ function clear() {
 }
 function change(name: string, html: string) {
   clear()
+  if (name !== 'game') silence()
   mode = name
   app.innerHTML = html
 }
@@ -277,7 +280,7 @@ function settings() {
     'settings',
     'Settings',
     `<p>Personal best <b>${save.best}</b> · Longest run <b>${clock(save.record)}</b><br>Runs <b>${save.runs}</b> · Bosses defeated <b>${save.bosses}</b></p>
- ${button('motion', 'Reduced motion ' + (save.reduce ? 'on' : 'off'))}${button('guide', 'How to play', 'help')}${button('back', 'Back', 'back', 'action')}`,
+ ${button('sound', 'Sound ' + (save.sound ? 'on' : 'off'))}${button('motion', 'Reduced motion ' + (save.reduce ? 'on' : 'off'))}${button('guide', 'How to play', 'help')}${button('back', 'Back', 'back', 'action')}`,
   )
 }
 function guide() {
@@ -295,6 +298,7 @@ function start() {
   play()
 }
 function play() {
+  unlockSound()
   change(
     'game',
     `<div class="hud"><div class="bar"><section class="vitals">
@@ -472,6 +476,12 @@ app.onclick = (e) => {
       if (mode !== 'settings') returnTo = mode
       guide()
       break
+    case 'sound':
+      save.sound = !save.sound
+      if (save.sound) unlockSound()
+      persist()
+      settings()
+      break
     case 'motion':
       save.reduce = !save.reduce
       persist()
@@ -501,6 +511,7 @@ function move(e: PointerEvent) {
 app.onpointerdown = (e) => {
   if (mode !== 'game') return
   const b = (e.target as HTMLElement).closest('button')
+  unlockSound()
   if (b) {
     if (b.id === 'pause') return
     b.setPointerCapture(e.pointerId)
@@ -547,6 +558,7 @@ window.onkeydown = (e) => {
   if (mode !== 'game') return
   if (!/^(Key[WASDEFQ]|Arrow(Up|Down|Left|Right)|Space)$/.test(e.code)) return
   e.preventDefault()
+  unlockSound()
   keys.add(e.code)
   active = true
   if (e.code === 'KeyE') g.activate(g.build.slots[0])
@@ -614,6 +626,8 @@ function hud() {
           ? Math.floor(g.charge) + '%'
           : Math.ceil(n) + 's'
         : (abilities[k] || (k === 'rage' ? 'Frenzy' : k)).toUpperCase()
+    const total = k === 'boost' ? 3 * g.stats.cooling : k === 'rage' ? 100 : g.skillDuration(k)
+    if (n > 0) b.style.setProperty('--ready', Math.round(100 * Math.max(0, 1 - n / total)) + '%')
     b.classList.toggle('dim', n > 0)
     if (b.lastElementChild!.textContent !== label) b.lastElementChild!.textContent = label
   }
@@ -628,13 +642,14 @@ function render() {
   const m = g.m,
     cam = m.camera,
     shake = save.reduce ? 0 : g.shake
-  const unit = Math.min(cv.height / 450, cv.width / 435) * cam.zoom,
+  const unit = Math.min(cv.height / 376, cv.width / 396) * cam.zoom,
     w = cv.width / unit,
     h = cv.height / unit
   const x = cam.x - w / 2 + shake * (Math.random() - 0.5),
     y = cam.y - h / 2 + shake * (Math.random() - 0.5)
   c.setTransform(unit, 0, 0, unit, -x * unit, -y * unit)
   drawTerrain(c, g, x, y, w, h)
+  workLight(c, g)
   for (const e of g.world.entities) {
     if (e.dead || e.x < x - 100 || e.x > x + w + 100 || e.y < y - 100 || e.y > y + h + 100) continue
     warning(c, e, g)
@@ -648,12 +663,16 @@ function render() {
       const intake = g.intake < req.intake
       const col = intake || boost < need ? '#ff6861' : now < need || e.kind === 'mole' ? '#ffdc50' : '#7effaa'
       const label = e.boss ? e.hp + ' HP' : intake ? req.intake + 'm' : (rock ? 'D' : 'C') + Math.ceil(need)
-      c.fillStyle = '#192532'
-      c.fillRect(e.x - 16, e.y - e.r - 18, 32, 14)
-      c.font = 'bold 10px sans-serif'
+      c.fillStyle = '#0a1422e6'
+      c.beginPath()
+      c.roundRect(e.x - 16, e.y - e.r - 20, 32, 15, 3)
+      c.fill()
+      c.fillStyle = col
+      c.fillRect(e.x - 10, e.y - e.r - 6, 20, 1)
+      c.font = '800 11px "Barlow Condensed",sans-serif'
       c.textAlign = 'center'
       c.fillStyle = col
-      c.fillText(label, e.x, e.y - e.r - 7)
+      c.fillText(label, e.x, e.y - e.r - 9)
     }
   }
   c.save()
@@ -663,6 +682,25 @@ function render() {
   effects(c, g)
   const ring = g.ring
   if (ring.t < 0.4) {
+    if (!save.reduce) {
+      const f = ring.t / 0.4,
+        r = ring.r * Math.sqrt(f)
+      c.save()
+      c.globalAlpha = (1 - f) * 0.75
+      const wave = c.createRadialGradient(ring.x, ring.y, 0, ring.x, ring.y, Math.max(1, r))
+      wave.addColorStop(0, '#7deaff00')
+      wave.addColorStop(0.76, '#7deaff0c')
+      wave.addColorStop(1, '#81ffffa1')
+      c.fillStyle = wave
+      c.fillRect(ring.x - r, ring.y - r, 2 * r, 2 * r)
+      c.setLineDash([6, 8])
+      c.strokeStyle = '#b8ffff'
+      c.lineWidth = 1.6
+      c.beginPath()
+      c.arc(ring.x, ring.y, 0.84 * r, 0, 2 * Math.PI)
+      c.stroke()
+      c.restore()
+    }
     c.beginPath()
     c.arc(ring.x, ring.y, ring.r * Math.sqrt(ring.t / 0.4), 0, Math.PI * 2)
     c.strokeStyle = 'rgba(102,251,231,' + (1 - ring.t / 0.4) + ')'
@@ -672,14 +710,15 @@ function render() {
   for (const p of g.particles) {
     c.save()
     c.translate(p.x, p.y)
-    c.rotate(p.life * 13)
+    c.rotate(Math.atan2(p.vy, p.vx))
     c.fillStyle = p.color
     c.globalAlpha = Math.min(1, p.life * 5)
-    c.fillRect(0, 0, p.s, p.s * 0.65)
+    c.fillRect(0, 0, p.s + Math.min(7, Math.hypot(p.vx, p.vy) * 0.024), p.s * 0.6)
     c.restore()
   }
+  finishFrame(c, g)
   if (g.flash > 0 && !save.reduce) {
-    c.fillStyle = 'rgba(255,60,24,' + g.flash * 0.65 + ')'
+    c.fillStyle = 'rgba(255,60,24,' + g.flash * 0.35 + ')'
     c.fillRect(x, y, w, h)
   }
 }
@@ -721,7 +760,10 @@ function loop(now: number) {
       acc -= 1 / 120
       g.step(1 / 120, cmd)
     }
-    if (active) adapt(dt)
+    if (active) {
+      adapt(dt)
+      soundFrame(g)
+    }
     if (quality > 0.61 || now - lastPaint > 31) {
       render()
       lastPaint = now

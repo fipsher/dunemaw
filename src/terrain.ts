@@ -1,3 +1,4 @@
+import { strataLight, horizon } from './lighting.ts'
 import { layers, layerAt } from './depth.ts'
 import { save, type Game } from './game.ts'
 
@@ -167,10 +168,52 @@ function weather(c: Context, l: number, t: number, w: number, time: number, snow
     rect(c, x, y, r, snow ? r : 2 * r, snow ? '#ffffffdd' : seed > 0.5 ? '#ffcd55' : '#ff652d')
   }
 }
+// Mid-distance ore conveyors scroll independently of both the quarry and the road.
+function conveyor(c: Context, x: number, t: number) {
+  c.save()
+  c.translate(x, 0)
+  const steel = '#604347',
+    lit = '#ba7952'
+  for (const base of [0, 114, 228]) {
+    const h = 46 + base * 0.16
+    for (const sign of [-1, 1]) {
+      poly(c, steel, base + sign * 11, 0, base + sign * 6, -h, base + sign * 3, -h, base + sign * 7, 0)
+      for (let y = 0; y < h - 16; y += 16)
+        poly(c, steel, base + sign * 7, -y, base - sign * 6, -y - 16, base - sign * 6, -y - 14)
+    }
+    rect(c, base - 10, -h, 20, 6, lit)
+    rect(c, base - 8, -h - 4, 16, 6, steel)
+  }
+  c.save()
+  c.translate(-45, -42)
+  c.rotate(-0.159)
+  rect(c, 0, 0, 310, 5, steel)
+  rect(c, 0, -2, 310, 2, lit)
+  rect(c, 0, -10, 310, 1, steel)
+  for (let j = 0; j < 310; j += 12) rect(c, j, -10, 1, 11, steel)
+  for (let j = 0; j < 15; j++) {
+    const dx = (j * 20 + t * 17) % 300
+    poly(c, '#493441', dx, -2, dx + 4, -7, dx + 10, -6, dx + 15, -2)
+  }
+  c.restore()
+  rect(c, 217, -104, 36, 22, steel)
+  rect(c, 214, -106, 42, 3, lit)
+  for (let j = 0; j < 4; j++) rect(c, 221 + j * 7, -101, 5, 6, '#ffd392')
+  rect(c, 247, -117, 2, 12, steel)
+  rect(c, 246, -119, 4, 3, sin(t * 4) > 0 ? '#fff29a' : '#ff4216')
+  for (let j = 0; j < 8; j++) {
+    const f = (t * 0.22 + j / 8) % 1
+    c.fillStyle = 'rgba(78,52,54,' + (1 - f) * 0.45 + ')'
+    c.beginPath()
+    c.arc(231 - 43 * f, -105 - 31 * f + sin(7 * f) * 5, 3 + f * 10, 0, 2 * PI)
+    c.fill()
+  }
+  c.restore()
+}
 function skyline(c: Context, g: Game, l: number, t: number, w: number, h: number) {
   const center = l + w * 0.5
   rect(c, l, t, w, h, '#0e3881')
-  fade(c, l, -710, w, 442, '#0e3881', '#1261ba', '#239ff3')
+  fade(c, l, -710, w, 447, '#0e3881', '#1261ba', '#239ff3')
   tiles(c, l, w, center * 0.83 - 417, -266, 266, 0, 576)
   // Feather the upper edge into the extended sky during tall leaps.
   fade(c, l, -268, w, 62, '#239ff3', '#239ff38a', '#239ff300')
@@ -201,11 +244,21 @@ function skyline(c: Context, g: Game, l: number, t: number, w: number, h: number
     }
     c.restore()
   }
+  const offset = center * 0.43
+  for (let i = floor((l - offset - 320) / 730); i * 730 + offset < l + w + 180; i++) {
+    const x = i * 730 + offset - 145
+    if (zone(floor((x + 1600) / 3200)) !== 0) continue
+    c.save()
+    c.globalAlpha = 0.55
+    conveyor(c, x, time)
+    c.restore()
+  }
   const phase = (g.time * PI) / 68,
     night = sat(0.3 - 0.82 * cos(phase)),
     dusk = (1 - Math.abs(cos(phase))) ** 2
   rect(c, l, t, w, h, 'rgba(226,75,18,' + dusk * 0.43 + ')')
   rect(c, l, t, w, h, 'rgba(15,21,68,' + night * 0.78 + ')')
+  horizon(c, l, t, w, time, night)
   if (night > 0) {
     c.globalAlpha = night
     for (let i = 0; i < 80; i++) {
@@ -414,6 +467,7 @@ function soil(c: Context, l: number, t: number, w: number, b: number) {
     c.restore()
   }
   geology(c, l, t, w, b)
+  strataLight(c, l, t, w, b)
   // Mineral streaks and fractured stones are anchored to the ground.
   for (let i = floor(l / 40) - 1; i * 40 < l + w + 20; i++) {
     const x = i * 40

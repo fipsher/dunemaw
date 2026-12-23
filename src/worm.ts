@@ -268,6 +268,26 @@ export function drawWorm(
     c.scale(r, cos(a) < 0 ? -r : r)
     const marked = i % 3 === 0
     sprite(c, marked ? 'stripe' : 'shell', (ctx) => sleeve(ctx, marked))
+    if (i % 3 === 2) {
+      drum(c, -5, 9, 12.4, 1.4, steel)
+      poly(c, [-6, -6, 2, -6, 3, -4, 3, 5, -6, 6], rubber[2], iron, 0.65)
+      for (let j = 0; j < 3; j++) {
+        c.fillStyle = hot ? '#ffbb35' : '#88eeff'
+        c.fillRect(-5 + j * 2.7, -3, 1.45, 6)
+      }
+    }
+    if (i === points.length - 1) {
+      drum(c, -13, 7, 9, 1.4, steel)
+      drum(c, -17, 5, 7, 1.3, rubber)
+      c.fillStyle = hot ? '#fffcad' : '#ff7510'
+      c.fillRect(-18, -5, 2, 10)
+      if (hot) {
+        const length = 32 + 6 * sin(65 * time)
+        poly(c, [-17, -6, -17, 6, -length - 15, 0], '#ff61109c')
+        poly(c, [-17, -4, -17, 4, -length, 0], '#fff0a2')
+        aura(c, -20, 0, 17, '#ff6300')
+      }
+    }
     if (rig || evolution.includes('Predator') || evolution.includes('Excavator')) {
       const tint = ['#ff842f', '#dceaf8', '#38dafc', '#ff4c29', '#56ebbd', '#bea3ff', '#ff632b', '#65aaff'][
         rig
@@ -298,10 +318,16 @@ export function drawWorm(
   c.translate(p.x, p.y)
   c.rotate(angle)
   c.scale(size, cos(angle) < 0 ? -size : size)
+  c.scale(1.17, 1.17)
   sprite(c, 'head', head)
   if (finishes[0]) {
     poly(c, [-9, -12, -4, -15, 2, -14, 0, -10, -9, -8], finishes[0], iron, 1)
     poly(c, [-9, 12, -4, 15, 2, 14, 0, 10, -9, 8], finishes[0], iron, 1)
+  }
+  for (const side of [-1, 1]) {
+    poly(c, [-10, side * 10, -7, side * 15, 1, side * 16, -1, side * 11], steel[4], iron, 0.6)
+    ellipse(c, -4, side * 13, 2.4, 1.3, '#fffcdb', iron, 0.5)
+    aura(c, -4, side * 13, 5, '#ffce67')
   }
   const speed = frenzy ? 9 : boost ? 6 : 2.2
   rotor(c, phaseAt(c, time, speed), hot, evolution)

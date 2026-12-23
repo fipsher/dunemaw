@@ -524,6 +524,9 @@ export class Game {
       this.blast(175)
     } else this.activate('pulse')
   }
+  skillDuration(id: string) {
+    return (id === 'pulse' && save.rig === 3 ? 6 : cds[id]) * (id === this.ultimate ? 1 : this.stats.cooling)
+  }
   activate(id: string) {
     if (!id || !(id === this.ultimate || this.build.slots.includes(id)) || this.cooldowns[id] > 0 || !cds[id])
       return
@@ -531,8 +534,7 @@ export class Game {
       this.msg('Use charge underground')
       return
     }
-    this.cooldowns[id] =
-      (id === 'pulse' && save.rig === 3 ? 6 : cds[id]) * (id === this.ultimate ? 1 : this.stats.cooling)
+    this.cooldowns[id] = this.skillDuration(id)
     this.msg(abilities[id])
     if (id === 'pulse') {
       this.blast(92 + this.mods[7] * 40 + this.gear.pulse)
@@ -719,7 +721,23 @@ export class Game {
     this.carve()
     if (m.y < 0) this.jumpHeight = Math.max(this.jumpHeight, -m.y)
     if (old < 0 !== m.y < 0) {
-      this.burst(m.x, 0, '#ffb548', 26)
+      this.burst(m.x, 0, '#ffb548', 12)
+      if (!save.reduce) {
+        // Eject earth in two fans. Carry horizontal momentum through the breach.
+        const impulse = Math.min(1.5, Math.abs(m.vy) / 180)
+        for (let i = 0; i < 32 && this.particles.length < 150; i++) {
+          const side = i % 2 ? 1 : -1
+          this.particles.push({
+            x: m.x + side * Math.random() * 15,
+            y: 1,
+            vx: m.vx * 0.26 + side * (30 + Math.random() * 106),
+            vy: -(60 + Math.random() * 138) * (0.55 + impulse * 0.5),
+            life: 0.42 + Math.random() * 0.43,
+            s: 1 + Math.random() * 6,
+            color: ['#73311a', '#ffcd73', '#b55420', '#e08032'][i % 4],
+          })
+        }
+      }
       this.shake = 3
       if (m.y >= 0) {
         const landing = this.t('D8')
