@@ -1009,7 +1009,16 @@ function render() {
       Math.abs(e.y - titan.y) < 110 &&
       Math.hypot(e.x - m.x, e.y - m.y) > 130
     if (behind) c.globalAlpha = 0.44
-    drawEntity(c, e, save.reduce || (e.stunnedUntil ?? 0) > g.time ? 0 : g.time)
+    const predator = g.predators
+    const attack =
+      e === predator.actor && predator.danger
+        ? {
+            angle: Math.atan2(predator.toY - predator.fromY, predator.toX - predator.fromX),
+            brace:
+              predator.phase === 'aim' && !save.reduce ? 1 - (predator.until - g.time) / predator.windup : 0,
+          }
+        : undefined
+    drawEntity(c, e, save.reduce || (e.stunnedUntil ?? 0) > g.time ? 0 : g.time, attack)
     if (behind) c.globalAlpha = 1
     else if (e.stage || e.boss || e.kind === 'rock' || e.kind === 'cell') visible.push(e)
   }

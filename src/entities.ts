@@ -1,4 +1,5 @@
 import { footing, species, giant, anatomy, type Frontier } from './frontier.ts'
+import { gait, foot, type Pose } from './gait.ts'
 import { sprite } from './atlas.ts'
 import { layerAt } from './depth.ts'
 import type { Entity, Kind } from './world'
@@ -54,24 +55,21 @@ function shadow(c: C, x: number, y: number, r: number) {
   oval(c, x, y, r, r * 0.18, '#45191638')
   oval(c, x, y, r * 0.72, r * 0.11, '#3b15184a')
 }
-function ibex(c: C, t: number, v: number, img: HTMLCanvasElement) {
-  const run = v > 23,
-    pace = t * (run ? 16 : 9),
-    stride = Math.min(1, v / 40)
+function ibex(c: C, t: number, p: Pose, img: HTMLCanvasElement) {
+  const pace = p.phase,
+    stride = p.effort
   const lift = stride * Math.max(0, -cos(2 * pace)) * 1.6
   shadow(c, 0, 10.6, 13 - lift)
-  if (stride < 0.03) {
-    c.drawImage(img, -13, -16.5 + sin(2 * t) * 0.22, 26, 28)
-    return
-  }
+  c.lineCap = 'round'
   c.translate(0, -lift)
   // Forelimbs flex backwards at the wrist, rear hocks fold in the opposite direction.
   for (const side of [-1, 1])
     for (const end of [-1, 1]) {
       const cycle = pace + (side < 0 ? PI : 0) + (end < 0 ? 2.45 : 0)
       const hip = end === 1 ? 2 + side : -7.7 + side
-      const hoof = hip + end * 0.8 + sin(cycle) * stride * 5
-      const ground = 10.6 + lift - Math.max(0, cos(cycle)) * stride * 3.4
+      const step = foot(cycle, 19, 3.4)
+      const hoof = hip + end * 0.8 + step.x * stride
+      const ground = 10.6 + lift - step.lift * stride
       const knee = (hip + hoof) * 0.5 - end * (1.1 + stride * Math.max(0, cos(cycle)) * 0.9)
       const coat = side > 0 ? '#ab7648' : '#63412c'
       poly(
@@ -81,7 +79,11 @@ function ibex(c: C, t: number, v: number, img: HTMLCanvasElement) {
         '#372218',
         0.37,
       )
-      poly(c, [hip + 1.3, 1, knee + 0.85, 6, hoof + 0.4, ground, knee + 0.2, 6], side > 0 ? '#f0c894' : '#945b39')
+      poly(
+        c,
+        [hip + 1.3, 1, knee + 0.85, 6, hoof + 0.4, ground, knee + 0.2, 6],
+        side > 0 ? '#f0c894' : '#945b39',
+      )
       poly(
         c,
         [
@@ -97,7 +99,7 @@ function ibex(c: C, t: number, v: number, img: HTMLCanvasElement) {
         ink,
       )
     }
-  c.rotate(0.05 * sin(pace) * stride)
+  c.rotate(0.035 * sin(pace) * stride + 0.008 * sin(t * 2.2))
   c.drawImage(img, 0, 0, img.width, img.height * 0.68, -13, -16.5, 26, 19.04)
 }
 function eagle(c: C, t: number, img: HTMLCanvasElement) {
@@ -125,19 +127,14 @@ function eagle(c: C, t: number, img: HTMLCanvasElement) {
   c.drawImage(img, -15, -4.6, 30, 9.3)
   wing(false)
 }
-function scarab(c: C, t: number, img: HTMLCanvasElement) {
+function scarab(c: C, t: number, img: HTMLCanvasElement, p: Pose) {
+  c.lineCap = 'round'
   shadow(c, 0, 5, 11)
   for (const side of [-1, 1])
     for (let i = -1; i <= 1; i++) {
-      const a = sin(t * 14 + side * 1.57 + i * PI)
-      const x = i * 6 + a * 1.5
-      poly(
-        c,
-        [i * 4, side * 3, x, side * 7, x + i * 4, side * (9 + a), x + 0.8, side * 6.2, i * 4 + 1, side * 3],
-        '#b88c41',
-        '#211922',
-        0.55,
-      )
+      const a = p.effort * sin(p.phase + side * 1.57 + i * PI)
+      const x = i * 6 + a * 3.8
+      limb(c, i * 4, side * 3, x, side * 6.8, x + i * 3, side * (8.4 + a), 0.65, '#d99b42')
     }
   c.save()
   c.beginPath()
@@ -149,8 +146,8 @@ function scarab(c: C, t: number, img: HTMLCanvasElement) {
     c.beginPath()
     c.moveTo(6, side * 1.3)
     c.quadraticCurveTo(9, side * 3, 11, side * (4 + sin(t * 6)))
-    c.strokeStyle = '#ffdc78'
-    c.lineWidth = 0.65
+    c.strokeStyle = '#d79d4f'
+    c.lineWidth = 0.36
     c.stroke()
   }
 }
@@ -218,7 +215,14 @@ function fleetVehicle(c: C, e: Entity, t: number) {
     if (speed > 10) {
       for (let i = 0; i < 5; i++) {
         const f = (t * 2 + i * 0.2) % 1
-        oval(c, -16 - f * 23, ground - 2 - 5 * f, 3 + 6 * f, 1 + 3 * f, 'rgba(215,158,88,' + 0.38 * (1 - f) + ')')
+        oval(
+          c,
+          -16 - f * 23,
+          ground - 2 - 5 * f,
+          3 + 6 * f,
+          1 + 3 * f,
+          'rgba(215,158,88,' + 0.38 * (1 - f) + ')',
+        )
       }
     }
     if (truck) {
@@ -344,7 +348,13 @@ function beetle(c: C, t: number) {
   for (const i of [-1, 1])
     for (let n = -1; n <= 1; n++) {
       const x = n * 5 + sin(t * 12 + n) * 2
-      poly(c, [n * 4, 2 * i, x + 1, 8 * i, x + 3, 9 * i, x, 9 * i, n * 4 - 2, 2 * i], '#46252a', '#e29542', 0.4)
+      poly(
+        c,
+        [n * 4, 2 * i, x + 1, 8 * i, x + 3, 9 * i, x, 9 * i, n * 4 - 2, 2 * i],
+        '#46252a',
+        '#e29542',
+        0.4,
+      )
     }
   oval(c, 6, 0, 4.6, 4.6, ink, '#efaa56')
   oval(c, 7, -1, 1.25, 1.25, '#fffeb3')
@@ -573,43 +583,401 @@ function microbe(c: C, t: number, form: number) {
   oval(c, 0.26, -0.1, 0.29, 0.26, '#fffdae', '#e1ff86', 0.08)
   oval(c, -0.64, -0.64, 0.18, 0.11, '#ffffffaa')
 }
-function burrower(c: C, e: Entity, t: number) {
-  const f = e.form ?? 1,
-    mouse = e.stage === 4
-  const run = sin(t * 16),
-    lift = abs(run) * Math.min(1, abs(e.vx ?? 0) * 0.05)
-  const coat = mouse
-    ? ['#de9946', '#cf7645', '#edb459', '#927073'][f]
-    : ['#68b264', '#b36333', '#d6ae5a', '#539a75'][f]
-  const skin = grad(c, -6, 12, [white, coat, coat, '#624134'])
-  shadow(c, 0, 8, 10)
-  c.translate(0, -lift)
+function limb(
+  c: C,
+  x: number,
+  y: number,
+  kx: number,
+  ky: number,
+  tx: number,
+  ty: number,
+  w: number,
+  color: Paint,
+) {
   c.beginPath()
-  c.moveTo(-4, 1)
-  c.bezierCurveTo(-13, -3, -12, 9 + 3 * run, -18, 2 + run)
-  c.lineWidth = mouse ? 0.9 : 2.8
-  c.strokeStyle = mouse ? '#e1a79a' : coat
+  c.moveTo(x, y)
+  c.lineTo(kx, ky)
+  c.lineTo(tx, ty)
+  c.lineWidth = w + 0.58
+  c.strokeStyle = '#251419'
   c.stroke()
-  for (const i of [-1, 1]) {
-    const a = 4 * i + run * 1.5
-    poly(c, [5 * i - 2, 1, a - 2, 6, a - 3, 8 + lift, a + 3, 8 + lift, a, 6, 5 * i + 2, 1], skin, ink, 0.5)
-  }
-  if (!mouse && f > 1)
-    for (let i = -5; i < 10; i += 3) poly(c, [i, -1, i - 2, -5 - f, i + 3, -1], coat, ink, 0.45)
-  oval(c, -1, 0, 8, mouse ? 6 : 4, skin, ink, 0.55)
-  oval(c, 0, mouse ? 3 : 2, 5.9, mouse ? 2.45 : 1.55, '#fff1c8b3')
-  if (mouse) {
-    const r = f === 2 ? 6 : f === 0 ? 5 : 3.3
-    oval(c, 2, -4 - r * 0.42, 3, r, skin, ink, 0.56)
-    oval(c, 2, -4 - r * 0.42, 1.8, r * 0.73, '#e39e86')
-  } else {
-    for (let i = 0; i < 4; i++) oval(c, -5 + i * 2.35, -1 + (i % 2), 1, 1.4, '#37261f85')
-  }
-  poly(c, [2, -3, 6, -6, 10, -5, 14, -1, 12, 1, 4, 2], skin, ink, 0.5)
-  oval(c, 8, -3.3, 1.8, 1.8, ink, mouse ? '#fed497' : '#ffe142', 0.4)
-  oval(c, 8.5, -4, 0.56, 0.56, white)
-  oval(c, 13.7, -1, 1, 0.85, ink)
+  c.lineWidth = w
+  c.strokeStyle = color
+  c.stroke()
 }
+
+// Back-to-front contraction wave. The head probes ahead while the rear
+// prolegs gather under the abdomen, then the thorax extends.
+function larva(c: C, e: Entity, t: number, p: Pose) {
+  const form = e.form ?? 0
+  const body = ['#f1ae4c', '#ffe1a4', '#da8543', '#a96b48'][form]
+  const wave = p.phase + 0.24 * sin(t * 2.7)
+  const power = 0.22 + 0.78 * p.effort
+  c.scale(0.19, 0.19)
+  c.lineCap = 'round'
+  const shell = grad(c, -9, 16, ['#ffedb9', body, '#9b5224', '#4c251c'])
+  for (let i = 0; i < 8; i++) {
+    const u = i / 7,
+      bend = sin(wave - u * 5)
+    const x = -13 + u * 22 + power * 1.9 * bend
+    const y = 2 - 5 * sin(u * PI) - 1.9 * power * cos(wave - u * 5)
+    const r = 3 + 2.6 * sin(0.32 + u * 2.6)
+    if (i > 2) {
+      const a = wave * 2 + i * PI
+      limb(c, x, y + 2, x + 1, y + 4, x + 2 + power * sin(a), y + 6 + cos(a) * power, 1.05, '#c18245')
+    }
+    oval(c, x, y, 3.55, r, shell, '#652e1c', 0.48)
+    c.beginPath()
+    c.ellipse(x, y, 2.4, r * 0.86, 0, PI * 0.78, PI * 1.33)
+    c.strokeStyle = '#ffedb9ad'
+    c.lineWidth = 0.54
+    c.stroke()
+    oval(c, x - 0.7, y - r * 0.64, 1.18, 0.54, '#fff0bfaf')
+    for (let d = 0; d < 3; d++) oval(c, x - 1.4 + d * 0.91, y + r * 0.48, 0.18, 0.32, '#31180975')
+    oval(c, x + 0.6, y + 0.5, 0.55, 0.72, '#613328')
+    if (i === 7) {
+      c.translate(x + 3, y)
+      c.rotate(0.16 + 0.22 * sin(t * 3))
+      for (const side of [-1, 1]) {
+        const spread = side * (2 + 0.8 * sin(t * 6))
+        limb(c, 2, side, 5, spread, 6, spread * 0.55, 0.85, '#d58b39')
+      }
+      oval(c, 0, 0, 4.2, 4.4, grad(c, -4, 8, ['#ffb34e', '#9e411b', '#451919']), ink, 0.55)
+      oval(c, 1, -1, 1.2, 1.25, '#1c1219', '#f6b25e', 0.36)
+      oval(c, 1.25, -1.45, 0.42, 0.42, white)
+    }
+  }
+}
+
+function burrower(c: C, e: Entity, t: number, p: Pose, brace: number) {
+  const f = e.form ?? 1,
+    mouse = e.stage === 4,
+    phase = p.phase
+  const coat = mouse
+    ? ['#cb894b', '#bb663c', '#d9a061', '#866269'][f]
+    : ['#779347', '#bc5836', '#d39839', '#47867a'][f]
+  const light = mouse ? '#ffdb9c' : '#f1bf66'
+  const run = p.effort
+  const breath = 0.26 * sin(t * 3.4)
+  const rise = mouse ? run * (1.15 - 1.42 * cos(phase - 0.9)) : 0.42 * run * sin(phase * 2)
+  const back = mouse ? -0.4 : 2.55
+  const y = back + breath - rise + brace * 1.6
+  const height = mouse ? 5.7 : 3.25
+  const skin = grad(c, y - height, 2 * height, [light, coat, coat, '#623629', '#382025'])
+  c.lineCap = 'round'
+  shadow(c, 0, 8, 11 - rise)
+  // Tail is a chain with delayed follow-through and a tapered tip.
+  let x = -6,
+    ty = y
+  for (let i = 1; i <= 10; i++) {
+    const v = i / 10
+    const nx = -6 - v * (mouse ? 17 : 20)
+    const ny =
+      y + (mouse ? 5 : 3) * sin(v * 3.2) + v * (1.3 * sin(t * 3 - v * 4) + run * 2.1 * sin(phase - v * 4))
+    c.beginPath()
+    c.moveTo(x, ty)
+    c.lineTo(nx, ny)
+    c.strokeStyle = mouse ? '#d68d78' : i % 3 === 0 ? '#52332b' : coat
+    c.lineWidth = 0.36 + (1 - v) * (mouse ? 1.18 : 4.7)
+    c.stroke()
+    x = nx
+    ty = ny
+  }
+  function legs(far: boolean) {
+    for (const front of [false, true]) {
+      const root = front ? 4 : -5
+      const step = foot(
+        phase + (front ? PI : 0) + (far ? (mouse ? 1.1 : PI) : 0),
+        mouse ? 15 : 13,
+        mouse ? 3.6 : 2.6,
+        mouse ? 0.44 : 0.56,
+      )
+      const toe = root + step.x * run + (far ? -1 : 0) + (front ? 1 : -1)
+      const floor = 8 - step.lift * run - (far ? 0.6 : 0)
+      const joint = root + (front ? -2.4 : 2.25) + step.x * run * 0.38
+      const color = far ? '#63382a' : coat
+      limb(c, root, y + 0.5, joint, (floor + y) / 2 + 0.8, toe, floor - 0.6, front ? 1.24 : 1.75, color)
+      if (!front && mouse) {
+        oval(c, root - 0.5, y + 1.6, 3.2, 3.7, far ? color : skin)
+        c.beginPath()
+        c.ellipse(root - 0.5, y + 1.6, 3.2, 3.7, 0, -0.8, 1.4)
+        c.strokeStyle = '#48292399'
+        c.lineWidth = 0.42
+        c.stroke()
+      }
+      oval(c, toe + 0.85, floor - 0.42, 1.65, 0.53, far ? '#955441' : mouse ? '#ffc194' : light, ink, 0.25)
+      if (!mouse)
+        for (let j = 0; j < 3; j++) {
+          c.beginPath()
+          c.moveTo(toe + 1, floor - 0.6)
+          c.lineTo(toe + 2.7 + j * 0.35, floor - 1 + j * 0.5)
+          c.strokeStyle = light
+          c.lineWidth = 0.32
+          c.stroke()
+        }
+    }
+  }
+  legs(true)
+  c.beginPath()
+  c.moveTo(-10, y + 1)
+  c.bezierCurveTo(-10, y - height * 1.4, -3, y - height * 1.25, 4, y - height * 0.72)
+  c.bezierCurveTo(13, y - 3, 8, y + height, -1, y + height)
+  c.quadraticCurveTo(-9, y + height, -10, y + 1)
+  fill(c, skin, ink, 0.52)
+  oval(c, 0.4, y + height * 0.65, 6, height * 0.32, '#f9d79bbb')
+  if (mouse) {
+    for (let i = 0; i < 18; i++) {
+      const tx = -8 + ((i * 7) % 13),
+        ty = y - 3.1 + ((i * 5) % 9) * 0.39
+      poly(c, [tx, ty, tx + 1.9, ty - 0.53, tx + 0.75, ty + 0.24], i % 2 ? '#5c32263b' : '#fff4c34d')
+    }
+  } else {
+    for (let i = 0; i < 6; i++) {
+      const dx = -8 + i * 2.6
+      if (f > 1) poly(c, [dx, y - 2, dx - 1.4, y - 4.3 - sin(i * 0.6) * 2, dx + 2, y - 2.4], coat, ink, 0.38)
+      oval(c, dx, y - 1 + (i % 2), 1, 0.86, '#3f2a22bb')
+      oval(c, dx + 0.5, y + 0.8, 0.55, 0.45, light)
+    }
+  }
+  legs(false)
+  c.translate(5.5, y - (mouse ? 1.4 : 1) + 0.4 * run * sin(phase + 0.6))
+  c.rotate(0.045 * sin(t * 3.6) - 0.12 * run * cos(phase) + 0.18 * brace)
+  if (mouse) {
+    const len = f === 2 ? 6 : f === 0 ? 4.8 : 3.55
+    for (const far of [true, false]) {
+      c.save()
+      c.translate(far ? 1 : -1.6, -2)
+      c.rotate(-0.43 - run * 0.52 + 0.12 * sin(t * 4.3) + 0.3 * Number(far))
+      oval(c, 0, -len * 0.55, 2.4, len, far ? '#674136' : coat, ink, 0.44)
+      oval(c, 0, -len * 0.55, 1.6, len * 0.72, far ? '#ac6456' : '#eb9e86')
+      c.restore()
+    }
+  }
+  c.beginPath()
+  c.moveTo(-2, -2.5)
+  c.quadraticCurveTo(2, -6.2, 6, -2.6)
+  c.lineTo(10, 0.25)
+  c.quadraticCurveTo(8.7, 3, -1, 3.1)
+  fill(c, grad(c, -4, 7, [light, coat, coat, '#ffdea6']), ink, 0.48)
+  const blink = t % 3.8 > 3.66 ? 0.14 : 1
+  oval(c, 3.5, -1.5, 1.37, 1.44 * blink, ink, mouse ? '#ffc889' : '#ffce60', 0.38)
+  if (blink === 1) oval(c, 3.9, -2, 0.45, 0.45, white)
+  if (mouse) {
+    oval(c, 9.7, 0.1, 0.84, 0.68, ink)
+    for (const dy of [-1.4, 0.8, 2.3]) {
+      c.beginPath()
+      c.moveTo(6, 1)
+      c.lineTo(12, dy + 0.3 * sin(t * 6))
+      c.strokeStyle = '#ffead8c4'
+      c.lineWidth = 0.26
+      c.stroke()
+    }
+  } else {
+    c.beginPath()
+    c.moveTo(4, 1.4)
+    c.lineTo(9.8, 0.85)
+    c.strokeStyle = ink
+    c.lineWidth = 0.46
+    c.stroke()
+    if (t % 2.6 < 0.27) {
+      const reach = 6 * sin((PI * (t % 2.6)) / 0.27)
+      limb(c, 9, 0.85, 9 + reach, 0.9, 10 + reach, 1.4, 0.4, '#ff896f')
+    }
+  }
+}
+// Fixed carapace with independently planted legs. The near and far sets
+// alternate down the thorax, and the last joint lifts during recovery.
+function armored(
+  c: C,
+  e: Entity,
+  p: Pose,
+  t: number,
+  w: number,
+  h: number,
+  img: HTMLCanvasElement,
+  brace: number,
+) {
+  const red = e.kind === 'scorpion'
+  c.scale(w / 100, w / 100)
+  c.lineCap = 'round'
+  const height = (h * 100) / w,
+    floor = height / 2
+  const lift = sin(p.phase * 2) * p.effort * 1.35 + 0.65 * sin(t * 3)
+  const chitin = red ? '#ae4625' : '#237686'
+  const rim = red ? '#ff9155' : '#9ae6dd'
+  const y = floor - (red ? 24 : 29) + lift
+  function legs(far: boolean) {
+    for (let i = 0; i < 4; i++) {
+      const anchor = -29 + i * 10
+      const step = foot(p.phase + (far ? PI : 0) + i * 2.7, red ? 45 : 33, 6)
+      const toe = anchor + (i - 2) * 6 + p.effort * step.x
+      const footY = floor - (far ? 4 : 0) - step.lift * p.effort
+      const knee = anchor + (toe - anchor) * 0.45 + (i - 2) * 3
+      const ky = y + 8 - step.lift * p.effort * 0.42
+      const ankle = toe + (i > 1 ? 2 : 4)
+      const shell = grad(c, y - 2, 24, [rim, chitin, '#48291f', '#140e16'])
+      limb(c, anchor, y, knee, ky, ankle, footY - 6, red ? 3.6 : 5.7, far ? '#492c28' : shell)
+      poly(c, [ankle - 2, footY - 7, toe, footY, ankle + 2, footY - 6], far ? '#35202a' : shell, ink, 0.5)
+      if (!far) {
+        limb(c, anchor, y - 1.6, knee, ky - 1.7, ankle - 1, footY - 7, 0.6, rim)
+        oval(c, knee, ky, 2.4, 2.2, chitin, ink, 0.6)
+        oval(c, knee, ky - 1.2, 1.4, 0.65, rim)
+      }
+    }
+  }
+  legs(true)
+  if (red) {
+    // Curl the stinging segments towards the head during the wind-up.
+    let x = -27,
+      sy = y - 1
+    for (let j = 0; j < 9; j++) {
+      const a =
+        -2.56 +
+        j * (0.465 + brace * 0.035) +
+        0.09 * sin(t * 3 - 0.4 * j) +
+        0.12 * sin(p.phase - j * 0.44) * p.effort
+      const dx = cos(a) * 8,
+        dy = sin(a) * 8
+      c.save()
+      c.translate(x + dx * 0.5, sy + dy * 0.5)
+      c.rotate(a)
+      const r = 6 - j * 0.27
+      oval(c, 0, 0, 6, r, grad(c, -r, 2 * r, ['#f89d68', '#a3341b', '#54181a', '#2e1214']), ink, 1)
+      oval(c, 1, -r * 0.55, 3, 0.8, '#ffc397')
+      if (j === 8) poly(c, [3, -3, 10, 0, 13, 6, 6, 2, 3, 2], '#ffb24c', ink, 1)
+      c.restore()
+      x += dx
+      sy += dy
+    }
+    for (let i = 0; i < 6; i++)
+      oval(
+        c,
+        -26 + i * 7,
+        y - 3 + sin(i * 0.67) * 3,
+        7,
+        6 + i * 0.6,
+        grad(c, y - 11, 19, [rim, chitin, '#41191b']),
+        ink,
+        0.8,
+      )
+  } else {
+    c.drawImage(img, 0, 0, img.width, img.height * 0.53, -50, -floor + lift, 100, height * 0.53)
+  }
+  legs(false)
+  // The atlas provides detailed pincer plates, each hinged at its base.
+  for (const far of [true, false]) {
+    const x = red ? (far ? 0.64 : 0.52) : far ? 0.79 : 0.32
+    const end = far ? 1 : red ? 0.97 : 0.72
+    const top = red ? (far ? 0.45 : 0.687) : far ? 0.25 : 0.41
+    const bottom = red && far ? 0.641 : 1
+    const cx = x * 100 - 50,
+      cy = (top - 0.5) * height
+    c.save()
+    c.translate(cx, cy + lift)
+    if (red && !far) {
+      // Exclude the tip of the other claw from the near pincer.
+      c.beginPath()
+      c.moveTo(0, 0)
+      c.lineTo(22, 0)
+      c.lineTo(45, 8)
+      c.lineTo(45, 26)
+      c.lineTo(0, 26)
+      c.closePath()
+      c.clip()
+    }
+    c.rotate((far ? -1 : 1) * (0.05 * sin(t * 3.4) + brace * 0.24 + 0.09 * sin(p.phase) * p.effort))
+    c.drawImage(
+      img,
+      img.width * x,
+      img.height * top,
+      img.width * (end - x),
+      img.height * (bottom - top),
+      0,
+      0,
+      100 * (end - x),
+      height * (bottom - top),
+    )
+    c.restore()
+  }
+}
+
+function heavyStride(c: C, e: Entity, p: Pose, t: number, w: number, h: number, img: HTMLCanvasElement) {
+  const boar = e.kind === 'boar'
+  c.scale(w / 100, w / 100)
+  const floor = (h * 50) / w,
+    stride = boar ? 47 : 42
+  const lift = abs(sin(p.phase)) * p.effort * (boar ? 4 : 2) + 0.55 * sin(t * 2)
+  c.lineCap = 'round'
+  for (const far of [true, false])
+    for (const front of [true, false]) {
+      const step = foot(p.phase + (far ? PI : 0) + (front ? 0 : PI), stride, boar ? 8 : 6, 0.6)
+      const hip = (front ? (boar ? 11 : 3) : -30) + (far ? 6 : -4)
+      const hoof = hip + step.x * p.effort + (front ? 2 : -2)
+      const knee = (hip + hoof) / 2 + (front ? -3 : 3)
+      const y = floor - step.lift * p.effort - (far ? 3 : 0)
+      const radius = boar ? 4.6 : 7.8
+      const hide = grad(c, 1, floor, [
+        boar ? '#a55d32' : '#97704a',
+        '#442317',
+        boar ? '#824e2b' : '#926343',
+        '#251719',
+      ])
+      limb(c, hip, 3 - lift, knee, y * 0.6, hoof, y - radius * 0.5, radius * 1.7, far ? '#37251d' : hide)
+      if (!far) {
+        oval(c, knee, y * 0.6, radius * 1.1, radius * 0.98, hide, ink, 0.35)
+        if (!boar)
+          poly(
+            c,
+            [
+              knee - radius,
+              y * 0.58,
+              knee - 3,
+              y * 0.4,
+              knee + radius,
+              y * 0.47,
+              knee + radius * 0.8,
+              y * 0.63,
+              knee,
+              y * 0.76,
+            ],
+            grad(c, y * 0.4, y * 0.36, ['#efa147', '#4c322c', '#b36a2d']),
+            ink,
+            0.65,
+          )
+      }
+      const hoofPaint = far ? '#31201c' : grad(c, y - radius, radius, ['#462821', '#a2673f', '#30201d'])
+      oval(c, hoof + 1, y - radius * 0.46, radius * 1.16, radius * 0.53, hoofPaint, '#24181a', 0.6)
+      if (!far)
+        for (const d of [0, 1])
+          oval(
+            c,
+            hoof + radius * (0.12 + d * 0.69),
+            y - radius * 0.32,
+            radius * 0.36,
+            radius * 0.32,
+            boar ? '#271817' : '#dcab5d',
+            ink,
+            0.36,
+          )
+    }
+  c.translate(0, -lift)
+  // Follow the underside of each painted torso so the muzzle, tusks and
+  // belly stay intact as the shoulder moves over the planted leg.
+  c.beginPath()
+  c.moveTo(-50, -floor)
+  c.lineTo(50, -floor)
+  c.lineTo(50, floor)
+  c.lineTo(boar ? 34 : 26, floor * 0.65)
+  c.lineTo(boar ? 26 : 16, floor * 0.42)
+  c.quadraticCurveTo(8, floor * 0.62, -6, floor * 0.48)
+  c.quadraticCurveTo(-14, floor * 0.68, -24, floor * 0.5)
+  c.lineTo(-38, floor * 0.48)
+  c.lineTo(-50, floor * 0.16)
+  c.closePath()
+  c.clip()
+  c.drawImage(img, -50, -floor, 100, 2 * floor)
+}
+
 // Layer silhouette parts over the painted atlas. Size and gait also vary by form.
 function kit(c: C, e: Entity, t: number, w: number, h: number) {
   const f = e.form
@@ -618,8 +986,8 @@ function kit(c: C, e: Entity, t: number, w: number, h: number) {
   c.save()
   c.scale(w / 100, h / 70)
   const color = ['#85faff', '#fff042', '#ff9e34', '#ff623d'][f]
-  if (['boar', 'rhino', 'crab', 'scorpion', 'centipede', 'colossus', 'grub'].includes(k)) {
-    const top = k === 'centipede' ? -10 : k === 'crab' ? -8 : -16
+  if (k === 'centipede' || k === 'colossus') {
+    const top = k === 'centipede' ? -10 : -16
     for (let j = 0; j <= f; j++) {
       const x = -19 + j * 9
       poly(
@@ -645,7 +1013,16 @@ function kit(c: C, e: Entity, t: number, w: number, h: number) {
   }
   c.restore()
 }
-export function drawEntity(c: C, e: Entity, t: number): void {
+const strideLength: Partial<Record<Kind, number>> = {
+  goat: 19,
+  grub: 3.5,
+  bug: 3.2,
+  rhino: 44,
+  crab: 23,
+  boar: 22,
+  bird: 22,
+}
+export function drawEntity(c: C, e: Entity, t: number, attack?: { angle: number; brace: number }): void {
   if (e.dead) return
   const k = e.kind,
     v = e.vx ?? 0,
@@ -658,21 +1035,40 @@ export function drawEntity(c: C, e: Entity, t: number): void {
     if (k === 'train') c.translate(0, 15 * (1 - scale))
     c.scale(scale, scale)
   }
-  if (k === 'mole' || k === 'shot') c.rotate(Math.atan2(e.vy ?? 0, v))
-  else if (v < -0.05) c.scale(-1, 1)
   const scale = e.size ?? 1
+  const crawler = k === 'grub' || k === 'bug'
+  const biological = k === 'scorpion' || strideLength[k] !== undefined
+  const stride = k === 'scorpion' ? (e.stage === 4 ? 15 : e.stage === 5 ? 13 : 14) : (strideLength[k] ?? 22)
+  const pose = biological ? gait(e, t, stride, crawler || !!attack) : undefined
+  if (k === 'mole' || k === 'shot') c.rotate(Math.atan2(e.vy ?? 0, v))
+  else if (attack) {
+    const left = cos(attack.angle) < 0
+    const inclination = Math.asin(sin(attack.angle)) * (left ? -1 : 1)
+    c.rotate(inclination * (k === 'bug' ? 1 : 0.72))
+    if (left) c.scale(-1, 1)
+    c.translate(-e.r * attack.brace * 0.18, 0)
+  } else if (pose) {
+    if ((t ? pose.facing : v) < 0) c.scale(-1, 1)
+    if (crawler) c.rotate(pose.pitch)
+  } else if (v < -0.05 && k !== 'cell') c.scale(-1, 1)
   if (k === 'cell') {
     const a = phase + t * 1.8
     c.scale(scale, scale)
-    c.rotate(a)
+    c.rotate(phase + 0.36 * sin(t * 1.65 + phase))
     microbe(c, a, e.form ?? 0)
+    c.restore()
+    return
+  }
+  if (k === 'grub') {
+    c.scale(scale, scale)
+    larva(c, e, t + phase, pose!)
     c.restore()
     return
   }
   if (k === 'scorpion' && (e.stage === 4 || e.stage === 5)) {
     c.translate(0, 10 - 8 * scale)
     c.scale(scale, scale)
-    burrower(c, e, t + phase)
+    burrower(c, e, t + phase, pose!, attack?.brace ?? 0)
     c.restore()
     return
   }
@@ -692,6 +1088,12 @@ export function drawEntity(c: C, e: Entity, t: number): void {
     if (floor) {
       c.translate(0, floor - h / 2)
       shadow(c, 0, h / 2, w * 0.46)
+      if (art && pose) {
+        if (k === 'scorpion' || k === 'crab') armored(c, e, pose, t + phase, w, h, art, attack?.brace ?? 0)
+        else heavyStride(c, e, pose, t + phase, w, h, art)
+        c.restore()
+        return
+      }
       c.translate(0, h / 2)
       c.scale(1, 1 + beat * 0.013)
       c.translate(0, -h / 2)
@@ -731,8 +1133,8 @@ export function drawEntity(c: C, e: Entity, t: number): void {
       const scale = 1.03 + 0.045 * cos(phase)
       c.scale(scale, scale)
       c.translate(0, -10)
-      const animal = sprite('goat',256)
-      if (animal) ibex(c, t + phase, abs(v), animal)
+      const animal = sprite('goat', 256)
+      if (animal) ibex(c, t + phase, pose!, animal)
       else goat(c, t + phase, abs(v))
       if (e.form === 3) {
         oval(c, 4, -10, 5.2, 5.6, grad(c, -15, 11, [white, '#c18848', '#6a3d22']), ink, 0.4)
@@ -750,10 +1152,11 @@ export function drawEntity(c: C, e: Entity, t: number): void {
         poly(c, [-9, 0, -20, -6, -16, 0, -21, 5], e.form ? '#3e2d2c' : '#243b4d', ink, 0.4)
       break
     case 'bug':
-      const insect = sprite('bug')
-      if (insect) scarab(c, t + phase, insect)
+      const insect = sprite('bug', 192)
+      if (insect) scarab(c, t + phase, insect, pose!)
       else beetle(c, t + phase)
-      if (e.form === 3) for (const d of [-1, 1]) poly(c, [6, d * 2, 15, d * 6, 13, d, 11, d * 3], brown, ink, 0.5)
+      if (e.form === 3)
+        for (const d of [-1, 1]) poly(c, [6, d * 2, 15, d * 6, 13, d, 11, d * 3], brown, ink, 0.5)
       if (e.form === 0) oval(c, -10, 0, 6, 4, '#973a15', ink)
       if (e.form === 2) for (const a of [-4, 0]) box(c, a, -4, 1, 8, 0.5, '#ffb634')
       break
@@ -817,7 +1220,9 @@ export function drawEntity(c: C, e: Entity, t: number): void {
       }
       stamp(c, k, rock)
       if (layerAt(e.y) >= 3) {
-        const ore = ['', '', '', '#ffc270', '#aba1bd', '#56d9ff', '#ff8239', '#ffde81', '#cb8cff'][layerAt(e.y)]
+        const ore = ['', '', '', '#ffc270', '#aba1bd', '#56d9ff', '#ff8239', '#ffde81', '#cb8cff'][
+          layerAt(e.y)
+        ]
         poly(c, [-29, -15, -11, -6, -2, -12, 7, 0, 24, 4, 30, 17, 21, 8, 4, 4, -4, -7, -12, -2], ore)
       }
       break
