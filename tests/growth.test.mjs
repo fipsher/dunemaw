@@ -8,16 +8,16 @@ const dt = 1 / 120
 const straight = { x: 1, y: 0, boost: false }
 const target = (kind, extra = {}) => ({ id: kind, kind, r: 10, x: 0, y: 40, hp: 1, dead: false, ...extra })
 
-test('all stations open with three reachable bugs and a small worm', () => {
+test('all stations open with reachable cells, then insects, then a goat-length worm', () => {
   for (let i = 0; i < layers.length; i++) {
     save.station = i
     const g = new Game(20)
     assert.equal(g.rank, 1)
-    assert.equal(g.size, 0.5)
-    for (let n = 0; n < 150; n++) g.step(dt, straight)
-    assert.ok(g.kills >= 3, 'missed launch nest in ' + layers[i].name)
+    assert.ok(g.size * 138 < 7)
+    for (let n = 0; n < 800; n++) g.step(dt, straight)
+    assert.ok(g.kills >= 2, 'missed launch nest in ' + layers[i].name)
     assert.equal(g.rank, 2)
-    assert.ok(g.size > 0.7)
+    assert.ok(g.size * 151 > 24 && g.size * 151 < 34)
   }
   save.station = 0
 })
@@ -25,7 +25,7 @@ test('survival adds growth only during play and each new run starts small', () =
   const g = new Game(42)
   g.world.step = () => {}
   g.world.entities = []
-  for (let i = 0; i < 13 * 120; i++) g.step(dt, straight)
+  for (let i = 0; i < 26 * 120; i++) g.step(dt, straight)
   assert.equal(g.kills, 0)
   assert.equal(g.rank, 2)
   assert.equal(g.level, 1)

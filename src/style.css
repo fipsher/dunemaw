@@ -851,3 +851,58 @@ p {
 .growth .track {
   height: 6px;
 }
+#titan:not(:empty) {
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  top: max(16vh, calc(env(safe-area-inset-top) + 60px));
+  border-bottom: 2px solid #ff8e52;
+  background: #1b1524eb;
+  padding: 6px 15px;
+  color: #ffcd96;
+  text-transform: uppercase;
+  white-space: nowrap;
+  font: 800 16px 'Barlow Condensed';
+}
+@media (orientation: portrait) {
+  .hud .controls {
+    right: max(6vw, env(safe-area-inset-right));
+    bottom: calc(7dvh + env(safe-area-inset-bottom));
+    gap: 14px;
+  }
+  .hud .round {
+    width: clamp(54px, 16vw, 76px);
+  }
+  .hud .big {
+    width: clamp(74px, 22vw, 104px);
+  }
+  #stick {
+    left: 21vw;
+    top: calc(93dvh - env(safe-area-inset-bottom) - 53px);
+    width: clamp(96px, 29vw, 140px);
+    height: auto;
+    aspect-ratio: 1;
+  }
+  #event {
+    bottom: calc(10dvh + 162px + env(safe-area-inset-bottom));
+    font-size: 13px;
+  }
+  #callout {
+    font-size: clamp(17px, 5.5vw, 25px);
+    top: 22%;
+    max-width: 95vw;
+    white-space: normal;
+    width: max-content;
+  }
+  #titan:not(:empty) {
+    top: calc(102px + env(safe-area-inset-top));
+  }
+  .hud .pts small {
+    font-size: 10px;
+    letter-spacing: 0;
+  }
+  .hud .pts {
+    max-width: calc(100vw - 245px);
+    font-size: 22px;
+  }
+}

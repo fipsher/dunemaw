@@ -1,7 +1,10 @@
+import { giant, tiny, species, type Frontier } from './frontier.ts'
 import { layerAt, layers } from './depth.ts'
 export type Kind =
+  | Frontier
   | 'goat'
   | 'bird'
+  | 'cell'
   | 'bug'
   | 'battery'
   | 'crystal'
@@ -43,9 +46,23 @@ export type Entity = {
 const width = 800
 const biomes = ['Quarry', 'Farmland', 'Foundry', 'Badlands', 'City', 'Glacier', 'Caldera']
 const radii: Record<Kind, number> = {
+  grub: 2.6,
+  scout: 3,
+  scorpion: 12,
+  spider: 12,
+  boar: 18,
+  excavator: 20,
+  crab: 26,
+  hover: 24,
+  rhino: 38,
+  saw: 39,
+  walker: 59,
+  leviathan: 127,
+  colossus: 143,
   goat: 11,
   bird: 10,
-  bug: 10,
+  cell: 1.3,
+  bug: 2.5,
   battery: 11,
   crystal: 9,
   truck: 19,
@@ -94,6 +111,13 @@ function create(id: string, kind: Kind, x: number, y = -radii[kind], tier = 1): 
 
 export class World {
   entities: Entity[] = []
+  rank = 1
+  micro = true
+  titan?: Entity
+  private feeding = false
+  private nextPocket = 1
+  private nextTitan = 8
+  private crossings = 0
   threat = 1
   biome = biomes[0]
   event = ''
@@ -128,6 +152,7 @@ export class World {
 
   // Spawn once per run at the chosen launch station, outside streamed chunks.
   nest(y: number) {
+    this.feeding = true
     this.load(0, y)
     // Keep the first feeding lane clear, including after chunk eviction.
     for (const e of this.entities) {
@@ -136,8 +161,41 @@ export class World {
         this.removed.add(e.id)
       }
     }
+    // A ribbon of cells runs through the first pocket in either direction.
+    for (const side of [-1, 1])
+      for (let i = 0; i < 6; i++) {
+        const cell = this.spawn('cell', side * (8 + i * 9), y)
+        cell.phase = i * 1.7
+        cell.life = 15
+      }
+    for (let i = 0; i < 12; i++) {
+      const angle = i * 2.4
+      const cell = this.spawn('cell', Math.cos(angle) * (14 + i), y + Math.sin(angle) * (19 + i))
+      cell.phase = angle
+      cell.life = 15
+    }
+    // Branches give players who turn away from the straight lane a second route.
+    for (const angle of [
+      Math.PI,
+      Math.PI / 2,
+      Math.PI * 0.25,
+      Math.PI * 0.75,
+      -Math.PI * 0.13,
+      -Math.PI * 0.87,
+    ]) {
+      for (let j = 0; j < 7; j++) {
+        const d = 32 + j * 10
+        const e = this.spawn(
+          j < 3 ? 'cell' : j % 2 ? 'grub' : 'bug',
+          d * Math.cos(angle),
+          y + d * Math.sin(angle),
+        )
+        e.phase = j + angle
+        e.life = 25
+      }
+    }
     for (let i = 0; i < 3; i++) {
-      const bug = this.spawn('bug', 60 + 40 * i, y)
+      const bug = this.spawn(i === 1 ? 'grub' : 'bug', 57 + 21 * i, y)
       bug.phase = i * 2
       bug.life = 24
     }
@@ -221,6 +279,11 @@ export class World {
     const nestX = i === 0 ? 460 : 270 + roll() * 240
     const nestY = i === 0 ? 78 : 135 + roll() * 50
     if (start || i % 2 !== 0) for (let n = 0; n < 3; n++) put('bug', nestX + 36 * n, nestY + 8 * Math.sin(n))
+    put('scout', 310, 60)
+    put(i % 2 ? 'spider' : 'scorpion', 215, 155)
+    put(i % 2 ? 'boar' : 'excavator', 470, i % 5 === 0 ? (i % 2 ? -14 : -15) : 185)
+    put(i % 3 ? 'crab' : 'hover', 470, i % 3 ? 310 : -160)
+    if (!start) put(i % 3 === 0 ? 'walker' : i % 2 ? 'saw' : 'rhino', 640, 395)
     return list.filter((e) => !this.removed.has(e.id))
   }
 
@@ -248,8 +311,15 @@ export class World {
       hazard.cooldown = 2 + roll() * 3
     }
     const den = 210 + roll() * 60
-    for (let n = 0; n < 3; n++) put('bug', den + 34 * n, 400 + 12 * Math.sin(n))
+    for (let n = 0; n < 3; n++)
+      put(n === 0 ? 'scout' : n === 1 ? 'grub' : 'bug', den + 34 * n, 400 + 12 * Math.sin(n))
     if (roll() < (pocket === 7 ? 0.24 : 0.12) * this.cacheMultiplier) put('cache', 590 + roll() * 115, 470)
+    // Separate hunting lanes between the ore seams and the rock shelves.
+    put(col % 2 ? 'scorpion' : 'spider', 330, 110)
+    put(col % 2 ? 'spider' : 'scorpion', 680, 305)
+    put(roll() < 0.5 ? 'boar' : 'excavator', 155, 330)
+    put(roll() < 0.5 ? 'crab' : 'hover', 535, 225)
+    put(pocket >= 3 && (row + col) % 3 === 0 ? 'walker' : roll() < 0.5 ? 'saw' : 'rhino', 490, 575)
     return list.filter((e) => !this.removed.has(e.id))
   }
 
@@ -295,12 +365,14 @@ export class World {
     this.entities.length = 0
     for (const chunk of this.chunks.values())
       for (const e of chunk) {
-        if (e.dead || Math.abs(e.y - y) > 730) continue
+        if (e.dead || (this.rank > 1 && tiny(e.kind)) || Math.abs(e.y - y) > 730) continue
         if (e.kind === 'mine' && e.y < 100 && this.clock < 45) continue
         this.entities.push(e)
       }
     this.guardLayer(x, y)
-    for (const e of this.actors) if (!e.dead) this.entities.push(e)
+    for (const e of this.actors)
+      if (!e.dead && !(this.rank > 1 && tiny(e.kind)) && (this.micro || e.kind !== 'cell'))
+        this.entities.push(e)
   }
 
   blocked(x: number, y: number, boost: boolean, power: number) {
@@ -417,7 +489,7 @@ export class World {
     const dx = x - e.x,
       dy = y - e.y,
       d = Math.hypot(dx, dy)
-    const ready = d < 465 && (e.kind === 'train' ? Math.abs(dy) < 175 : y < 130)
+    const ready = d < 465 && (e.kind === 'train' || species(e.kind) ? Math.abs(dy) < 175 : y < 130)
     e.cooldown = ready ? (e.cooldown ?? 2.3) - dt : 1.75
     e.warn = clamp(1 - e.cooldown, 0, 1)
     if (e.cooldown > 0 || d < 55) return
@@ -427,6 +499,22 @@ export class World {
     shot.life = 2
     e.cooldown = e.boss ? 2.1 : 4.3 - this.threat * 0.35
     e.warn = 0
+  }
+  private crossing(x: number, y: number) {
+    const t = this.titan
+    if (t && (t.dead || y < 1300 || Math.abs(t.y - y) > 650 || Math.abs(t.x - x) > 1300)) {
+      t.dead = true
+      this.titan = undefined
+      this.nextTitan = this.clock + (t.hp <= 0 ? 42 : 16)
+    }
+    if (this.titan || this.clock < this.nextTitan || y < 1300) return
+    const fish = [2, 5, 8].includes(layerAt(y)) !== (this.crossings++ % 2 === 1)
+    const e = this.spawn(fish ? 'leviathan' : 'colossus', x + this.dir * 570, y)
+    e.vx = -this.dir * (fish ? 104 : 80)
+    e.hp = 3
+    e.cooldown = 2.4
+    e.life = 50
+    this.titan = e
   }
   step(dt: number, x: number, y: number, time: number, score: number) {
     this.clock = time
@@ -459,8 +547,32 @@ export class World {
       }
       this.nextMetro = time + 14
     }
+    this.crossing(x, y)
+    // Keep a small pocket within steering distance if the player leaves the nest.
+    if (this.feeding && this.rank === 1 && y >= 0 && time >= this.nextPocket) {
+      this.nextPocket = time + 1
+      const nearby = this.actors.some(
+        (e) =>
+          !e.dead && tiny(e.kind) && (e.kind === 'cell') === this.micro && Math.hypot(e.x - x, e.y - y) < 30,
+      )
+      if (!nearby) {
+        for (let j = 0; j < 8; j++) {
+          const a = (j * Math.PI) / 4
+          const food = this.spawn(
+            this.micro ? 'cell' : j % 2 ? 'grub' : 'bug',
+            x + Math.cos(a) * 20,
+            Math.max(4, y + Math.sin(a) * 20),
+          )
+          food.phase = a
+          food.life = 5
+        }
+      }
+    }
     this.actors = this.actors.filter(
-      (e) => !e.dead && !(e.kind === 'train' && e.life !== undefined && Math.abs(e.x - x) > 2200),
+      (e) =>
+        !e.dead &&
+        !(tiny(e.kind) && (this.rank > 1 || (!this.micro && e.kind === 'cell'))) &&
+        !(e.kind === 'train' && e.life !== undefined && Math.abs(e.x - x) > 2200),
     )
     this.load(x, y)
     for (const e of this.entities) {
@@ -472,9 +584,41 @@ export class World {
         e.dead = true
         continue
       }
+      if (giant(e.kind)) {
+        e.cooldown = Math.max(0, e.cooldown! - dt)
+        if (!e.cooldown) {
+          e.x += e.vx! * dt
+          e.y = e.base! + 12 * Math.sin(time * 1.6)
+          if (Math.abs(e.x - x) > 640 && (e.x - x) * e.vx! > 0) {
+            e.vx = -e.vx!
+            e.base = y
+            e.y = y
+            e.cooldown = 2.4
+          }
+        }
+        continue
+      }
+      if (tiny(e.kind) && e.id.startsWith('@')) {
+        e.y = e.base! + Math.sin(time * 2 + phase) * (e.kind === 'cell' ? 0.65 : 1.8)
+        continue
+      }
+      const spec = species(e.kind)
+      if (spec) {
+        const air = e.kind === 'scout' || e.kind === 'hover'
+        const pace = air ? 1.8 : spec.power ? 0.54 : 1.04
+        const reach = e.kind === 'grub' ? 6 : air ? 70 : 38
+        e.vx = (e.home! + reach * Math.sin(time * pace + phase) - e.x) * 2
+        e.x += e.vx * dt
+        e.y += (e.base! + (air ? 17 : e.kind === 'grub' ? 2 : 0) * Math.sin(time * 3 + phase) - e.y) * dt * 2
+        if (e.kind === 'hover' || e.kind === 'walker') this.fire(e, dt, x, y)
+        continue
+      }
       switch (e.kind) {
         case 'goat':
-          e.vx = dist < 135 ? -Math.sign(dx) * 46 : clamp((e.home! - e.x) * 0.8, -18, 18)
+          e.vx =
+            dist < (this.rank <= 2 ? 56 : 135)
+              ? -Math.sign(dx) * (this.rank <= 2 ? 28 : 46)
+              : clamp((e.home! - e.x) * 0.8, -18, 18)
           e.x = clamp(e.x + e.vx * dt, e.home! - 95, e.home! + 95)
           break
         case 'bird':

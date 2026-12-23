@@ -551,6 +551,35 @@ function tunnels(c: Context, g: Game, l: number, t: number, w: number, b: number
     }
   }
 }
+// Cache the close-up sand at native resolution. Repeating the world-anchored
+// grain tile keeps texture stable even at the opening microscope scale.
+let grains: HTMLCanvasElement | undefined
+function fineSand(c: Context, l: number, t: number, w: number, b: number, size: number) {
+  if (size >= 0.48) return
+  if (!grains) {
+    grains = document.createElement('canvas')
+    grains.width = grains.height = 512
+    const ctx = grains.getContext('2d')!
+    for (let i = 0; i < 16500; i++) {
+      const x = hash(i + 1) * 512,
+        y = hash(i + 30000) * 512,
+        r = 0.55 + hash(i + 60000) ** 5 * 4
+      ctx.fillStyle = '#180b1e6b'
+      ctx.beginPath()
+      ctx.ellipse(x, y, r * 0.68, r * 0.49, i, 0, Math.PI * 2)
+      ctx.fill()
+      ctx.fillStyle = '#ffdda563'
+      ctx.fillRect(x - r * 0.35, y - r * 0.27, r * 0.6, 0.54)
+    }
+  }
+  c.save()
+  c.globalAlpha = Math.min(0.44, (0.48 - size) * 1.2)
+  const tile = 64
+  for (let i = floor(l / tile); i * tile < l + w; i++)
+    for (let j = Math.max(0, floor(t / tile)); j * tile < b; j++)
+      c.drawImage(grains, i * tile, j * tile, tile, tile)
+  c.restore()
+}
 export function drawTerrain(c: Context, g: Game, left: number, top: number, w: number, h: number): void {
   const b = top + h
   c.save()
@@ -561,6 +590,7 @@ export function drawTerrain(c: Context, g: Game, left: number, top: number, w: n
     c.rect(left, 0, w, b)
     c.clip()
     soil(c, left, top, w, b, save.reduce ? 0 : g.time)
+    fineSand(c, left, top, w, b, g.size)
     tunnels(c, g, left, top, w, b)
   }
   c.restore()

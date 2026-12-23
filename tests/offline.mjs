@@ -50,7 +50,7 @@ try {
   await p.reload()
   await badge.getByText('Offline').waitFor({ timeout: 4000 })
   await p.evaluate(async () => {
-    for (const name of ['geology', 'caverns', 'fleet', 'fauna', 'borers', 'horizon', 'crusher']) {
+    for (const name of ['geology', 'caverns', 'fleet', 'fauna', 'borers', 'horizon', 'crusher', 'frontier']) {
       const img = new Image()
       img.src = './art/' + name + '.webp'
       await img.decode()

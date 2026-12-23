@@ -6,12 +6,25 @@ export function sheet(name: string) {
 }
 export const geologyArt = sheet('geology'),
   cavernArt = sheet('caverns')
-const crusher = sheet('crusher'),
+const frontier = sheet('frontier'),
+  crusher = sheet('crusher'),
   fauna = sheet('fauna'),
   fleet = sheet('fleet'),
   borers = sheet('borers')
 type Frame = [HTMLImageElement, number, number, number, number]
 const frames = {
+  grub: [frontier, 18, 57, 373, 220],
+  scorpion: [frontier, 412, 12, 409, 295],
+  crab: [frontier, 834, 44, 414, 240],
+  boar: [frontier, 6, 320, 405, 250],
+  rhino: [frontier, 414, 320, 412, 250],
+  leviathan: [frontier, 832, 335, 422, 229],
+  scout: [frontier, 3, 601, 390, 244],
+  spider: [frontier, 407, 591, 393, 271],
+  excavator: [frontier, 828, 605, 426, 245],
+  hover: [frontier, 0, 939, 401, 212],
+  saw: [frontier, 403, 915, 427, 264],
+  walker: [frontier, 831, 879, 423, 330],
   cutter: [crusher, 4, 10, 633, 554],
   jacket: [crusher, 655, 105, 577, 431],
   engine: [crusher, 16, 714, 587, 429],

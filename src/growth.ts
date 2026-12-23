@@ -1,14 +1,15 @@
+import { species } from './frontier.ts'
 import type { Entity, Kind } from './world.ts'
 
 // Mass is local to a run. The same thresholds drive target locks, body scale
 // and the HUD, independently of draft XP and permanent worm levels.
 export const stages = [
-  { mass: 0, scale: 0.5, short: 'Bugs', prey: 'Bugs' },
-  { mass: 3, scale: 0.74, short: 'Wildlife', prey: 'Birds & goats' },
-  { mass: 12, scale: 1, short: 'Trucks', prey: 'Trucks' },
-  { mass: 32, scale: 1.16, short: 'Helis', prey: 'Helicopters' },
-  { mass: 72, scale: 1.42, short: 'Armor', prey: 'Tanks & trains' },
-  { mass: 145, scale: 1.75, short: 'Giants', prey: 'Factories & bosses' },
+  { mass: 0, scale: 0.048, force: 1, short: 'Bugs', prey: 'Cells, bugs & scouts' },
+  { mass: 3, scale: 0.18, force: 1, short: 'Wildlife', prey: 'Wildlife & survey bots' },
+  { mass: 12, scale: 0.34, force: 1, short: 'Trucks', prey: 'Boars, trucks & diggers' },
+  { mass: 32, scale: 0.56, force: 1.16, short: 'Helis', prey: 'Crabs, helis & hovercraft' },
+  { mass: 72, scale: 0.92, force: 1.42, short: 'Armor', prey: 'Rhinos, saws & armor' },
+  { mass: 145, scale: 1.75, force: 1.75, short: 'Giants', prey: 'Walkers, factories & titans' },
 ] as const
 const thresholds: Partial<Record<Kind, number>> = {
   bird: 2,
@@ -21,7 +22,7 @@ const thresholds: Partial<Record<Kind, number>> = {
   factory: 6,
 }
 export function requiredSize(o: Entity) {
-  return o.guardian ? 5 : o.boss ? 6 : (thresholds[o.kind] ?? 1)
+  return o.guardian ? 5 : o.boss ? 6 : (species(o.kind)?.rank ?? thresholds[o.kind] ?? 1)
 }
 export function stageAt(mass: number) {
   let rank = 1

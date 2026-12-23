@@ -6,7 +6,7 @@
 
 Pushes to main run the simulation tests and deploy the production build to GitHub Pages.
 
-A local single-player game for landscape phones and desktop browsers. Steer an industrial sandworm, throw it out of the ground, eat wildlife, smash vehicles, and recover crystals for the garage.
+A local single-player game for portrait phones and desktop browsers. Steer an industrial sandworm, throw it out of the ground, eat wildlife, smash vehicles, and recover crystals for the garage.
 
 ## Play
 

@@ -173,7 +173,7 @@ export function effects(c: C, g: Game) {
         c.arc(
           ex - m.vx * u * 0.28,
           ey - 23 * u - m.vy * u * 0.16 + Math.sin(j) * 2,
-          2 + u * 5,
+          (2 + u * 5) * Math.min(1, g.size * 2),
           0,
           Math.PI * 2,
         )
@@ -246,8 +246,13 @@ export function effects(c: C, g: Game) {
   c.fillStyle = '#ffef94'
   for (const p of g.popups) {
     c.globalAlpha = Math.min(1, p.life * 5)
-    c.strokeText(p.msg, p.x, p.y - 17)
-    c.fillText(p.msg, p.x, p.y - 17)
+    c.save()
+    c.translate(p.x, p.y)
+    const scale = Math.min(1, 2.6 * g.size)
+    c.scale(scale, scale)
+    c.strokeText(p.msg, 0, -17)
+    c.fillText(p.msg, 0, -17)
+    c.restore()
   }
   c.restore()
 }

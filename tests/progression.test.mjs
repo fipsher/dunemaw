@@ -18,7 +18,12 @@ test('starter battery routes end and hunting drafts spread out', () => {
     const g = new Game(20),
       times = []
     for (let i = 0; i < 120 * 100 && g.armor > 0; i++) {
-      g.step(1 / 120, { x: 1, y: Math.max(-1, Math.min(1, (y - g.m.y) * 0.03)), boost: false })
+      // Follow the opening feeding lane before choosing a hunting route.
+      g.step(1 / 120, {
+        x: 1,
+        y: g.rank === 1 ? 0 : Math.max(-1, Math.min(1, (y - g.m.y) * 0.03)),
+        boost: false,
+      })
       if (g.draft.length) {
         times.push(g.time)
         g.choose(g.draft[0])

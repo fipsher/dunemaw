@@ -1,3 +1,4 @@
+import { giant, tiny, species, anatomy } from './frontier.ts'
 import { stages, requiredSize, stageAt, growthProgress } from './growth.ts'
 import { Drive } from './drive.ts'
 import { Motion } from './motion.ts'
@@ -37,9 +38,33 @@ export type Particle = {
   s: number
 }
 export type Control = { x: number; y: number; boost: boolean }
-const food = new Set<Kind>(['goat', 'bird', 'bug'])
+const food = new Set<Kind>([
+  'goat',
+  'bird',
+  'bug',
+  'grub',
+  'scout',
+  'boar',
+  'crab',
+  'rhino',
+  'leviathan',
+  'colossus',
+  'scorpion',
+])
 const hazards = new Set<Kind>(['shot', 'mine'])
-const machines = new Set<Kind>(['truck', 'heli', 'train', 'tank', 'factory', 'mole'])
+const machines = new Set<Kind>([
+  'truck',
+  'heli',
+  'train',
+  'tank',
+  'factory',
+  'mole',
+  'spider',
+  'hover',
+  'walker',
+  'saw',
+  'excavator',
+])
 const pickups = new Set<Kind>(['battery', 'cache', 'crystal'])
 const distance = (a: { x: number; y: number }, b: { x: number; y: number }) =>
   Math.hypot(a.x - b.x, a.y - b.y)
@@ -149,6 +174,7 @@ export class Game {
     this.layerIndex = save.station
     this.lastY = layers[save.station].depth + (save.station ? 28 : 40)
     this.m.teleport(0, this.lastY)
+    this.m.speed = this.m.vx = 15
     this.deep = this.lastY
     this.drones = Array.from({ length: this.t('E15') }, () => ({ x: 0, y: this.lastY, returns: 0 }))
     this.world.nest(this.lastY)
@@ -157,6 +183,7 @@ export class Game {
   get goal() {
     return runGoal(this.level)
   }
+  encounterView = 0
   mass = 0
   private bodyScale: number = stages[0].scale
   get rank() {
@@ -169,8 +196,10 @@ export class Game {
     return growthProgress(this.mass, this.rank)
   }
   private grow(amount: number) {
-    const was = this.rank
+    const was = this.rank,
+      wasMicro = this.micro
     this.mass = Math.min(stages[stages.length - 1].mass, this.mass + amount)
+    if (wasMicro && !this.micro) this.msg('Bugs unlocked')
     if (this.rank > was) {
       this.msg('Size ' + this.rank + ' · ' + stages[this.rank - 1].prey)
       this.burst(this.m.x, this.m.y, '#78ffc9', 12)
@@ -179,10 +208,21 @@ export class Game {
   get naturalSize() {
     const rank = this.rank,
       start = stages[rank - 1].scale
+    if (rank === 1) return start + 0.025 * Math.min(1, this.mass) + 0.012 * Math.max(0, this.mass - 1)
+    if (rank === 2) return start + 0.055 * this.progress
     return start + ((stages[rank]?.scale ?? start) - start) * this.progress
   }
+  get micro() {
+    return this.mass < 1
+  }
+  // Keep the combat curve independent of the close-up camera and physical length.
+  private get forceScale() {
+    const rank = this.rank,
+      start = stages[rank - 1].force
+    return start + ((stages[rank]?.force ?? start) - start) * this.progress
+  }
   get intake() {
-    return Math.max(1, this.naturalSize) * this.intakeBonus
+    return this.forceScale * this.intakeBonus
   }
 
   private get intakeBonus() {
@@ -217,7 +257,7 @@ export class Game {
   get crush() {
     return (
       this.stats.crush *
-      Math.max(1, this.naturalSize ** 2) *
+      this.forceScale ** 2 *
       (1 + 0.4 * this.mods[14] + (this.on('E12') ? 0.5 : 0)) *
       (this.on('D18') || this.on('D12') ? 3 : 1)
     )
@@ -319,7 +359,7 @@ export class Game {
   burst(x: number, y: number, color: string, count = 12) {
     for (let i = 0; i < count && this.particles.length < 150; i++) {
       const a = Math.random() * 6.28,
-        s = 30 + Math.random() * 165
+        s = (30 + Math.random() * 165) * Math.min(1, this.size * 2)
       this.particles.push({
         x,
         y,
@@ -409,6 +449,12 @@ export class Game {
       this.earn(150, 25)
       this.msg('Event complete  +4 ◆')
     }
+    if (o.kind === 'cell') {
+      this.grow(0.14)
+      this.fuel(0.5)
+      this.score += 1
+      return
+    }
     if (o.kind === 'shot' || o.kind === 'vent') return
     if (o.kind === 'crystal') {
       this.scrap += 2
@@ -449,8 +495,15 @@ export class Game {
     this.killBuffs()
     const eat = food.has(o.kind),
       big = machines.has(o.kind)
-    if (eat || big) this.grow(o.kind === 'bug' ? 1 : eat ? 1.6 : requiredSize(o))
-    const reward = eat ? 2 : big ? 10 : 4
+    if (eat || big) this.grow(tiny(o.kind) ? 1 : eat ? Math.max(1.6, requiredSize(o) * 0.8) : requiredSize(o))
+    if (giant(o.kind)) {
+      this.grant(15)
+      this.earn(750, 75)
+      this.repair(40)
+      this.crate(o.y, 3)
+      this.msg(anatomy(o).name + ' down · +15 ◆')
+    }
+    const reward = giant(o.kind) ? 50 : eat ? 2 : big ? 10 : 4
     const pts = reward * 5 * Math.min(10, this.combo) * (this.frenzy > 0 ? 2 : 1)
     this.scrap += reward * (1 + this.gear.yield) * (1 + Math.log2(layers[this.layerIndex].reward) * 0.6)
     this.score += pts
@@ -490,7 +543,7 @@ export class Game {
         this.msg(item.name)
       }
     }
-    if (eat) this.fuel(4 * (1 + this.mods[4] * 0.3))
+    if (eat) this.fuel((giant(o.kind) ? 40 : Math.max(4, requiredSize(o) * 2)) * (1 + this.mods[4] * 0.3))
     this.charge = Math.min(100, this.charge + reward * 1.6)
     this.shake = Math.max(this.shake, big ? 5 : 1.5)
     if (o.boss) {
@@ -586,7 +639,7 @@ export class Game {
     this.timer[id] = this.time + ({ D12: 0.8, E12: 6, X7: 10, D18: 8, X18: 10 }[id] ?? 0)
   }
   blast(r: number) {
-    this.area(this.m.x, this.m.y, r, this.power() * 1.3, 1)
+    this.area(this.m.x, this.m.y, this.rank === 1 ? r * 0.25 : r, this.power() * 1.3, 1)
   }
   private area(x: number, y: number, r: number, power: number, gen: number, drilling = false) {
     this.shake = 6
@@ -604,6 +657,8 @@ export class Game {
   }
   requirements(o: Entity) {
     const k = o.kind
+    const spec = species(k)
+    if (spec) return { power: spec.power * (1 - this.t('D5') * 0.07), intake: 0 }
     const crunch =
       k === 'truck'
         ? 14
@@ -634,6 +689,7 @@ export class Game {
   }
   private hit(o: Entity, power: number, gen = 0) {
     if (o.dead || (o.guard ?? 0) > this.time || (this.attackClock.get(o) ?? 0) > this.time) return
+    if (giant(o.kind) || (tiny(o.kind) && (this.rank > 1 || this.micro !== (o.kind === 'cell')))) return
     const needed = requiredSize(o)
     if (this.rank < needed) {
       if (!gen) {
@@ -696,7 +752,7 @@ export class Game {
   }
   private carve() {
     const { x, y } = this.m
-    if (Math.hypot(x - this.lastX, y - this.lastY) < 5) return
+    if (Math.hypot(x - this.lastX, y - this.lastY) < Math.min(5, 8 * this.size)) return
     if (y > -24 * this.size) {
       const key = Math.floor(x / 512)
       let list = this.trails.get(key)
@@ -753,8 +809,15 @@ export class Game {
       {
         size: this.size,
         segments: this.segments,
-        turn: this.stats.turn + 0.2 * (this.mods[1] + this.mods[11]),
-        speed: Math.min(3, speed) * resistance * (this.on('X18') && old >= 0 ? 2 : 1),
+        turn:
+          (this.stats.turn + 0.2 * (this.mods[1] + this.mods[11])) * Math.min(1, Math.sqrt(this.size) * 1.6),
+        speed:
+          (this.on('X18')
+            ? 1
+            : Math.min(1, this.rank === 1 ? 0.018 + this.bodyScale * 1.65 : 0.05 + this.bodyScale * 2.65)) *
+          Math.min(3, speed) *
+          resistance *
+          (this.on('X18') && old >= 0 ? 2 : 1),
         free: this.frenzy > 0 || this.on('D18'),
         energy: this.energy,
         deep: true,
@@ -833,7 +896,7 @@ export class Game {
     const m = this.m,
       perfect = this.perfect > this.time
     const base =
-      (this.noDrain > this.time ? 0 : 3.5 + 4.5 * Math.max(0, this.naturalSize - 1)) *
+      (this.noDrain > this.time ? 0 : 3.5 + 4.5 * (this.forceScale - 1)) *
       (m.boosting ? 1 : 1 - 0.05 * this.t('E1'))
     const extra = perfect ? 0 : this.layerIndex * 0.48
     const boost = m.boosting && !perfect && this.frenzy <= 0 && !this.on('D18') ? 8 : 0
@@ -869,9 +932,34 @@ export class Game {
       this.msg('Singularity')
     }
   }
+  private titanContact(o: Entity, reach: number) {
+    if (o.cooldown || (o.guard ?? 0) > this.time) return
+    const m = this.m,
+      a = anatomy(o)
+    const core = Math.hypot(m.x - a.x, m.y - a.y) < reach + 29
+    if (core && this.rank === 6 && m.boosting) {
+      this.drive.strike(1.45, m.angle)
+      const direction = o.vx!
+      this.consume(o)
+      o.vx = direction
+      this.burst(a.x, a.y, '#ffb34e', 24)
+      this.shake = 9
+      return
+    }
+    // A well aimed boost can pass through the shell to reach the core.
+    if (this.rank === 6 && m.boosting) {
+      const dx = a.x - m.x,
+        dy = a.y - m.y
+      if (dx * m.vx + dy * m.vy > 0 && Math.abs(dx * m.vy - dy * m.vx) < (reach + 29) * m.speed) return
+    }
+    if (((m.x - o.x) / (a.width * 0.46)) ** 2 + ((m.y - o.y) / (a.height * 0.4)) ** 2 < 1 && !this.immune) {
+      this.damage(16, 'titan')
+      this.msg(this.rank < 6 ? 'Size 6 needed · Dodge!' : 'Boost into the core')
+    }
+  }
   private contacts(dt: number) {
     const m = this.m
-    const reach = 18 * this.size + this.mods[2] * 2 + this.gear.reach
+    const reach = 21 * this.size + this.mods[2] * 2 + this.gear.reach
     let hot = false
     for (const [i, d] of this.drones.entries()) {
       const a = this.time * 2 + (i * 6.28) / this.drones.length
@@ -879,7 +967,17 @@ export class Game {
       d.y = m.y + 50 * Math.sin(a)
     }
     for (const o of this.world.entities) {
-      if (o.dead || (o.guard ?? 0) > this.time || Math.abs(o.x - m.x) > 480) continue
+      if (
+        o.dead ||
+        (o.guard ?? 0) > this.time ||
+        Math.abs(o.x - m.x) > 480 ||
+        (this.rank > 1 && tiny(o.kind))
+      )
+        continue
+      if (giant(o.kind)) {
+        this.titanContact(o, reach)
+        continue
+      }
       const dist = distance(m, o)
       if (o.kind === 'vent') {
         if (dist < 15 + o.r) {
@@ -908,7 +1006,11 @@ export class Game {
         }
       }
       const hit = o.r + (o.kind === 'rock' ? 11 : reach)
-      const range = this.pull > this.time ? 300 : Math.max(this.on('X18') ? 100 : 0, this.mods[9] * 100)
+      if (tiny(o.kind) && this.micro !== (o.kind === 'cell')) continue
+      const range =
+        this.pull > this.time
+          ? 300
+          : Math.max(this.on('X18') ? 100 : 0, this.mods[9] * 100, tiny(o.kind) ? (this.micro ? 2 : 4) : 0)
       const magnet =
         o.kind === 'battery' && this.t('E10') < 3
           ? 0
@@ -918,8 +1020,9 @@ export class Game {
         (pickup || food.has(o.kind) || (this.pull > this.time && machines.has(o.kind) && !o.boss)) &&
         dist < hit + (pickup ? magnet : 0) + range
       ) {
-        o.x += (m.x - o.x) * dt * 11
-        o.y += (m.y - o.y) * dt * 11
+        const pull = range > 0 ? Math.min(32, 11 / this.size) : 11
+        o.x += (m.x - o.x) * dt * pull
+        o.y += (m.y - o.y) * dt * pull
       }
       if (dist > hit) {
         if (
@@ -964,7 +1067,13 @@ export class Game {
       p.life -= dt
       const target = this.world.entities.find(
         (o) =>
-          !o.dead && o.kind !== 'vent' && !pickups.has(o.kind) && o.kind !== 'rock' && distance(o, p) < o.r,
+          !o.dead &&
+          !giant(o.kind) &&
+          !(tiny(o.kind) && this.rank > 1) &&
+          o.kind !== 'vent' &&
+          !pickups.has(o.kind) &&
+          o.kind !== 'rock' &&
+          distance(o, p) < o.r,
       )
       if (target) {
         this.hit(target, this.crush * 0.4, 4)
@@ -975,6 +1084,7 @@ export class Game {
   }
   step(dt: number, input: Control) {
     if (this.end || this.draft.length) return
+    if (this.time === 0 && Math.hypot(input.x, input.y) > 0.08) this.m.angle = Math.atan2(input.y, input.x)
     this.time += dt
     this.immune = Math.max(0, this.immune - dt)
     this.window -= dt
@@ -988,8 +1098,11 @@ export class Game {
     if (this.resonanceUntil < this.time) this.resonance = 0
     for (const k of Object.keys(this.cooldowns))
       this.cooldowns[k] = Math.max(0, this.cooldowns[k] - dt * (this.perfect > this.time ? 1.5 : 1))
-    this.grow(dt * 0.24)
+    this.grow(dt * (this.rank === 1 ? 0.12 : 0.24))
     this.bodyScale += (this.naturalSize - this.bodyScale) * (1 - Math.exp(-6 * dt))
+    this.encounterView += ((this.world.titan ? 1 : 0) - this.encounterView) * (1 - Math.exp(-3 * dt))
+    this.world.micro = this.micro
+    this.world.rank = this.rank
     this.world.step(dt, this.m.x, this.m.y, this.time, this.score)
     this.move(dt, input)
     this.survival(dt)

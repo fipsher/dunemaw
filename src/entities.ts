@@ -1,3 +1,4 @@
+import { species, giant, anatomy, type Frontier } from './frontier.ts'
 import { sprite } from './atlas.ts'
 import { layerAt } from './depth.ts'
 import type { Entity, Kind } from './world'
@@ -543,6 +544,52 @@ export function drawEntity(c: C, e: Entity, t: number): void {
   }
   if (k === 'mole' || k === 'shot') c.rotate(Math.atan2(e.vy ?? 0, v))
   else if (v < -0.05) c.scale(-1, 1)
+  if (k === 'cell') {
+    const a = phase + t * 1.8
+    glow(c, 0, 0, 2.7, '#56f9bd')
+    c.rotate(a)
+    oval(c, 0, 0, 1.42 + sin(a) * 0.1, 1.21, '#148578ad', '#a4ffdc', 0.11)
+    oval(c, 0.13, 0, 0.72, 0.68, '#44e894', '#75ffcf', 0.12)
+    oval(c, 0.31, -0.15, 0.32, 0.31, '#fff5b4', '#dfff92', 0.08)
+    for (let j = 0; j < 5; j++) {
+      c.rotate(1.25)
+      oval(c, 0.98, 0, 0.09, 0.13, '#c7ffdb')
+    }
+    c.restore()
+    return
+  }
+  if (k === 'bug') c.scale(0.22, 0.22)
+  const spec = species(k)
+  if (spec) {
+    const huge = giant(k)
+    const art = sprite(
+      k === 'colossus' ? 'rhino' : (k as Exclude<Frontier, 'colossus'>),
+      huge ? 600 : spec.width > 80 ? 240 : 120,
+    )
+    const w = spec.width,
+      h = huge ? anatomy(e).height : art ? (w * art.height) / art.width : e.r * 2
+    const beat = sin(t * (huge ? 2 : k === 'boar' ? 13 : 6) + phase)
+    c.translate(0, beat * (huge ? 3 : 1))
+    if (k === 'walker' || k === 'rhino' || k === 'boar' || k === 'spider') c.rotate(beat * 0.037)
+    if (k === 'hover' || k === 'scout') glow(c, -0.44 * w, 0, w * 0.27, '#ff9b38')
+    if (huge) {
+      // A displaced trail shows the direction of the next pass.
+      for (let i = 0; i < 22; i++) {
+        const f = (t * 0.55 + i * 0.317) % 1
+        const fish = k === 'leviathan'
+        const x = -w * (0.36 + f * 0.42),
+          y = (fish ? 0 : h * 0.41) + sin(i * 13) * 44 - f * 60
+        c.fillStyle = fish ? '#6cdeff65' : '#ffa24589'
+        c.beginPath()
+        c.arc(x, y, (1 - f) * (4 + (i % 7)), 0, 2 * PI)
+        c.fill()
+      }
+    }
+    if (art) c.drawImage(art, -w / 2, -h / 2, w, h)
+    else oval(c, 0, 0, w / 2, h / 2, '#ac6937', ink, 1)
+    c.restore()
+    return
+  }
   if (fleetVehicle(c, e, t + phase)) {
     c.restore()
     return
@@ -650,6 +697,30 @@ export function drawEntity(c: C, e: Entity, t: number): void {
       glow(c, 0, 0, 13, '#ff1200')
       oval(c, 0, 0, 5, 4, '#fff78a', '#e5210e', 1.4)
       break
+  }
+  c.restore()
+}
+
+export function drawCore(c: C, e: Entity, t: number, reduce: boolean) {
+  const a = anatomy(e),
+    beat = reduce ? 0 : sin(t * 3)
+  c.save()
+  c.translate(a.x, a.y)
+  const color = (e.guard ?? 0) > t ? '#fff' : '#ffb949'
+  glow(c, 0, 0, 54 + beat * 6, color)
+  c.beginPath()
+  c.arc(0, 0, 29 + beat * 2, 0, 2 * PI)
+  c.strokeStyle = '#261018'
+  c.lineWidth = 8
+  c.stroke()
+  c.strokeStyle = color
+  c.lineWidth = 4
+  c.stroke()
+  c.fillStyle = '#271721'
+  c.fillRect(-36, -49, 72, 14)
+  for (let i = 0; i < e.hp; i++) {
+    c.fillStyle = color
+    c.fillRect(i * 22 - 32, -45, 19, 7)
   }
   c.restore()
 }

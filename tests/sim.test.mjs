@@ -286,8 +286,8 @@ test('vortex pulls flying and underground prey off their normal flight paths', (
   g.mass = 12
   g.bodyScale = g.naturalSize
   g.mods[9] = 1
-  const prey = g.world.entities.filter((e) => e.kind === 'bug' || e.kind === 'bird').slice(0, 1)
-  prey.push(g.world.entities.find((e) => e.kind === 'bug'))
+  const prey = g.world.entities.filter((e) => e.kind === 'bird').slice(0, 1)
+  prey.push(g.world.entities.find((e) => e.kind === 'scorpion'))
   for (const e of g.world.entities) if (!prey.includes(e)) e.dead = true
   for (const e of prey) {
     e.x = e.home = 5
@@ -382,7 +382,8 @@ test('run goals scale independently from permanent worm XP, deposited once on de
 
 test('fuel starvation causes gradual armor loss after starter reserves expire', () => {
   const g = new Game(51)
-  for (const e of g.world.entities) if (e.kind === 'bug') e.dead = true
+  g.world.entities = []
+  g.world.step = () => {} // Isolate starvation from replenishing food pockets.
   for (let i = 0; i < 120 * 45 && g.armor > 0; i++) g.step(dt, neutral)
   assert.equal(g.energy, 0)
   assert.equal(g.armor, 0)
@@ -395,6 +396,8 @@ test('drilling power gates geology and a first descent bonus only fires once', (
   const descend = (ranks) => {
     save.levels[3] = ranks
     const g = new Game(97)
+    g.mass = 12
+    g.bodyScale = g.naturalSize
     g.m.teleport(0, 540)
     g.m.angle = Math.PI / 2
     for (let i = 0; i < 65; i++) g.step(dt, { ...neutral, y: 1 })
