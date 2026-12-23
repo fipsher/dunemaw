@@ -747,11 +747,36 @@ p {
   min-height: 0;
   font-size: clamp(15px, 2.4vh, 20px);
 }
-@media (max-width: 550px) {
-  .home #forceUpdate {
+.updateGroup {
+  display: flex;
+  gap: 4px;
+}
+#buildBadge {
+  display: grid;
+  align-content: center;
+  text-align: right;
+  padding: 0 12px;
+  background: #0b1b2bed;
+  clip-path: var(--cut);
+  font: 800 16px/1.1 'Barlow Condensed';
+}
+#buildBadge small {
+  font: 700 11px Barlow;
+  color: var(--dim);
+}
+#buildBadge[data-status='Latest'] small {
+  color: var(--cyan);
+}
+#buildBadge[data-status='Update available'] small {
+  color: var(--yellow);
+}
+@media (max-width: 640px) {
+  .updateGroup {
     position: absolute;
     top: calc(100% + 8px);
     right: 0;
+  }
+  .home #forceUpdate {
     height: 38px;
     padding: 0 10px;
   }

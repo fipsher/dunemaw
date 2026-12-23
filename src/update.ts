@@ -36,3 +36,35 @@ export async function refreshOffline() {
   })
   return new URL('./', location.href)
 }
+
+let buildCheck: AbortController | undefined
+export async function checkBuild() {
+  const badge = document.getElementById('buildBadge')
+  if (!badge) return
+  const build = document.documentElement.dataset.build
+  badge.querySelector('b')!.textContent = build ? 'Build ' + build : 'Development'
+  if (!build) return
+  const status = (value: string) => {
+    badge.dataset.status = value
+    badge.querySelector('small')!.textContent = value
+  }
+  buildCheck?.abort()
+  if (!navigator.onLine) return status('Offline')
+  status('Checking…')
+  const request = (buildCheck = new AbortController())
+  const timer = setTimeout(() => request.abort(), 8000)
+  try {
+    const response = await fetch('./version.json?t=' + Date.now(), {
+      cache: 'no-store',
+      signal: request.signal,
+    })
+    if (!response.ok) throw new Error()
+    const latest = (await response.json()).build
+    if (typeof latest !== 'string' || !latest) throw new Error()
+    if (!request.signal.aborted) status(latest === build ? 'Latest' : 'Update available')
+  } catch {
+    if (request === buildCheck) status(navigator.onLine ? 'Check failed' : 'Offline')
+  } finally {
+    clearTimeout(timer)
+  }
+}

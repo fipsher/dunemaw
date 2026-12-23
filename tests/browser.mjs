@@ -22,6 +22,8 @@ try {
     localStorage.setItem('dunemaw.v2', JSON.stringify({ gems: 9, best: 3570, levels: [1, 0, 0] }))
   })
   await p.reload()
+  await p.locator('#buildBadge').getByText('Latest').waitFor({ timeout: 10000 })
+  console.log(await p.locator('#buildBadge b').textContent())
   await snap('home')
   await p.waitForFunction(() => navigator.serviceWorker.controller !== null, null, { timeout: 15000 })
   await tap('#forceUpdate')

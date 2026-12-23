@@ -1,4 +1,4 @@
-import { registerOffline, refreshOffline } from './update.ts'
+import { registerOffline, refreshOffline, checkBuild } from './update.ts'
 import { warning, effects } from './fx.ts'
 import './style.css'
 import { showTalents } from './talentUI.ts'
@@ -73,13 +73,19 @@ function home() {
     'home',
     `<main class="screen home">
  <div class="bar"><div class="stats"><div class="pill">${icon('trophy')}<span>BEST</span>${save.best.toLocaleString()}</div>${wallet()}</div>
- <div class="row"><button id="forceUpdate" class="secondary" aria-label="Force update" title="Force update">${icon('refresh')}<span>Force update</span></button>${button('guide', 'How to play', 'help', 'square')}${button('settings', 'Settings', 'gear', 'square')}</div></div>
+ <div class="row"><div class="updateGroup"><div id="buildBadge" role="status"><b></b><small></small></div><button id="forceUpdate" class="secondary" aria-label="Force update" title="Force update">${icon('refresh')}<span>Force update</span></button></div>${button('guide', 'How to play', 'help', 'square')}${button('settings', 'Settings', 'gear', 'square')}</div></div>
  <div class="menu"><div class="eyebrow"><i class="stripe"></i>${blueprints[save.rig]}</div><h1>Dune<span>Maw</span></h1>
  <div class="actions">${button('start', 'Play', 'play', 'action')}${button('garage', 'Garage', 'tool')}
  <button class="home-level" id="talents">LV ${save.level} · ${remaining() ? remaining() + ' talent point' + (remaining() > 1 ? 's' : '') + ' available' : 'Talents'}</button>
  </div></div></main>`,
   )
+  void checkBuild()
 }
+window.addEventListener('online', checkBuild)
+window.addEventListener('offline', checkBuild)
+document.addEventListener('visibilitychange', () => {
+  if (!document.hidden) void checkBuild()
+})
 function header(title: string, id = 'back') {
   return `<div class="bayHead"><div class="row">${button(id, 'Back', 'back', 'square')}<h2>${title}</h2></div><div class="row"><div class="pill gold">₵ ${save.credits.toLocaleString()}</div>${wallet()}</div></div>`
 }
