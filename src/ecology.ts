@@ -1,13 +1,15 @@
+import { grow } from './family.ts'
 import type { Entity } from './world.ts'
 import { specialize } from './roster.ts'
 
-export type Colony = { x: number; y: number; stage: number; slots: string[] }
+export type Colony = { x: number; y: number; stage: number; slots: string[]; child?: string }
 
-type Arrival = { due: number; stage: number; roll: number; settled: boolean }
+type Arrival = { due: number; stage: number; roll: number; settled: boolean; birth?: number }
 
 // IDs identify home sites in the seeded chunk, not individual animals.
 // Retain only changed sites when the chunk leaves the streaming window.
 export class Ecology {
+  private clutches = new Map<string, number>()
   private arrivals = new Map<string, Arrival>()
 
   vacate(e: Entity, now: number) {
@@ -17,6 +19,7 @@ export class Ecology {
     const delay = stage < 4 ? 25 : stage <= 6 ? 42 : 65
     this.arrivals.set(e.id, { due: now + delay + roll * 6, stage, roll, settled: false })
     if (!den) return
+    if (den.child === e.id) den.child = undefined
     const open = den.slots.filter((id) => this.arrivals.get(id)?.settled === false)
     const empty = open.length === den.slots.length
     // A cleared rust den attracts small scavengers before its native hunters.
@@ -28,11 +31,29 @@ export class Ecology {
     })
   }
 
-  restore(e: Entity) {
+  restore(e: Entity, now = 0) {
     const a = this.arrivals.get(e.id)
-    if (!a) return
-    if (a.settled) this.populate(e, a)
-    else e.dead = true
+    if (!a) {
+      // Only a subset of large lizard dens start with an incubating egg.
+      const den = e.colony
+      if (den?.stage === 5 && e.home === den.x && Math.abs(Math.floor(den.x / 160)) % 5 <= 1) {
+        const birth = this.clutches.get(e.id)
+        // Start the first incubation clock when this habitat enters simulation range.
+        if (birth === undefined) grow(e, Infinity, now)
+        else if (now < birth + 20) grow(e, birth, now)
+      }
+      return
+    }
+    if (a.settled) {
+      this.populate(e, a)
+      if (a.birth !== undefined) grow(e, a.birth, now)
+    } else e.dead = true
+  }
+
+  incubate(e: Entity, now: number) {
+    const birth = now + 2 + (e.phase ?? 0) * 0.45
+    this.clutches.set(e.id, birth)
+    grow(e, birth, now)
   }
 
   revisit(e: Entity, now: number, x: number, y: number) {
@@ -53,6 +74,27 @@ export class Ecology {
       }
     }
     this.populate(e, a)
+    if (
+      den &&
+      den.stage >= 4 &&
+      a.stage === den.stage &&
+      !den.child &&
+      den.slots.some((id) => {
+        if (id === e.id) return false
+        const other = this.arrivals.get(id)
+        return (
+          !other ||
+          (other.settled &&
+            other.stage === den.stage &&
+            (other.birth === undefined || now >= other.birth + 20))
+        )
+      })
+    ) {
+      a.birth = now + (den.stage === 5 ? 3 : 0)
+      grow(e, a.birth, now)
+      a.settled = true
+      return
+    }
     // An unobserved, long-settled colony is already at home on reloading.
     if (now - a.due < 6 || Math.hypot(x - entrance, y - e.base!) < 160) {
       e.x = entrance
@@ -63,6 +105,13 @@ export class Ecology {
   }
 
   private populate(e: Entity, a: Arrival) {
+    if (e.young) {
+      e.r = e.young.radius
+      e.size = e.young.size
+      e.young = undefined
+    }
+    e.job = undefined
+    e.maturedAt = undefined
     e.dead = false
     e.hp = 1
     e.x = e.home!

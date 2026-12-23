@@ -63,6 +63,8 @@ function quiet(room: Colony, x: number, y: number) {
 function available(e: Entity, time: number) {
   return (
     !e.dead &&
+    !e.young &&
+    !e.job &&
     !e.activity &&
     !e.reaction &&
     !e.escape &&
@@ -127,9 +129,8 @@ export class FoodChain {
       const room = e.colony
       if (
         !room ||
-        world.damage.unstable(e, time) ||
+        world.damage.needsWork(e) ||
         !available(e, time) ||
-        world.damage.get(e)?.wrecked !== undefined ||
         !quiet(room, x, y)
       )
         continue
@@ -138,7 +139,7 @@ export class FoodChain {
       else groups.set(room, [e])
     }
     for (const [home, adults] of groups) {
-      if (home.stage < 5 || adults.length < 2) continue
+      if (home.child || home.stage < 5 || adults.length < 2) continue
       const ready = this.ready.get(home)
       if (ready === undefined) {
         this.ready.set(home, time + 0.55 + (adults[0].phase ?? 0) * 1.6)
@@ -179,9 +180,9 @@ export class FoodChain {
       const entry = b.colony!.x - direction * (gallerySpan(b) - 12)
       const path = travel(a, entry, b.base!, time, false)
       a.activity = hunt ? 'Stalking' : 'Challenging'
-      b.activity = hunt ? 'Fleeing' : 'Defending'
+      b.activity = hunt && !b.colony!.child ? 'Fleeing' : 'Defending'
       a.facing = direction
-      b.facing = hunt ? direction : -direction
+      b.facing = hunt && !b.colony!.child ? direction : -direction
       const others = groups
         .get(b.colony!)!
         .filter((other) => other !== b)
@@ -246,6 +247,17 @@ export class FoodChain {
         r.until = time + 2
       }
     } else if (r.phase === 'pursuit') {
+      if (den.child) {
+        b.activity = 'Defending'
+        b.facing = -d
+        walk(b, a.x, 82, dt)
+        walk(a, b.x, 48, dt)
+        if (Math.abs(a.x - b.x) < 21) {
+          a.impactAt = b.impactAt = time
+          this.withdraw(r, time)
+        }
+        return false
+      }
       if (
         hunt &&
         b.form === 0 &&

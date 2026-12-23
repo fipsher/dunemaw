@@ -68,6 +68,10 @@ export function drawFauna(
 ) {
   const a = animation(e)
   if (!a?.image.naturalWidth) return false
+  if (a === lizard && e.young && e.young.age < 2.1) {
+    if (!e.escape && !e.refuge && Math.abs(e.home! - e.x) < 8) hatch(c, e, t)
+    if (e.young.age < 0) return true
+  }
   const large = a === titan
   const cols = large ? 4 : 6
   const sw = a.image.naturalWidth / cols,
@@ -88,6 +92,8 @@ export function drawFauna(
   }
   const breath = t && pose ? (1 - pose.effort) * 0.023 * Math.sin(t * 3 + (e.phase ?? 0)) : 0
   const mode = e.reaction?.mode
+  if (e.job?.work) brace = 0.8 + 0.6 * Math.sin(t * 19)
+  if (e.young && e.young.age < 0.44) brace = 4 * (1 - e.young.age / 0.44)
   if (e.activity === 'Clash' || e.activity === 'Hunting') brace = 0.9
   if (e.activity === 'Feeding') brace = 0.65 + 0.5 * Math.sin(13 * t)
   const stance = mode === 'alert' ? 0.09 : mode === 'brace' ? -0.16 : mode === 'flee' ? -0.05 : 0
@@ -133,4 +139,50 @@ export function drawFauna(
   }
   c.restore()
   return true
+}
+
+// A shell splits along a jagged seam. Both halves follow the nest floor
+// as the young animal takes its first steps.
+function hatch(c: CanvasRenderingContext2D, e: Entity, t: number) {
+  const age = e.young!.age
+  const p = Math.min(1, Math.max(0, age / 0.55))
+  c.save()
+  c.translate((e.home! - e.x) * (c.getTransform().a < 0 ? -1 : 1), 10)
+  c.globalAlpha *= Math.min(1, 2.1 - age)
+  for (let i = 0; i < 34; i++) {
+    c.strokeStyle = ['#382014', '#81522b', '#daa75e', '#59371e'][i % 4]
+    c.lineWidth = 0.55
+    const x = Math.sin(i * 37) * 7
+    c.beginPath()
+    c.moveTo(x - 3, -1 + Math.cos(i) * 1.3)
+    c.quadraticCurveTo(x, 0, x + 3, -2 + Math.sin(i * 7) * 1.6)
+    c.stroke()
+  }
+  c.rotate(t && age < 0 ? Math.sin(t * 23) * 0.16 * Math.max(0, 1 + age) : 0)
+  for (const d of [-1, 1]) {
+    c.save()
+    c.translate(d * p * 6, -5.7 + 2.6 * p - 12 * p * (1 - p))
+    c.rotate(d * p * 1.12)
+    c.scale(d, 1)
+    c.beginPath()
+    c.moveTo(0, -6.2)
+    c.bezierCurveTo(4, -6.2, 6.6, 5.6, 0, 5.6)
+    for (let i = 1; i <= 6; i++) c.lineTo((i % 2 ? 1 : -1) * d * 0.95, 5.6 - i * 1.7)
+    c.closePath()
+    const shell = c.createRadialGradient(-d * 1.4, -3, 0, 0, 0, 6)
+    shell.addColorStop(0, '#fffada')
+    shell.addColorStop(0.55, '#d9b685')
+    shell.addColorStop(1, '#755035')
+    c.fillStyle = shell
+    c.fill()
+    c.clip()
+    c.fillStyle = '#653a2680'
+    for (let i = 1; i <= 27; i++) {
+      c.beginPath()
+      c.arc(2 + 2 * Math.cos(i * 11), 4.8 * Math.sin(i * 49), 0.14 + (i % 5) * 0.08, 0, Math.PI * 2)
+      c.fill()
+    }
+    c.restore()
+  }
+  c.restore()
 }

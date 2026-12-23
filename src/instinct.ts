@@ -8,6 +8,7 @@ export type Reaction = {
   until: number
   safeAt: number
   side: number
+  protecting?: boolean
   collapse?: boolean
   escaped?: boolean
   approach?: boolean
@@ -176,15 +177,40 @@ export function react(
   const slot = den.slots.indexOf(e.id)
   const order = r.side < 0 ? slot : den.slots.length - 1 - slot
   const wrecked = damage.get(e)?.wrecked !== undefined
-  const defender = !small && order === 0 && e.stage === den.stage && rank === den.stage && !wrecked
+  const parent =
+    den.child &&
+    !e.young &&
+    !wrecked &&
+    !galleries.some(
+      (a) =>
+        a.colony === den &&
+        !a.dead &&
+        !a.young &&
+        !a.escape &&
+        !a.refuge &&
+        (a.home! - e.home!) * r!.side > 0,
+    )
+  r.protecting = !!parent
+  const defender =
+    !small &&
+    !e.young &&
+    (parent || (order === 0 && !den.child)) &&
+    e.stage === den.stage &&
+    (rank === den.stage || !!parent) &&
+    !wrecked
   const distance = Math.hypot(x - e.x, y - e.y)
   if (r.mode === 'alert' && time >= r.until) {
     r.mode = defender && (x - e.x) * r.side > 0 ? 'guard' : 'flee'
   }
   if (!defender && r.mode !== 'alert') r.mode = 'flee'
-  if (r.mode === 'guard' && distance < 42 && Math.abs(y - den.y) < 18 && (x - e.x) * r.side > 0) {
+  if (
+    r.mode === 'guard' &&
+    distance < (parent ? 56 : 42) &&
+    Math.abs(y - den.y) < 18 &&
+    (x - e.x) * r.side > 0
+  ) {
     r.mode = 'brace'
-    r.until = time + 0.55
+    r.until = time + (parent ? 0.36 : 0.55)
   }
   if (r.mode === 'brace' && (Math.abs(y - den.y) > 23 || distance > 60)) r.mode = 'guard'
   if (r.mode === 'brace' && time >= r.until) {
@@ -199,7 +225,10 @@ export function react(
   const radius = span - (small ? 5 : 17)
   let target = e.x
   let speed = small ? 24 : 48
-  if (r.mode === 'flee') {
+  if (e.young) {
+    target = den.x - r.side * radius * 0.52
+    speed = 52
+  } else if (r.mode === 'flee') {
     // Once the worm passes, break away on the nearer side instead of
     // attempting to run back through its jaws.
     if ((x - e.x) * r.side < -8) r.side *= -1
@@ -237,7 +266,7 @@ export function react(
       }
     }
   } else if (r.mode === 'guard' || r.mode === 'recover') {
-    target = den.x + r.side * span * (r.mode === 'guard' ? 0.24 : 0.08)
+    target = den.x + r.side * span * (r.mode === 'guard' ? (parent ? 0.46 : 0.24) : 0.08)
     speed = 32
   } else if (r.mode === 'charge') {
     target = den.x + r.side * radius

@@ -199,6 +199,21 @@ export function drawDamage(c: Context, room: Ruin, art: RoomArt, now: number, se
     }
     rubble(c, x, y, age, seed + i, room, now)
   }
+  if (room.repairs) {
+    const stone = sprite('rock', 96)
+    if (stone)
+      for (let j = 0; j < Math.min(5, room.repairs) * 5; j++) {
+        const row = Math.floor(j / 5)
+        const r = 2.7 + noise(seed + j) * 1.9
+        c.drawImage(
+          stone,
+          fixture(art) + ((j % 5) - 2) * (6 - row * 0.67) - r,
+          -r * 1.35 - row * 3.1,
+          r * 2,
+          r * 1.55,
+        )
+      }
+  }
   if (room.wrecked === undefined) return
   const x = fixture(art),
     age = now - room.wrecked

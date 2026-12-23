@@ -821,6 +821,33 @@ function combatCues(visible: Entity[], px: number, left: number, top: number, w:
       label(e.x, y - 18 * px, 'HUNT · +12 ARMOR', hue)
     }
     if (!duel && !danger && (e.x < left || e.x > left + w || y < top || y > top + h)) continue
+    if (!danger && !duel && !stunned && !e.escape) {
+      const protecting = e.reaction?.protecting || (e.colony?.child && e.activity === 'Defending')
+      const stage = e.young
+        ? e.young.age < 0
+          ? 'INCUBATING'
+          : e.young.age < 7
+            ? e.stage === 5
+              ? 'HATCHLING'
+              : 'NEWBORN'
+            : 'JUVENILE'
+        : g.time - (e.maturedAt ?? -Infinity) < 2
+          ? 'ADULT'
+          : undefined
+      const role =
+        stage ??
+        (protecting && e.reaction?.mode !== 'recover'
+          ? 'PROTECTING YOUNG'
+          : e.job
+            ? e.job.carrying
+              ? 'REBUILDING'
+              : 'CLEARING'
+            : undefined)
+      if (role && e.reaction?.mode !== 'brace' && e.reaction?.mode !== 'charge') {
+        label(e.x, y - 16 * px, role, stage ? '#9affd6' : '#ffce87')
+        continue
+      }
+    }
     if (e.activity && e.activity !== 'Returning' && !duel && !danger && !stunned) {
       if (
         e.activity !== 'Fleeing' &&

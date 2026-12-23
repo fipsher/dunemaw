@@ -1,3 +1,4 @@
+import { care, rebuild, type Young, type Job } from './family.ts'
 import { FoodChain, type Activity } from './foodchain.ts'
 import { fitRooms, center } from './layout.ts'
 import { evacuate, react, runEscape, shelter, type Escape, type Reaction } from './instinct.ts'
@@ -54,6 +55,9 @@ export type Entity = {
   form?: number
   latePack?: boolean
   chargeLane?: { x: number; y: number; start: number }
+  maturedAt?: number
+  young?: Young
+  job?: Job
   colony?: Colony
   arriving?: boolean
   roomSpan?: number
@@ -276,7 +280,7 @@ export class World {
     for (const e of list) {
       e.colony?.slots.push(e.id)
       if (this.removed.has(e.id)) e.dead = true
-      else this.ecology.restore(e)
+      else this.ecology.restore(e, this.clock)
     }
     return list
   }
@@ -464,6 +468,8 @@ export class World {
     this.pockets.length = 0
     for (const chunk of this.chunks.values())
       for (const e of chunk) {
+        if (e.young?.birth === Infinity && !e.dead && Math.abs(e.x - x) < 310 && Math.abs(e.y - y) < 190)
+          this.ecology.incubate(e, this.clock)
         if (e.base! > 0 && footing[e.kind] && !this.launchClearance.has(e.id)) this.galleries.push(e)
         if (e.colony && tiny(e.kind)) this.pockets.push(e)
         if (
@@ -480,6 +486,7 @@ export class World {
           (e.stage !== undefined && e.stage < this.rank - 2) ||
           Math.abs(e.y - y) > 730 ||
           (e.colony &&
+            !this.damage.needsWork(e) &&
             (Math.abs((e.refuge || e.escape || e.activity ? e.x : e.home!) - x) > 280 ||
               Math.abs(e.base! - y) > 340)) ||
           (tiny(e.kind) && Math.abs(e.x - x) > 340)
@@ -543,6 +550,7 @@ export class World {
       return false
     }
     e.dead = true
+    e.job = undefined
     if (e.escape) e.escape.end = this.clock
     if (!e.id.startsWith('@')) {
       if (e.colony || ['scorpion', 'grub', 'bug', 'crab', 'rhino'].includes(e.kind))
@@ -804,6 +812,7 @@ export class World {
         !(e.kind === 'train' && e.life !== undefined && Math.abs(e.x - x) > 2200),
     )
     this.load(x, y)
+    care(this.galleries, time)
     this.foodChain.step(this, time, dt, x, y)
     for (const e of this.entities) {
       if (e.dead || e.activity || e === this.activeGuardian) continue
@@ -813,6 +822,10 @@ export class World {
       const phase = e.phase ?? 0
       if (e.life !== undefined && (e.life -= dt) <= 0) {
         e.dead = true
+        continue
+      }
+      if (e.young && e.young.age < 0) {
+        e.vx = 0
         continue
       }
       if (e.refuge) {
@@ -862,6 +875,7 @@ export class World {
         continue
       }
       if (e.colony && footing[e.kind] && this.damage.unstable(e, time)) {
+        e.job = undefined
         e.arriving = false
         if (evacuate(e, time, dt, this.galleries, this.damage)) continue
       }
@@ -893,11 +907,23 @@ export class World {
         continue
       }
       if (e.colony) {
-        if (react(e, x, y, time, dt, this.rank, vibration, this.galleries, this.damage)) continue
+        if (react(e, x, y, time, dt, this.rank, vibration, this.galleries, this.damage)) {
+          e.job = undefined
+          continue
+        }
+        if (
+          dt > 0 &&
+          !this.alarm &&
+          !this.activeGuardian &&
+          rebuild(e, time, dt, this.damage, this.galleries)
+        )
+          continue
         const stage = e.stage!
         const reach = 6 * (stage - 1)
         const t = time * traits.pace + phase
-        const target = e.home! + reach * 0.32 * Math.sin(t)
+        const target = e.young
+          ? e.home! + Math.min(17, e.young.age * 6) * Math.sin(t * 2.35)
+          : e.home! + reach * 0.32 * Math.sin(t)
         const speed = reach * 1.35 * traits.pace
         e.vx = clamp((target - e.x) * 2.8, -speed, speed)
         e.x += e.vx * dt

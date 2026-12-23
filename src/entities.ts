@@ -1086,6 +1086,13 @@ export function drawEntity(
     c.restore()
   }
   if (drawFauna(c, e, t, pose, attack?.brace, lamp)) {
+    if (e.job?.carrying) {
+      const rock = sprite('rock', 96)
+      if (rock) {
+        const size = e.size ?? 1
+        c.drawImage(rock, 8 * size, 10 - 12 * size + Math.sin(t * 15) * 0.46, 12 * size, 10 * size)
+      }
+    }
     c.restore()
     if (e.escape) digging(c, e, t, true)
     return

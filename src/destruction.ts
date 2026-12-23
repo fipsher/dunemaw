@@ -3,7 +3,7 @@ import type { Entity } from './world.ts'
 
 // Positions use the same local coordinates as the 220-unit cave paintings.
 export const ribs = [-68, -34, 0, 34, 68]
-export type Ruin = { unsafeUntil?: number; falls: (number | undefined)[]; wrecked?: number }
+export type Ruin = { repairs?: number; unsafeUntil?: number; falls: (number | undefined)[]; wrecked?: number }
 export type RoomArt = 'mine' | 'den' | 'burrow' | 'geode'
 
 export function roomArt(e: Entity): RoomArt {
@@ -93,12 +93,18 @@ export class Destruction {
         room.wrecked === undefined &&
         Math.hypot(Math.max(0, Math.abs(px - prop) - 9), py + 4) <= reach + 4
       ) {
+        room.repairs = 0
         room.wrecked = time
         changes++
       }
       if (changes > before) this.rooms.set(id, room)
     }
     return changes
+  }
+
+  needsWork(e: Entity) {
+    const room = this.get(e)
+    return room && (room.wrecked !== undefined || room.falls.some((t) => t !== undefined))
   }
 
   unstable(e: Entity, time: number) {
