@@ -1,3 +1,4 @@
+import { stages, requiredSize } from './growth.ts'
 import { unlockSound, soundFrame, silence } from './sound.ts'
 import { workLight, finishFrame } from './lighting.ts'
 import { registerOffline, refreshOffline, checkBuild } from './update.ts'
@@ -289,7 +290,7 @@ function guide() {
   panel(
     'guide',
     'Field guide',
-    `<p>Drag on the left or use <b>WASD</b>. Steer up to breach. Tap <b>Boost</b> or Space for extra speed and power.</p><p>Eat prey and batteries before energy runs out. Green targets are breakable, yellow need boost, red need a stronger rig. C shows required crushing power. D shows required drilling power.</p>
+    `<p>Drag on the left or use <b>WASD</b>. Steer up to breach. Tap <b>Boost</b> or Space for extra speed and power.</p><p>Each run starts at <b>Size 1</b>. Eat three bugs to unlock birds and goats. Survival adds slow growth, and bigger meals grow you faster. Larger machines burn more fuel. Batteries restore energy.</p><p>${stages.map((s, i) => '<b>S' + (i + 1) + '</b> ' + s.prey).join(' · ')}. Guardians require S5.</p><p>Red S marks the size needed. Green targets are breakable, yellow need boost, red need more size or power. C shows required crushing power. D shows required drilling power.</p>
  <p>Three-card upgrades last one run. Spend worm levels on talents, credits on permanent upgrades, and crystals and salvage on gear. Defeat guardians for deeper starts.</p><p>Skills use <b>E</b> and <b>Q</b>. Press <b>F</b> for your ultimate or charged Frenzy.</p>${button('back', 'Got it', '', 'action')}`,
   )
 }
@@ -305,7 +306,8 @@ function play() {
     'game',
     `<div class="hud"><div class="bar"><section class="vitals">
  ${['shield', 'bolt'].map((k, i) => `<label class="${i ? 'gold' : 'cyan'}">${icon(k)}<span class="track"><i id="bar${i}"></i></span><b id="num${i}"></b></label>`).join('')}
- <div class="row">LV <span id="level"></span><span class="track"><i id="xp"></i></span></div></section>
+ <div class="row">LV <span id="level"></span><span class="track"><i id="xp"></i></span></div>
+ <div class="row growth"><b id="size"></b><span class="track"><i id="mass"></i></span><span id="nextPrey"></span></div></section>
  <div class="pts"><span id="points"></span><small id="zone"></small></div>
  <div class="row"><div class="pill gem">${icon('gem')}<span id="loot"></span></div>${button('pause', 'Pause', 'pause', 'square')}</div></div>
  <div id="stick"><i></i></div><div id="callout"></div><div id="event"></div>
@@ -327,7 +329,7 @@ function play() {
     g.m.step(
       0,
       input,
-      { size: g.size, segments: 10, turn: 1, speed: 1, energy: 100, free: false },
+      { size: g.size, segments: g.segments, turn: 1, speed: 1, energy: 100, free: false },
       () => false,
     )
   render()
@@ -339,7 +341,7 @@ function pause() {
     'pause',
     'Paused',
     `<p>${g.world.biome} · ${clock(g.time)} · ${g.score} pts<br>${layers[layerAt(g.m.y)].name} · ${Math.max(0, Math.floor(g.m.y))} m · Threat ${g.world.threat}/5</p>
- <p>Crush <b>${g.power().toFixed(1)}</b> · Drill <b>${g.drill.toFixed(1)}</b> · Intake <b>${g.intake.toFixed(2)} m</b><br>Run XP ${Math.floor(g.scrap)} / ${g.goal}</p>
+ <p>Size ${g.rank} · ${stages[g.rank - 1].prey} ${stages[g.rank] ? '→ ' + stages[g.rank].prey : '· Max'}<br>Crush <b>${g.power().toFixed(1)}</b> · Drill <b>${g.drill.toFixed(1)}</b> · Intake <b>${g.intake.toFixed(2)} m</b><br>Run XP ${Math.floor(g.scrap)} / ${g.goal}</p>
  ${button('resume', 'Resume', 'play', 'action')}${button('settings', 'Settings', 'gear')}${button('quit', 'End run')}`,
   )
 }
@@ -347,7 +349,7 @@ function over() {
   change(
     'over',
     `<section class="screen overlay"><div class="results">
- <div class="report"><div class="eyebrow">Run complete</div><h2>${g.score.toLocaleString()} pts</h2><p>${clock(g.time)} · ${g.kills} crushed · ${g.deep} m deep</p>
+ <div class="report"><div class="eyebrow">Run complete</div><h2>${g.score.toLocaleString()} pts</h2><p>${clock(g.time)} · Size ${g.rank} · ${g.kills} crushed · ${g.deep} m deep</p>
  ${xpBar()}<h3 class="gold">+${g.wormXP} XP ${save.level > g.startLevel ? '· +' + (save.level - g.startLevel) + ' talent points' : ''}</h3>
  <p>+${g.credits} credits · +${g.gems} crystals · +${g.salvaged} salvage</p>
  ${g.rewards
@@ -592,6 +594,9 @@ function hud() {
     text('num' + i, Math.ceil(n))
   }
   $('xp').style.transform = 'scaleX(' + Math.min(1, g.scrap / g.goal) + ')'
+  text('size', 'SIZE ' + g.rank)
+  text('nextPrey', stages[g.rank] ? '› ' + stages[g.rank].short : 'MAX')
+  $('mass').style.transform = 'scaleX(' + g.progress + ')'
   const goal = g.world.goal
   let dir = ''
   if (goal) {
@@ -606,8 +611,8 @@ function hud() {
         ? 'Low energy! Find food or a battery'
         : g.world.event
           ? g.world.event + '  ' + dir + ' ' + Math.round(Math.hypot(goal!.x - m.x, goal!.y - m.y)) + ' m'
-          : g.time < 6
-            ? 'Eat creatures · Boost to smash'
+          : g.rank === 1
+            ? 'Eat bugs to grow'
             : g.world.threat > 1
               ? 'Threat ' + g.world.threat + ' / 5'
               : '',
@@ -661,15 +666,32 @@ function render() {
     if (e.dead || e.x < x - 100 || e.x > x + w + 100 || e.y < y - 100 || e.y > y + h + 100) continue
     warning(c, e, g)
     drawEntity(c, e, save.reduce ? 0 : g.time)
-    if (['tank', 'truck', 'train', 'heli', 'factory', 'mole', 'rock'].includes(e.kind)) {
+    if (g.rank === 1 && e.kind === 'bug') {
+      c.beginPath()
+      c.moveTo(e.x - 4, e.y - 16)
+      c.lineTo(e.x, e.y - 12)
+      c.lineTo(e.x + 4, e.y - 16)
+      c.strokeStyle = '#7effaa'
+      c.lineWidth = 2
+      c.stroke()
+    }
+    const lock = requiredSize(e) > g.rank
+    if (lock || ['tank', 'truck', 'train', 'heli', 'factory', 'mole', 'rock'].includes(e.kind)) {
       const req = g.requirements(e),
         rock = e.kind === 'rock',
         need = rock ? e.power! : req.power
       const now = rock ? g.drillAt(need, false) : g.power(false),
         boost = rock ? g.drillAt(need, true) : g.power(true)
       const intake = g.intake < req.intake
-      const col = intake || boost < need ? '#ff6861' : now < need || e.kind === 'mole' ? '#ffdc50' : '#7effaa'
-      const label = e.boss ? e.hp + ' HP' : intake ? req.intake + 'm' : (rock ? 'D' : 'C') + Math.ceil(need)
+      const col =
+        lock || intake || boost < need ? '#ff6861' : now < need || e.kind === 'mole' ? '#ffdc50' : '#7effaa'
+      const label = lock
+        ? 'S' + requiredSize(e)
+        : e.boss
+          ? e.hp + ' HP'
+          : intake
+            ? req.intake + 'm'
+            : (rock ? 'D' : 'C') + Math.ceil(need)
       c.fillStyle = '#0a1422e6'
       c.beginPath()
       c.roundRect(e.x - 16, e.y - e.r - 20, 32, 15, 3)

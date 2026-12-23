@@ -231,7 +231,7 @@ test('scrap triggers a three-choice pause, retains overflow and grants a fifth-l
   const evolution = g.draft[0]
   g.choose(evolution)
   assert.equal(g.mods[evolution], 1)
-  assert.equal(g.growth, 1)
+  assert.equal(g.rank, 1)
   assert.ok(g.evolution)
   if (evolution === 10) assert.equal(g.charge, 100)
   g.charge = 100
@@ -283,6 +283,8 @@ test('failure records score and duration once and retry clears run-only upgrades
 
 test('vortex pulls flying and underground prey off their normal flight paths', () => {
   const g = new Game(123)
+  g.mass = 12
+  g.bodyScale = g.naturalSize
   g.mods[9] = 1
   const prey = g.world.entities.filter((e) => e.kind === 'bug' || e.kind === 'bird').slice(0, 1)
   prey.push(g.world.entities.find((e) => e.kind === 'bug'))
@@ -380,6 +382,7 @@ test('run goals scale independently from permanent worm XP, deposited once on de
 
 test('fuel starvation causes gradual armor loss after starter reserves expire', () => {
   const g = new Game(51)
+  for (const e of g.world.entities) if (e.kind === 'bug') e.dead = true
   for (let i = 0; i < 120 * 45 && g.armor > 0; i++) g.step(dt, neutral)
   assert.equal(g.energy, 0)
   assert.equal(g.armor, 0)
@@ -413,12 +416,13 @@ test('drilling power gates geology and a first descent bonus only fires once', (
 test('boost raises crushing power enough to consume a truck in one impact', () => {
   for (const boost of [false, true]) {
     const g = new Game(5)
+    g.mass = 12
     const truck = g.world.entities.find((e) => e.kind === 'truck')
     truck.x = 1
     truck.y = 40
     assert.equal(g.requirements(truck).power, 14)
+    assert.equal(g.power(boost), boost ? 16 : 10)
     g.step(dt, { ...neutral, boost })
-    assert.equal(g.power(), boost ? 16 : 10)
     assert.equal(truck.dead, boost)
   }
 })

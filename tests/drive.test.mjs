@@ -37,6 +37,7 @@ test('impacts transfer from head to couplers, suppress repeated hits, and settle
 })
 test('direct impacts load the drill, distant blast kills do not alter handling', () => {
   const g = new Game(1)
+  g.mass = 12
   const truck = g.world.entities.find((e) => e.kind === 'truck')
   const points = structuredClone(g.m.points)
   g.hit(truck, 100, 1)

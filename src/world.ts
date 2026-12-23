@@ -126,6 +126,23 @@ export class World {
     this.load(0, 40)
   }
 
+  // Spawn once per run at the chosen launch station, outside streamed chunks.
+  nest(y: number) {
+    this.load(0, y)
+    // Keep the first feeding lane clear, including after chunk eviction.
+    for (const e of this.entities) {
+      if (e.kind === 'rock' && e.x < 180 + e.r && e.x > -e.r - 12 && Math.abs(e.y - y) < e.r + 15) {
+        e.dead = true
+        this.removed.add(e.id)
+      }
+    }
+    for (let i = 0; i < 3; i++) {
+      const bug = this.spawn('bug', 60 + 40 * i, y)
+      bug.phase = i * 2
+      bug.life = 24
+    }
+  }
+
   // A chunk owns its moving inhabitants. Only destroyed IDs outlive evicted chunks.
   private generate(i: number) {
     const roll = rng(this.seed ^ Math.imul(i, 0x9e3779b1)),
@@ -201,6 +218,9 @@ export class World {
     }
     if (!start && roll() < 0.075 * this.cacheMultiplier) put('cache', 490, 365 + roll() * 65)
     if (!start) put('crystal', 95 + roll() * 125, 48)
+    const nestX = i === 0 ? 460 : 270 + roll() * 240
+    const nestY = i === 0 ? 78 : 135 + roll() * 50
+    if (start || i % 2 !== 0) for (let n = 0; n < 3; n++) put('bug', nestX + 36 * n, nestY + 8 * Math.sin(n))
     return list.filter((e) => !this.removed.has(e.id))
   }
 

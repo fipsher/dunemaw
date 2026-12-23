@@ -138,7 +138,7 @@ export class Motion {
     const center = opts.deep ? depth - clamp(depth, -180, 180) * 0.13 : clamp(depth, -360, 613) * 0.87
     cam.y = follow(cam.y, center, 7, dt)
     const wide = clamp((this.speed - 155) / 120, 0, 1)
-    cam.zoom = follow(cam.zoom, (1 - 0.16 * wide) / Math.sqrt(opts.size), 4, dt)
+    cam.zoom = follow(cam.zoom, (1 - 0.16 * wide) / Math.sqrt(Math.max(0.86, opts.size)), 4, dt)
   }
 
   private spine(count: number, spacing: number): void {

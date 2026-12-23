@@ -88,6 +88,7 @@ test('Growing Hunger scales every 25 kills and caps at 60 percent', () => {
 })
 test('Steel Crusher changes machine thresholds and scrap fragments fire when a machine dies', () => {
   const g = arena({ D5: 5, D9: 1, E4: 3 })
+  g.mass = 12
   const truck = target('truck')
   g.energy = 40
   g.world.entities = [truck]

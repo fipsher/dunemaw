@@ -839,3 +839,15 @@ p {
 #rage.dim::before {
   background: conic-gradient(var(--yellow) var(--ready), transparent 0);
 }
+.vitals .growth {
+  color: #82f2bb;
+  font:
+    800 13px/1.1 'Barlow Condensed',
+    sans-serif;
+  text-transform: uppercase;
+  white-space: nowrap;
+  gap: 6px;
+}
+.growth .track {
+  height: 6px;
+}

@@ -1,3 +1,4 @@
+import { stages, requiredSize, stageAt, growthProgress } from './growth.ts'
 import { Drive } from './drive.ts'
 import { Motion } from './motion.ts'
 import { World, type Entity, type Kind } from './world.ts'
@@ -150,15 +151,41 @@ export class Game {
     this.m.teleport(0, this.lastY)
     this.deep = this.lastY
     this.drones = Array.from({ length: this.t('E15') }, () => ({ x: 0, y: this.lastY, returns: 0 }))
+    this.world.nest(this.lastY)
     this.world.step(0, 0, this.lastY, 0, 0)
   }
   get goal() {
     return runGoal(this.level)
   }
-  get growth() {
-    return Math.min(5, Math.floor((this.level - 1) / 5))
+  mass = 0
+  private bodyScale: number = stages[0].scale
+  get rank() {
+    return stageAt(this.mass)
+  }
+  get segments() {
+    return 6 + this.rank
+  }
+  get progress() {
+    return growthProgress(this.mass, this.rank)
+  }
+  private grow(amount: number) {
+    const was = this.rank
+    this.mass = Math.min(stages[stages.length - 1].mass, this.mass + amount)
+    if (this.rank > was) {
+      this.msg('Size ' + this.rank + ' · ' + stages[this.rank - 1].prey)
+      this.burst(this.m.x, this.m.y, '#78ffc9', 12)
+    }
+  }
+  get naturalSize() {
+    const rank = this.rank,
+      start = stages[rank - 1].scale
+    return start + ((stages[rank]?.scale ?? start) - start) * this.progress
   }
   get intake() {
+    return Math.max(1, this.naturalSize) * this.intakeBonus
+  }
+
+  private get intakeBonus() {
     return (
       this.stats.intake *
       (1 +
@@ -169,7 +196,7 @@ export class Game {
     )
   }
   get size() {
-    return Math.min(2.8, 1 + this.growth * 0.08 + (this.intake - 1) * 0.34)
+    return Math.min(2.8, this.bodyScale * (1 + (this.intakeBonus - 1) * 0.34))
   }
   get evolution() {
     return ['Ram', 'Vortex', 'Quake', 'Predator', 'Excavator'].filter((_, i) => this.mods[8 + i]).join(' ')
@@ -190,6 +217,7 @@ export class Game {
   get crush() {
     return (
       this.stats.crush *
+      Math.max(1, this.naturalSize ** 2) *
       (1 + 0.4 * this.mods[14] + (this.on('E12') ? 0.5 : 0)) *
       (this.on('D18') || this.on('D12') ? 3 : 1)
     )
@@ -421,6 +449,7 @@ export class Game {
     this.killBuffs()
     const eat = food.has(o.kind),
       big = machines.has(o.kind)
+    if (eat || big) this.grow(o.kind === 'bug' ? 1 : eat ? 1.6 : requiredSize(o))
     const reward = eat ? 2 : big ? 10 : 4
     const pts = reward * 5 * Math.min(10, this.combo) * (this.frenzy > 0 ? 2 : 1)
     this.scrap += reward * (1 + this.gear.yield) * (1 + Math.log2(layers[this.layerIndex].reward) * 0.6)
@@ -605,6 +634,18 @@ export class Game {
   }
   private hit(o: Entity, power: number, gen = 0) {
     if (o.dead || (o.guard ?? 0) > this.time || (this.attackClock.get(o) ?? 0) > this.time) return
+    const needed = requiredSize(o)
+    if (this.rank < needed) {
+      if (!gen) {
+        this.attackClock.set(o, this.time + 0.65)
+        this.msg('Too large · Size ' + needed + ' needed')
+        if (machines.has(o.kind)) {
+          this.drive.strike(0.65, this.m.angle)
+          this.damage(9)
+        }
+      }
+      return
+    }
     if (!gen && (o.kind === 'rock' || machines.has(o.kind))) {
       const mass = o.boss ? 1.35 : o.kind === 'rock' ? 0.7 : o.kind === 'factory' ? 1.2 : 0.88
       this.drive.strike(mass * Math.min(1.3, this.m.speed / 155), this.m.angle)
@@ -711,7 +752,7 @@ export class Game {
       input,
       {
         size: this.size,
-        segments: 10 + this.growth,
+        segments: this.segments,
         turn: this.stats.turn + 0.2 * (this.mods[1] + this.mods[11]),
         speed: Math.min(3, speed) * resistance * (this.on('X18') && old >= 0 ? 2 : 1),
         free: this.frenzy > 0 || this.on('D18'),
@@ -791,7 +832,9 @@ export class Game {
   private survival(dt: number) {
     const m = this.m,
       perfect = this.perfect > this.time
-    const base = (this.noDrain > this.time ? 0 : 3.5) * (m.boosting ? 1 : 1 - 0.05 * this.t('E1'))
+    const base =
+      (this.noDrain > this.time ? 0 : 3.5 + 4.5 * Math.max(0, this.naturalSize - 1)) *
+      (m.boosting ? 1 : 1 - 0.05 * this.t('E1'))
     const extra = perfect ? 0 : this.layerIndex * 0.48
     const boost = m.boosting && !perfect && this.frenzy <= 0 && !this.on('D18') ? 8 : 0
     const rate = Math.max(
@@ -871,6 +914,7 @@ export class Game {
           ? 0
           : this.stats.pickup + 35 * this.mods[3] + 5 * this.t('E10')
       if (
+        this.rank >= requiredSize(o) &&
         (pickup || food.has(o.kind) || (this.pull > this.time && machines.has(o.kind) && !o.boss)) &&
         dist < hit + (pickup ? magnet : 0) + range
       ) {
@@ -944,6 +988,8 @@ export class Game {
     if (this.resonanceUntil < this.time) this.resonance = 0
     for (const k of Object.keys(this.cooldowns))
       this.cooldowns[k] = Math.max(0, this.cooldowns[k] - dt * (this.perfect > this.time ? 1.5 : 1))
+    this.grow(dt * 0.24)
+    this.bodyScale += (this.naturalSize - this.bodyScale) * (1 - Math.exp(-6 * dt))
     this.world.step(dt, this.m.x, this.m.y, this.time, this.score)
     this.move(dt, input)
     this.survival(dt)

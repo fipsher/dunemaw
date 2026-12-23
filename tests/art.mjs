@@ -13,6 +13,7 @@ try {
   await page.goto('http://127.0.0.1:4183/')
   await page.evaluate(async () => {
     const { Game } = await import('/src/game.ts'),
+      { stages } = await import('/src/growth.ts'),
       { layers } = await import('/src/depth.ts'),
       { drawEntity } = await import('/src/entities.ts'),
       { drawTerrain } = await import('/src/terrain.ts'),
@@ -26,6 +27,7 @@ try {
     window.shot = (index) => {
       const g = new Game(93),
         y = layers[index].depth + 225
+      g.bodyScale = 1
       g.m.teleport(0, y)
       g.time = 1.27
       g.m.step(
@@ -46,6 +48,7 @@ try {
     window.rig = (turn, boost) => {
       const g = new Game(31),
         m = g.m
+      g.bodyScale = 1
       m.teleport(0, 4400)
       for (let i = 0; i < 100; i++) {
         const a = (turn * i) / 100
@@ -66,6 +69,33 @@ try {
       workLight(c, g)
       drawWorm(c, m.points, g.time, m.boosting, false, 1, '', 0, [], g.drive)
       finishFrame(c, g)
+    }
+    window.growth = () => {
+      const g = new Game(93)
+      c.setTransform(1, 0, 0, 1, 422, -4205)
+      drawTerrain(c, g, -422, 4205, 844, 390)
+      for (const [row, index] of [0, 2, 5].entries()) {
+        g.mass = stages[index].mass
+        g.bodyScale = g.naturalSize
+        const y = 4275 + row * 120
+        g.m.teleport(205, y)
+        g.m.step(
+          0,
+          { x: 1, y: 0, boost: false },
+          { size: g.size, segments: g.segments, turn: 1, speed: 1, energy: 100, free: false, deep: true },
+          () => false,
+        )
+        workLight(c, g)
+        drawWorm(c, g.m.points, 1, false, false, g.size, '')
+        c.fillStyle = '#edfffa'
+        c.font = '800 20px "Barlow Condensed"'
+        c.textAlign = 'left'
+        c.fillText('SIZE ' + g.rank, -375, y - 5)
+        c.fillStyle = '#84ffd0'
+        c.fillText(stages[index].prey, -375, y + 20)
+        const kind = ['bug', 'truck', 'factory'][row]
+        drawEntity(c, { kind, x: 325, y, r: [10, 19, 38][row], tier: 3, phase: 0 }, 1)
+      }
     }
     window.sheet = (t) => {
       c.resetTransform()
@@ -123,6 +153,8 @@ try {
     { timeout: 10000 },
   )
   await page.waitForTimeout(350)
+  await page.evaluate(() => window.growth())
+  await page.screenshot({ path: '/tmp/dune-growth.png' })
   for (let i = 1; i <= 8; i++) {
     await page.evaluate((i) => window.shot(i), i)
     await page.screenshot({ path: '/tmp/dune-depth-' + i + '.png' })
