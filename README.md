@@ -32,15 +32,21 @@ Offline caching works after a successful visit via HTTPS or localhost. Phones us
 | Ultimate | F | Trigger the equipped ultimate or spend a full charge on Frenzy. |
 | Pause | Escape | Resume, change settings, or end a run. |
 
-Follow the cell trail in the sand. At Size 2, steer toward the green pointer. It tracks a living meal and brackets it on screen. The green readout shows the food type, direction and distance. Hunt larvae around 60–95 m, then insects around 115–170 m. Food alone grows the worm. The halfway mark opens the late phase of each size. A pack of prey can appear ahead in suitable terrain.
+Steer through cell clusters. At Size 2, look for larvae among the roots around 65–105 m. Hunt insects in the fungal beds, rodents in fossil galleries and lizards in the rust dens. At Size 6, dive beyond 600 m for stingers or return to the surface for wildlife. A green ripple points toward prey when the nearby patch runs out.
+
+Hunters stalk the worm at Sizes 2–5. When the red path appears, dodge sideways or stun the hunter with Pulse. Grow to its size and eat it to recover 12 armor.
+
+Food alone grows the worm. The halfway mark opens the late phase of each size. A pack of prey can appear ahead in suitable terrain.
 
 | Cue | Action |
 |---|---|
-| Green chevron | Hunt normally. Check crushing power and intake for machines. |
+| Green chevron | Eat organic prey. |
+| Blue chevron | Check crushing power and intake for machines. |
+| Double green chevron | Hunt a large adult for extra food and growth. |
 | Gold diamond | Boost through the weak point three times. Dodge the counterattack between passes. |
 | Red warning triangle | The enemy is at least two sizes larger. Boost on contact or use Pulse to stun it and escape. |
 
-From Size 2, hunger drains 50% faster. A red circle marks a ground rupture ahead. Turn away or boost clear before the ring closes. Living prey restore food and grant the most growth. Machines yield more scrap and energy. Empty food reserves drain armor. Energy recharges automatically. Boost requires 20 energy to start and equipped skills cost 10. Chain nine kills to trigger Frenzy.
+From Size 2, hunger drains 50% faster. Below the opening habitats or from Size 6, a red circle marks a ground rupture ahead. Turn away or boost clear before the ring closes. Living prey restore food and grant the most growth. Machines yield more scrap and energy. Empty food reserves drain armor. Energy recharges automatically. Boost requires 20 energy to start and equipped skills cost 10. Chain nine kills to trigger Frenzy.
 
 Drilling through fresh ground and hunting disturb the local guardian. Watch for scattering prey and the warning meter. Evade charges and move outside the red circle before a shockwave. Survive a 30-second pursuit to earn a recovery period. Only a victory unlocks the station.
 

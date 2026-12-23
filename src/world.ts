@@ -48,6 +48,8 @@ export type Entity = {
   stage?: number
   form?: number
   latePack?: boolean
+  chargeLane?: { x: number; y: number; start: number }
+  colony?: { x: number; y: number }
   starter?: boolean
   size?: number
   stunnedUntil?: number
@@ -211,12 +213,20 @@ export class World {
         if (!this.cells.has(key)) {
           const roll = rng(this.seed ^ Math.imul(i, 0x85ebca6b) ^ Math.imul(j, 0xc2b2ae35))
           const list: Entity[] = []
-          for (let n = 0; n < 24; n++) {
-            const cx = i * 120 + 7 + (n % 8) * 15 + roll() * 2
-            const cy = j * 120 + 40 + Math.floor(n / 8) * 32 + (roll() - 0.5) * (j || n >= 8 ? 24 : 1)
-            const id = key + ':' + n
-            if ((Math.abs(cx) < 60 && cy < 56) || this.removed.has(id)) continue
-            list.push(specialize(create(id, 'cell', cx, cy), roll()))
+          // Each bloom splits into two food trails. A small core rewards
+          // coasting while steering through the outer cells feeds faster.
+          for (let n = 0; n < 9; n++) {
+            const cx = i * 120 + 20 + (n % 3) * 40 + (roll() - 0.5) * 6
+            const cy = j * 120 + 40 + Math.floor(n / 3) * 36 + (roll() - 0.5) * (j || n >= 3 ? 15 : 2)
+            const side = roll() < 0.5 ? -1 : 1
+            for (let k = 0; k < 4; k++) {
+              const px = cx + (k % 2 ? 7 : -7)
+              const py = Math.min(597, cy + (k < 2 ? roll() * 3 - 1.5 : side * (9 + roll() * 4)))
+              const id = key + ':' + n + ':' + k
+              const form = roll()
+              if ((Math.abs(px) < 60 && py < 56) || this.removed.has(id)) continue
+              list.push(specialize(create(id, 'cell', px, py), form))
+            }
           }
           this.cells.set(key, list)
         }
@@ -294,21 +304,50 @@ export class World {
     }
     if (!start && roll() < 0.075 * this.cacheMultiplier) put('cache', 490, 365 + roll() * 65)
     if (!start) put('crystal', 95 + roll() * 125, 48)
-    // Feeding lanes below the surface, clear of the rock shelves at 248/495.
+    // Root pockets, insect chambers, rodent galleries and lizard dens.
+    // Keep each nest's world position independent of worm growth and kills.
+    const band = (stage: number, count: number, top: number, bottom: number) => {
+      const spacing = width / count
+      const spread = [0, 0, 16, 22, 32, 41][stage]
+      for (let n = 0; n < count; n++) {
+        const cx = spacing * (n + 0.5 + (roll() - 0.5) * 0.19)
+        const cy = top + roll() * (bottom - top)
+        const colony = { x: left + cx, y: cy }
+        const side = roll() < 0.5 ? -1 : 1
+        const members = roll() < 0.6 ? 3 : 2
+        for (let k = 0; k < members; k++) {
+          const px = cx + (k - (members - 1) / 2) * spread
+          const py = cy + (stage < 4 ? side * (k === 1 ? -1 : 1) * (7 + roll() * 4) : 0)
+          const e = put(prey(stage, 0), px, py, 1, stage)
+          e.colony = colony
+        }
+      }
+    }
+    band(2, 10, 74, 94)
+    band(3, 8, 131, 167)
+    band(4, 6, 297, 328)
+    band(5, 5, 398, 434)
+    band(5, 5, 556, 587)
+    // Shallow burrows sit above the gaps in the first rock shelf. A
+    // recently grown worm can feed here before making the crossing.
+    for (const x of [30, 277, 506]) {
+      const colony = { x: left + x, y: 212 + roll() * 6 }
+      for (const offset of [-16, 16]) put('scorpion', x + offset, colony.y).colony = colony
+    }
+    // Keep matching prey on both sides of the first drilling barrier.
     for (let n = 0; n < 12; n++) {
       const x = 28 + n * 66 + roll() * 12
-      if (n % 3 === 0) put('grub', x, 77 + 17 * Math.sin(x / 47))
-      const bugDepth = 115 + roll() * 54
-      if (n % 3 === 1) put('bug', x, bugDepth)
-      put('grub', x, 315 + roll() * 14)
       put('grub', x, 626 + roll() * 12)
     }
-    for (let n = 0; n < 5; n++) {
-      put('bug', 65 + n * 156, 388 + roll() * 18)
-      put('scorpion', 48 + n * 155, 548 + roll() * 15)
-    }
+    for (let n = 0; n < 5; n++) put('bug', 65 + n * 156, 388 + roll() * 18)
     put('spider', 260, 174)
     if (!start && area === 2) put('excavator', 630, 414)
+    // Stinger burrows bridge the lizard dens and the next stratum.
+    // Leave the eastern mine and launch shelter clear.
+    for (const x of [105, 320, 536]) {
+      const colony = { x: left + x, y: 680 + roll() * 17 }
+      for (const offset of [-26, 26]) put('scorpion', x + offset, colony.y, 1, 6).colony = colony
+    }
     return list.filter((e) => !this.removed.has(e.id))
   }
 
@@ -384,6 +423,7 @@ export class World {
           e.dead ||
           (e.stage !== undefined && e.stage < this.rank - 2) ||
           Math.abs(e.y - y) > 730 ||
+          (e.colony && (Math.abs(e.home! - x) > 280 || Math.abs(e.base! - y) > 340)) ||
           (tiny(e.kind) && Math.abs(e.x - x) > 340)
         )
           continue
@@ -711,6 +751,24 @@ export class World {
         e.x += e.vx * Math.min(dt, 0.2)
         continue
       }
+      if (e.colony) {
+        // Feeding groups break in opposite directions from the approaching
+        // worm. Bound the escape to their own home, then trickle back.
+        const stage = e.stage!
+        const reach = 6 * (stage - 1)
+        const t = time * traits.pace + phase
+        const fleeing = stage <= this.rank && dist < 13 * stage
+        const side = Math.sign(e.home! - x) || 1
+        const target = e.home! + reach * (fleeing ? side : 0.32 * Math.sin(t))
+        const speed = reach * 1.35 * traits.pace
+        e.vx = clamp((target - e.x) * 2.8, -speed, speed)
+        e.x += e.vx * dt
+        if (!footing[e.kind]) {
+          const lift = fleeing ? Math.sign(e.base! - y) * reach * 0.65 : Math.sin(t * 1.6) * 2.5
+          e.y += (e.base! + lift - e.y) * Math.min(1, dt * 2)
+        }
+        continue
+      }
       if (tiny(e.kind) && e.id.startsWith('@')) {
         e.y = e.base! + Math.sin(time * 2 * traits.pace + phase) * (e.kind === 'cell' ? 0.65 : 1.8)
         continue
@@ -792,6 +850,32 @@ export class World {
           this.fire(e, dt, x, y)
           break
         case 'mole':
+          // At the first event the worm can still be several sizes smaller.
+          // Commit to one pass, then let it get clear before tracking again.
+          if (e.boss && this.rank < 7 && (e.guard ?? 0) <= time) {
+            if (e.chargeLane) {
+              const lane = e.chargeLane
+              if (time >= lane.start + 0.85) {
+                e.chargeLane = undefined
+                e.cooldown = 2.2
+              } else if (time >= lane.start) {
+                e.x += e.vx! * dt
+                e.y = Math.max(28, e.y + e.vy! * dt)
+              }
+              break
+            }
+            if ((e.cooldown ?? 0) > 0) {
+              e.cooldown! -= dt
+              break
+            }
+            if (dist < 115) {
+              const angle = Math.atan2(dy, dx)
+              e.vx = 235 * Math.cos(angle)
+              e.vy = 235 * Math.sin(angle)
+              e.chargeLane = { x: e.x + e.vx * 0.85, y: Math.max(28, e.y + e.vy * 0.85), start: time + 1.15 }
+              break
+            }
+          } else e.chargeLane = undefined
           if ((e.guard ?? 0) <= time) {
             const pursuit = (dist > 430 ? 225 : 120) * traits.pace
             const angle = Math.atan2(Math.max(28, y) - e.y, dx)

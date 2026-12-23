@@ -26,7 +26,7 @@ const prey = [
   'Ants & beetles',
   'Mice & jerboas',
   'Lizards & skinks',
-  'Goats & boars',
+  'Stingers & wildlife',
   'Crabs & drones',
   'Crabs & trucks',
   'Stingers & tanks',

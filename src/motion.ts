@@ -78,7 +78,11 @@ export class Motion {
       // would stall on an exact 180-degree reversal.
       const turn = ((this.boosting ? 2.85 : 4.65) * opts.turn * dt) / Math.sqrt(opts.size)
       this.angle += clamp(angleTo(this.angle, heading), -turn, turn)
-      const cruise = 155 * (steering ? 0.55 + 0.45 * stick : 1)
+      // Bleed speed on tight reversals so a small rig can turn back for a
+      // missed insect without orbiting it. Boost deliberately overrides braking.
+      const bend = steering ? 1 - Math.cos(heading - this.angle) : 0
+      const brake = 1 - Math.min(0.5, bend * 0.42) * clamp((0.2 - opts.size) / 0.09, 0, 1)
+      const cruise = 155 * (steering ? 0.55 + 0.45 * stick : 1) * brake
       const target = (this.boosting ? 275 * (opts.boostPower ?? 1) : cruise) * opts.speed
       this.speed = follow(this.speed, target, (this.boosting ? 14 : 7) * (opts.accel ?? 1), dt)
       this.vx = this.speed * Math.cos(this.angle)

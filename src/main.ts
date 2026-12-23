@@ -12,8 +12,10 @@ import { equipped, rarities, colors, slots, stats, format, type Item } from './g
 import { spent, treeSpent } from './talents.ts'
 import { wormGoal, quote, claim, machineStats, locks, rigInfo, saveFailed } from './profile.ts'
 import { layers, layerAt } from './depth.ts'
+import { huntingView } from './view.ts'
+import { drawPredators } from './predators.ts'
 import { huntTarget, foodName, searchHint } from './hunt.ts'
-import { abilities } from './game.ts'
+import { abilities, isOrganic } from './game.ts'
 import './workshop.css'
 import { Game, save, persist, parts, buy, cards, blueprints } from './game.ts'
 import { drawWorm } from './worm.ts'
@@ -297,7 +299,7 @@ function guide() {
     'Field guide',
     `<p>Drag the left side to steer or use <b>WASD</b>. Steer up to breach. Boost with Space. Skills use E and Q, and F activates your ultimate or charged Frenzy.</p>
     <p><b>Food</b> keeps your armor intact. Eat organic prey for food and growth. Machines yield scrap and energy. Energy recharges. Boost requires at least 20 energy. Skills cost 10.</p>
-    <p>Follow the green pointer to the meal inside the green brackets. After cells, hunt larvae around 60–95 m deep. Turn or boost out of red rupture circles before they close.</p>
+    <p>Double green chevrons mark the richest prey in a colony. Hunt larvae in the roots and insects in the fungi. A green ripple points toward distant prey. Dodge across red attack paths or use Pulse to stun a hunter. Grow and eat the hunter to repair armor.</p>
     <p><b>Hunt</b> the green chevrons. For targets one size above you, boost into the gold weak point three times. Dodge during the counterattack. Against larger threats, boost on contact to repel them and escape.</p>
     <p>Food packs migrate in during the late phase of each size. Eat to advance through twelve sizes and beyond. Larger worms drill harder material. Improve the drill in the garage to reach deeper layers sooner.</p>
     <p>Drilling and kills disturb each layer. When the meter fills, its guardian wakes. Outrun a stronger guardian for 30s to escape. Only defeating the guardian unlocks its station. Avoid the striped lane before a giant crosses.</p>
@@ -308,6 +310,7 @@ function start() {
   updateFinishes()
   g = new Game(crypto.getRandomValues(new Uint32Array(1))[0])
   active = false
+  mealTarget = undefined
   play()
 }
 function play() {
@@ -595,16 +598,24 @@ function text(id: string, msg: string | number) {
   if (el.textContent !== String(msg)) el.textContent = String(msg)
 }
 let mealTarget: Entity | undefined
+let localMeal = false
 function hud() {
   const m = g.m
   const depth = Math.max(0, Math.floor(m.y))
+  const habitat =
+    depth < 24
+      ? g.world.biome
+      : depth < 110
+        ? 'Root beds'
+        : depth < 190
+          ? 'Fungi'
+          : depth < 410
+            ? 'Fossil beds'
+            : 'Rust dens'
   text('points', g.score.toLocaleString() + ' pts')
   text(
     'zone',
-    (m.y >= layers[1].depth ? layers[layerAt(m.y)].name : g.world.biome) +
-      ' · ' +
-      depth.toLocaleString() +
-      ' m',
+    (m.y >= layers[1].depth ? layers[layerAt(m.y)].name : habitat) + ' · ' + depth.toLocaleString() + ' m',
   )
   text('level', 'LV ' + g.level)
   text('loot', '◆ ' + g.gems)
@@ -662,8 +673,9 @@ function hud() {
     const type = encounter(boss, g.rank)
     const name =
       boss.boss || boss.variant || (giant(boss.kind) ? anatomy(boss).name : boss.boss || 'Guardian')
-    const action =
-      (boss.windupUntil ?? 0) > g.time
+    const action = boss.chargeLane
+      ? 'Dodge sideways!'
+      : (boss.windupUntil ?? 0) > g.time
         ? dodge
         : boss.cooldown && giant(boss.kind)
           ? 'Crossing ' + boss.cooldown.toFixed(1) + 's'
@@ -688,23 +700,32 @@ function hud() {
       's · ' +
       response
   }
+  if (!alert || (g.predators.danger && !g.pursuit)) alert = g.predators.alert
   if (g.tremor && !g.pursuit) alert = 'Ground rupture · Turn or boost!'
   text('titan', alert)
   let hint = ''
   if (!active) hint = 'Drag left side to steer'
   else if (g.pursuit > 0) hint = 'Keep moving · Escape'
-  else if (mealTarget) {
+  else if (!boss?.chargeLane && !g.predators.danger && !g.tremor && mealTarget) {
     const dx = mealTarget.x - m.x,
       dy = mealTarget.y - m.y
-    hint =
-      (g.hunger < 25 ? 'Low food · ' : 'Eat ') +
-      foodName(mealTarget) +
-      '  ' +
-      arrow(dx, dy) +
-      '  ' +
-      Math.round(Math.hypot(dx, dy)) +
-      ' m'
-  } else hint = searchHint(g)
+    if (g.hunger < 25) hint = 'Low food · ' + foodName(mealTarget) + ' ' + arrow(dx, dy)
+    else if (g.rank > 6)
+      hint = 'Eat ' + foodName(mealTarget) + ' ' + arrow(dx, dy) + ' ' + Math.round(Math.hypot(dx, dy)) + ' m'
+    else if (g.rank === 6 && !localMeal && mealTarget.y > 600 && m.y < 600) hint = 'Dive ↓ · Stinger dens'
+    else if (g.time < 5) hint = 'Eat prey marked in green'
+    else if (
+      g.rank === 2 &&
+      g.progress < 0.25 &&
+      localMeal &&
+      !alert &&
+      mealTarget.colony &&
+      mealTarget.form === 3
+    )
+      hint = 'Double chevrons · More food'
+    else if (!localMeal && Math.abs(dy) > Math.abs(dx))
+      hint = (dy > 0 ? 'Dive ↓' : 'Rise ↑') + ' · ' + foodName(mealTarget)
+  } else if (!alert && !mealTarget) hint = searchHint(g)
   $('event').classList.toggle('tracking', active && !g.pursuit)
   text('event', hint)
   const sideGoal =
@@ -749,8 +770,15 @@ function combatCues(visible: Entity[], px: number, left: number, top: number, w:
     labels = 0
   const placed: { x: number; y: number }[] = []
   function label(x: number, y: number, msg: string, color: string) {
+    if (
+      g.predators.danger &&
+      g.predators.actor &&
+      Math.hypot(x - g.predators.actor.x, y - g.predators.actor.y) < g.predators.actor.r + 40 * px
+    )
+      return
     if (labels >= 2 || placed.some((p) => Math.abs(p.x - x) < 112 * px && Math.abs(p.y - y) < 22 * px)) return
-    if (x < left + 35 * px || x > left + w - 35 * px || y < top + 118 * px || y > top + h * 0.77) return
+    if (joystick !== -1 && Math.hypot((x - left) / px - ox, (y - top) / px - oy) < 115) return
+    if (x < left + 35 * px || x > left + w - 35 * px || y < top + 118 * px || y > top + h * 0.68) return
     placed.push({ x, y })
     labels++
     c.save()
@@ -773,13 +801,27 @@ function combatCues(visible: Entity[], px: number, left: number, top: number, w:
     const type = encounter(e, g.rank)
     const danger = type === 'escape'
     const duel = !danger && (type === 'duel' || e.guardian || giant(e.kind))
-    const hue = stunned ? '#a7eeff' : warning || danger ? '#ff6655' : duel ? '#ffda51' : '#80ffad'
+    const hue = stunned
+      ? '#a7eeff'
+      : warning || danger
+        ? '#ff6655'
+        : duel
+          ? '#ffda51'
+          : isOrganic(e)
+            ? '#80ffad'
+            : '#81eaff'
     const y = e.y - e.r * (e.kind === 'goat' ? 1.55 : 1) - 8 * px
     if (e.kind === 'rock') {
       if (e.power && g.drillAt(e.power) < e.power) label(e.x, y, 'D ' + e.power, '#f1bb91')
       continue
     }
-    if (!duel && !danger && hunt++ >= 3) continue
+    if (e.chargeLane || (e === g.predators.actor && g.predators.danger)) continue
+    if (e === g.predators.actor && g.predators.phase === 'prey') {
+      label(e.x, y - 18 * px, 'HUNT · +12 ARMOR', hue)
+    }
+    if (!duel && !danger && (e.x < left || e.x > left + w || y < top || y > top + h)) continue
+    if (g.rank <= 6 && !duel && !danger && e.stage && e.stage < g.rank && g.hunger >= 25) continue
+    if (!duel && !danger && hunt++ >= 5) continue
     c.save()
     c.translate(e.x, y)
     c.scale(px, px)
@@ -801,6 +843,11 @@ function combatCues(visible: Entity[], px: number, left: number, top: number, w:
       c.moveTo(-4, -2)
       c.lineTo(0, 1.5)
       c.lineTo(4, -2)
+      if (e.colony && e.form === 3) {
+        c.moveTo(-4, -7)
+        c.lineTo(0, -3.5)
+        c.lineTo(4, -7)
+      }
     }
     c.lineWidth = 4
     c.stroke()
@@ -874,7 +921,7 @@ function combatCues(visible: Entity[], px: number, left: number, top: number, w:
       c.arc(0, 0, 3, 0, Math.PI * 2)
       c.fill()
       c.restore()
-      if (!e.guardian && !giant(e.kind))
+      if (!e.guardian && !giant(e.kind) && (dist(e) < g.size * 430 || e.strikes || warning))
         label(e.x, y - 8 * px, warning ? 'DODGE' : 'BOOST · ' + (e.strikes ?? 0) + '/3', hue)
     } else if ((stunned || danger) && !giant(e.kind) && !e.guardian)
       label(e.x, y - 20 * px, stunned ? 'STUNNED' : 'ESCAPE · S' + requiredSize(e), hue)
@@ -898,27 +945,9 @@ function resize() {
 }
 function render() {
   const m = g.m,
-    cam = m.camera,
-    shake = save.reduce ? 0 : g.shake
-  const portrait = cv.height > cv.width
-  const titan = g.world.titan
-  // Preserve the head's silhouette at microscopic sizes and ease towards the wide camera.
-  const zoom = Math.max(0.53, cam.zoom) * Math.max(1, Math.min(13, (0.92 / (g.size + 0.008)) ** 0.88))
-  const unit =
-      Math.min(cv.height / 376, cv.width / (portrait ? 393 : 396)) *
-      zoom *
-      (1 - (portrait ? 0.23 : 0.14) * g.encounterView),
-    w = cv.width / unit,
-    h = cv.height / unit
-  const lead = Math.max(-w * 0.18, Math.min(w * 0.18, cam.x - m.x))
+    titan = g.world.titan
+  const { x, y, w, h, unit, zoom } = huntingView(g, cv.width, cv.height, g.shake, save.reduce)
   const px = w / innerWidth
-  const recoil = save.reduce ? 0 : Math.min(1, g.size * 1.6)
-  const x = m.x + lead - w / 2 + recoil * (g.drive.recoilX + shake * 0.29 * Math.sin(g.time * 82)),
-    y =
-      m.y +
-      Math.max(-h * 0.105, Math.min(h * 0.105, cam.y - m.y)) -
-      h * (portrait ? 0.435 : 0.5) +
-      recoil * (g.drive.recoilY + shake * 0.32 * Math.sin(g.time * 108))
   c.setTransform(unit, 0, 0, unit, -x * unit, -y * unit)
   drawTerrain(c, g, x, y, w, h)
   workLight(c, g)
@@ -951,9 +980,26 @@ function render() {
   const visible: Entity[] = []
   for (const e of g.world.entities) {
     if (e.dead || giant(e.kind) || !visibleAt(e, g.rank)) continue
-    const margin =
-      e.guardian && (e.windupUntil ?? 0) > g.time ? Math.max(e.r * 3, 360) : Math.max(8, e.r * 2.2)
+    const margin = e.chargeLane
+      ? 240
+      : e.guardian && (e.windupUntil ?? 0) > g.time
+        ? Math.max(e.r * 3, 360)
+        : Math.max(8, e.r * 2.2)
     if (e.x < x - margin || e.x > x + w + margin || e.y < y - margin || e.y > y + h + margin) continue
+    if (e.chargeLane && (e.stunnedUntil ?? 0) <= g.time) {
+      c.save()
+      c.beginPath()
+      c.moveTo(e.x, e.y)
+      c.lineTo(e.chargeLane.x, e.chargeLane.y)
+      c.lineWidth = 2 * (e.r + 21 * g.size)
+      c.strokeStyle = '#ff452849'
+      c.stroke()
+      c.setLineDash([6 * px, 5 * px])
+      c.lineWidth = 2 * px
+      c.strokeStyle = '#ff7650'
+      c.stroke()
+      c.restore()
+    }
     warning(c, e, g)
     const behind =
       !e.guardian &&
@@ -1023,8 +1069,29 @@ function render() {
     c.restore()
   }
   finishFrame(c, g)
+  drawPredators(c, g, px)
   combatCues(visible, px, x, y, w, h)
-  if (active && !g.pursuit && mealTarget && !mealTarget.dead && g.world.entities.includes(mealTarget))
+  localMeal = visible.some(
+    (e) =>
+      e.stage === g.rank &&
+      isOrganic(e) &&
+      e.x > x + 10 * px &&
+      e.x < x + w - 10 * px &&
+      e.y > y + 110 * px &&
+      e.y < y + h * 0.72 &&
+      (joystick === -1 || Math.hypot((e.x - x) / px - ox, (e.y - y) / px - oy) > 80),
+  )
+  if (
+    active &&
+    !visible.some((e) => e.chargeLane) &&
+    !g.pursuit &&
+    !g.tremor &&
+    !g.predators.danger &&
+    (!localMeal || g.rank > 6 || g.hunger < 25) &&
+    mealTarget &&
+    !mealTarget.dead &&
+    g.world.entities.includes(mealTarget)
+  )
     drawTrailMarker(mealTarget, px)
   if (g.tremor) {
     const f = g.tremor
@@ -1077,6 +1144,23 @@ function drawTrailMarker(e: Entity, px: number) {
     c.translate(-dx, -dy)
     c.rotate(Math.atan2(dy, dx))
     c.scale(px, px)
+    if (g.rank <= 6) {
+      // Directional vibration fades out as soon as a food patch is visible.
+      for (let i = 0; i < 2; i++) {
+        const phase = save.reduce ? 0.3 : (g.time * 1.25 + i / 2) % 1
+        c.beginPath()
+        c.arc(0, 0, 36 + phase * 19 + i * (save.reduce ? 6 : 0), -0.27, 0.27)
+        c.globalAlpha = 1 - phase
+        c.strokeStyle = '#08231c'
+        c.lineWidth = 5
+        c.stroke()
+        c.strokeStyle = '#83ffc0'
+        c.lineWidth = 2.5
+        c.stroke()
+      }
+      c.restore()
+      return
+    }
     const start = Math.min(80, Math.max(38, (23 * g.size) / px + 10))
     if (d / px > start + radius / px + 10) {
       c.translate(start, 0)

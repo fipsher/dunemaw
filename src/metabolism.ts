@@ -16,3 +16,10 @@ export function meal(rank: number, preyStage: number, machine: boolean) {
     mass: (growth * organic) / catches,
   }
 }
+
+// A resident colony splits the value of a full meal between its members.
+// Larger adults are worth chasing. Solitary roamers retain their full value.
+export function portion(stage: number, form: number | undefined) {
+  const base = stage <= 3 ? 0.48 : stage === 4 ? 0.35 : 0.27
+  return base * (form === 3 ? 1.6 : form === 0 ? 0.8 : 1)
+}

@@ -1,5 +1,6 @@
 import { giant, tiny, species, anatomy } from './frontier.ts'
-import { meal } from './metabolism.ts'
+import { Predators } from './predators.ts'
+import { meal, portion } from './metabolism.ts'
 import { Territory } from './territory.ts'
 import {
   stages,
@@ -95,6 +96,7 @@ const cds: Record<string, number> = { pulse: 10, D12: 18, E12: 30, X7: 30, X10: 
 export class Game {
   m = new Motion()
   world: World
+  predators: Predators
   stats = machineStats()
   gear = this.stats.gear
   build = save.builds[save.active]
@@ -197,6 +199,7 @@ export class Game {
   drones: { x: number; y: number; returns: number }[] = []
   ring = { x: 0, y: 0, r: 0, t: 1 }
   constructor(seed: number) {
+    this.predators = new Predators(seed)
     this.random = seed
     this.world = new World(seed, this.t('X12') / 6)
     this.layerIndex = save.station
@@ -230,6 +233,12 @@ export class Game {
     const rank = this.rank,
       late = this.progress >= 0.5
     const reward = meal(rank, requiredSize(o), machine)
+    if (o.colony) {
+      const share = portion(requiredSize(o), o.form)
+      reward.food *= share * (rank === 3 ? 1 : 0.8)
+      reward.mass *= share * (rank === 5 ? 0.48 : 0.6)
+      reward.energy *= share
+    }
     this.hunger = Math.min(100, this.hunger + reward.food * (o.latePack ? 1.5 : 1))
     this.fuel(reward.energy * (machine ? 1 : 1 + this.mods[4] * 0.3))
     // A matched hunt offsets about six seconds of pressure at this depth.
@@ -239,9 +248,7 @@ export class Game {
     if (this.rank > rank) {
       if (this.rank === 2) this.world.revealLarva(this.m.x, this.m.y)
       this.msg(
-        this.rank === 2
-          ? 'Size 2 · Follow the green pointer'
-          : 'Size ' + this.rank + ' · ' + stageFor(this.rank).prey,
+        this.rank === 2 ? 'Size 2 · Hunt the larvae' : 'Size ' + this.rank + ' · ' + stageFor(this.rank).prey,
       )
       this.burst(this.m.x, this.m.y, '#78ffc9', 12)
     } else if (!late && this.progress >= 0.5) this.msg('Size ' + rank + ' · Late phase')
@@ -549,13 +556,17 @@ export class Game {
     }
     this.kills++
     this.combo++
-    this.window = 3
+    this.window = o.colony ? 1.65 : 3
     this.killBuffs()
     const eat = food.has(o.kind),
       big = machines.has(o.kind)
     if (eat || big) {
       this.feed(o, big)
       this.territories[layerAt(o.y)].disturb(big ? 9 : 4)
+    }
+    if (o === this.predators.actor) {
+      this.repair(12)
+      this.msg('Hunter eaten · Armor restored')
     }
     if (giant(o.kind)) {
       this.grant(15)
@@ -564,7 +575,7 @@ export class Game {
       this.crate(o.y, 3)
       this.msg(anatomy(o).name + ' down · +15 ◆')
     }
-    const reward = giant(o.kind) ? 50 : eat ? 2 : big ? 10 : 4
+    const reward = giant(o.kind) ? 50 : o.colony ? 1 : eat ? 2 : big ? 10 : 4
     const pts = reward * 5 * Math.min(10, this.combo) * (this.frenzy > 0 ? 2 : 1)
     this.scrap += reward * (1 + this.gear.yield) * (1 + Math.log2(layers[this.layerIndex].reward) * 0.6)
     this.score += pts
@@ -580,7 +591,9 @@ export class Game {
               ? 15
               : o.kind === 'goat'
                 ? 5
-                : 2,
+                : o.colony
+                  ? 1
+                  : 2,
       reward,
     )
     if (big) {
@@ -675,6 +688,9 @@ export class Game {
   skillDuration(id: string) {
     return (id === 'pulse' && save.rig === 3 ? 6 : cds[id]) * (id === this.ultimate ? 1 : this.stats.cooling)
   }
+  get pulseRadius() {
+    return 92 * (this.micro ? 1 : Math.min(1, this.rank / 6)) + this.mods[7] * 40 + this.gear.pulse
+  }
   activate(id: string) {
     if (!id || !(id === this.ultimate || this.build.slots.includes(id)) || this.cooldowns[id] > 0 || !cds[id])
       return
@@ -690,7 +706,7 @@ export class Game {
     this.cooldowns[id] = this.skillDuration(id)
     this.msg(abilities[id])
     if (id === 'pulse') {
-      this.blast(92 + this.mods[7] * 40 + this.gear.pulse)
+      this.blast(this.pulseRadius)
       return
     }
     if (id === 'D12') this.m.extendBoost(0.8)
@@ -796,6 +812,16 @@ export class Game {
     )
       return
     const mode = encounter(o, this.rank)
+    if (
+      o.kind === 'mole' &&
+      o.boss &&
+      !o.guardian &&
+      this.rank < 7 &&
+      !gen &&
+      !this.m.boosting &&
+      (!o.chargeLane || this.time < o.chargeLane.start)
+    )
+      return
     if (mode === 'escape') {
       if (gen || this.m.boosting) this.repel(o)
       else if ((o.stunnedUntil ?? 0) <= this.time) {
@@ -806,6 +832,17 @@ export class Game {
       return
     }
     if (giant(o.kind)) return
+    if (o === this.predators.actor && mode === 'duel') {
+      if (gen) {
+        this.repel(o)
+        return
+      }
+      if (!this.m.boosting) {
+        if (this.predators.phase === 'lunge' && distance(this.m, o) < o.r + 21 * this.size)
+          this.damage(18, 'ambush')
+        return
+      }
+    }
     if (mode === 'duel' || o.guardian) {
       if (gen || (o.stunnedUntil ?? 0) > this.time) return
       if (!this.strikePoint(o, Math.min(o.r * 0.35, 10 * this.size))) {
@@ -1050,7 +1087,13 @@ export class Game {
       }
       return
     }
-    if (this.rank < 2 || m.y < 12 || this.pursuit || this.world.activeGuardian) {
+    if (
+      this.rank < 2 ||
+      m.y < 12 ||
+      this.pursuit ||
+      this.world.activeGuardian ||
+      this.world.entities.some((e) => e.chargeLane && !e.dead)
+    ) {
       this.nextTremor = this.time + 7
       return
     }
@@ -1192,7 +1235,11 @@ export class Game {
       const range =
         this.pull > this.time
           ? 300
-          : Math.max(this.on('X18') ? 100 : 0, this.mods[9] * 100, tiny(o.kind) ? (this.micro ? 2 : 4) : 0)
+          : Math.max(
+              this.on('X18') ? 100 : 0,
+              this.mods[9] * 100,
+              tiny(o.kind) ? (this.micro ? 2 : this.rank === 3 ? 5.5 : 4) : 0,
+            )
       const magnet =
         o.kind === 'battery' && this.t('E10') < 3
           ? 0
@@ -1292,7 +1339,11 @@ export class Game {
     )
     this.world.step(dt, this.m.x, this.m.y, this.time, this.score)
     this.move(dt, input)
-    this.faults()
+    this.predators.step(this, dt)
+    if (this.rank >= 2 && this.rank <= 5 && this.m.y < 600 && this.world.entities.length) {
+      this.tremor = undefined
+      this.nextTremor = this.time + 7
+    } else this.faults()
     this.survival(dt)
     this.contacts(dt)
     for (const p of this.popups) {

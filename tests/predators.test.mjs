@@ -1,0 +1,84 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { Game } from '../src/game.ts'
+import { encounter } from '../src/growth.ts'
+
+const coast = { x: 1, y: 0, boost: false }
+function approach(rank = 2) {
+  const g = new Game(123)
+  g.mass = (rank - 1) * 100
+  g.m.teleport(0, 100)
+  for (let i = 0; i < 420 && !g.predators.danger; i++) g.step(1 / 60, coast)
+  assert.equal(g.predators.phase, 'aim')
+  assert.equal(g.predators.actor.stage, rank + 1)
+  assert.equal(g.tremor, undefined)
+  return g
+}
+
+test('predator locks its lane before lunging and cannot track a sidestep', () => {
+  for (const dodge of [false, true]) {
+    const g = approach()
+    const p = g.predators
+    const lane = [p.fromX, p.fromY, p.toX, p.toY]
+    assert.ok(p.until - g.time >= 1)
+    assert.equal(g.armor, 100)
+    for (let i = 0; i < 100; i++) g.step(1 / 60, dodge ? { ...coast, x: 0, y: 1 } : coast)
+    assert.deepEqual([p.fromX, p.fromY, p.toX, p.toY], lane)
+    assert.equal(p.phase, 'recover')
+    assert.equal(g.armor, dodge ? 100 : 82)
+  }
+})
+
+test('pulse interrupts the lunge without eating a larger hunter', () => {
+  const g = approach()
+  const e = g.predators.actor
+  g.pulse()
+  assert.ok(e.stunnedUntil > g.time)
+  for (let i = 0; i < 100; i++) g.step(1 / 60, coast)
+  assert.equal(e.dead, false)
+  assert.equal(g.armor, 100)
+})
+
+test('growth reverses the hunt against the same individual at every opening size', () => {
+  for (const rank of [2, 3, 4, 5]) {
+    const g = approach(rank)
+    const e = g.predators.actor
+    assert.equal(encounter(e, g.rank), 'duel')
+    g.mass = rank * 100
+    g.step(1 / 60, coast)
+    assert.equal(g.predators.phase, 'prey')
+    assert.equal(g.predators.actor, e)
+    assert.equal(encounter(e, g.rank), 'hunt')
+    assert.equal(g.predators.danger, false)
+    g.armor = 55
+    const before = g.mass
+    g.m.teleport(e.x, e.y)
+    g.step(1 / 60, coast)
+    assert.ok(e.dead && g.mass > before)
+    assert.equal(g.armor, 67)
+  }
+})
+
+test('the first Iron Mole locks one lane and gives a smaller worm time to escape', () => {
+  const g = new Game(12)
+  g.mass = 500
+  const w = g.world
+  w.rank = 6
+  for (const t of [30, 95, 160, 225]) w.step(1 / 60, 0, 290, t, 0)
+  const e = w.entities.find((e) => e.boss === 'Iron Mole')
+  e.x = 90
+  e.y = 290
+  w.step(1 / 60, 0, 290, 225.1, 0)
+  const lane = { ...e.chargeLane }
+  assert.ok(lane.start > 226 && lane.x < 0)
+  g.time = 225.5
+  g.hit(e, 100)
+  assert.equal(g.armor, 100)
+  for (let i = 1; i <= 128; i++) {
+    w.step(1 / 60, 0, 370, 225.1 + i / 60, 0)
+    if (i === 60) assert.deepEqual(e.chargeLane, lane)
+  }
+  assert.ok(e.cooldown > 1.8 && e.x < 0)
+  assert.equal(e.y, 290)
+  assert.equal(e.chargeLane, undefined)
+})

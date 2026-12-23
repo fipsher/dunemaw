@@ -391,6 +391,17 @@ function heavyRig(
       c.fillStyle = finishes[4] || accent || '#ffc56a'
       c.fillRect(-7, -16.6, 12, 0.9)
     }
+    // Each growth milestone fits the extra spine joints with paired fins.
+    if (!last && n >= 9 && (vent || n >= 11)) {
+      for (const sign of [-1, 1]) {
+        c.save()
+        c.scale(1, sign)
+        const height = n >= 11 ? 23 : 18
+        poly(c, [-12, -11, -16, -height, 0, -height + 3, 8, -11], gradient(c, -height, 10, steel), iron, 1.3)
+        poly(c, [-11, -13, -13, -height + 2, 0, -height + 5, 4, -13], accent || '#ffbd35', iron, 0.8)
+        c.restore()
+      }
+    }
     if (!last && vent) {
       c.globalCompositeOperation = 'lighter'
       c.globalAlpha = 0.26 + 0.55 * heat

@@ -1,3 +1,4 @@
+import { habitats } from './habitats.ts'
 import { footing, anatomy, species } from './frontier.ts'
 import { geologyArt, bedrockArt, sheet } from './atlas.ts'
 import { strataLight, horizon } from './lighting.ts'
@@ -369,22 +370,41 @@ function rockFace(c: Context, k: number, l: number, t: number, w: number, b: num
 }
 
 function mineGalleries(c: Context, g: Game, l: number, t: number, w: number, b: number) {
+  const drawn = new Set<{ x: number; y: number }>()
   for (const e of g.world.galleries) {
     if (e.stage && e.stage < g.rank - 2) continue
-    const x = e.home!,
+    // A family shares one floor. Drawing a chamber per animal leaves
+    // overlapping rims and seams as individual members are eaten.
+    if (e.colony) {
+      if (drawn.has(e.colony)) continue
+      drawn.add(e.colony)
+    }
+    const x = e.colony?.x ?? e.home!,
       y = e.base! + footing[e.kind]!,
-      span = (species(e.kind)!.width * (e.size ?? 1)) / 2 + 57,
-      h = footing[e.kind]! * 2 * (e.size ?? 1) + 16
+      span = e.colony ? (e.stage === 4 ? 66 : 81) : (species(e.kind)!.width * (e.size ?? 1)) / 2 + 57,
+      h = e.colony
+        ? e.stage === 4
+          ? 23
+          : e.stage === 6
+            ? 42
+            : 29
+        : footing[e.kind]! * 2 * (e.size ?? 1) + 16
     if (x + span < l || x - span > l + w || y < t - 6 || y - h > b) continue
     const industrial = species(e.kind)!.power > 0
     c.save()
     c.translate(x, y)
     c.beginPath()
     c.moveTo(-span, 0)
-    c.lineTo(-span + 5, -h * 0.71)
-    c.lineTo(-span + 22, -h)
-    c.lineTo(span - 21, -h)
-    c.lineTo(span - 4, -h * 0.7)
+    if (e.colony) {
+      c.lineTo(-span + 3, -h * 0.62)
+      for (let j = -8; j <= 8; j++) c.lineTo((span * j) / 9, -h * (1.02 - 0.003 * j * j + hash(x + j) * 0.11))
+      c.lineTo(span - 3, -h * 0.68)
+    } else {
+      c.lineTo(-span + 5, -h * 0.71)
+      c.lineTo(-span + 22, -h)
+      c.lineTo(span - 21, -h)
+      c.lineTo(span - 4, -h * 0.7)
+    }
     c.lineTo(span, 0)
     c.closePath()
     c.fillStyle = '#100e19'
@@ -410,6 +430,14 @@ function mineGalleries(c: Context, g: Game, l: number, t: number, w: number, b: 
         fade(c, px - 9, -h + 6, 18, h * 0.8, '#ffb54550', '#ff912200')
       }
     }
+    if (e.colony) {
+      for (let i = 0; i < 34; i++) {
+        const px = (hash(i + x) * 2 - 1) * span,
+          r = 0.8 + hash(i - x) * 2.2
+        poly(c, '#80523eb0', px - r, 0, px, -r, px + 2 * r, 0)
+        poly(c, '#efbc7c72', px - r, 0, px, -r, px + 0.7 * r, -r * 0.58)
+      }
+    }
     c.restore()
     rect(c, x - span, y - 1, span * 2, 4, industrial ? '#756359' : '#4b3430')
     rect(c, x - span, y - 1, span * 2, 1, industrial ? '#e4b375' : '#996f4c')
@@ -418,6 +446,19 @@ function mineGalleries(c: Context, g: Game, l: number, t: number, w: number, b: 
 function burrows(c: Context, g: Game) {
   c.save()
   c.lineCap = c.lineJoin = 'round'
+  const hunter = g.predators.actor
+  if (hunter && !hunter.dead && hunter.kind === 'scorpion') {
+    // The stalker carves its own passage through the rock.
+    c.beginPath()
+    for (const p of g.predators.track) c.lineTo(p.x, p.y)
+    c.lineTo(hunter.x, hunter.y)
+    c.strokeStyle = '#78432999'
+    c.lineWidth = hunter.r * 2.7 + 2
+    c.stroke()
+    c.strokeStyle = '#1e1219ca'
+    c.lineWidth = hunter.r * 2.7
+    c.stroke()
+  }
   for (const e of g.world.entities) {
     if (e.dead || !e.burrow?.length) continue
     const h = e.kind === 'mole' ? e.r * 1.65 : anatomy(e).height * 0.92
@@ -460,7 +501,20 @@ function geology(c: Context, l: number, t: number, w: number, b: number) {
         const x = i * 53,
           h = 6 + hash(i + k) * 12
         poly(c, dark, x, depth, x + 54, depth, x + 54, depth + 4, x + 16, depth + h, x, depth + 4)
-        poly(c, edge + '80', x, depth, x + 54, depth, x + 54, depth + 2, x + 16, depth + h * 0.51, x, depth + 2)
+        poly(
+          c,
+          edge + '80',
+          x,
+          depth,
+          x + 54,
+          depth,
+          x + 54,
+          depth + 2,
+          x + 16,
+          depth + h * 0.51,
+          x,
+          depth + 2,
+        )
       }
     }
     c.restore()
@@ -647,6 +701,7 @@ export function drawTerrain(c: Context, g: Game, left: number, top: number, w: n
     c.rect(left, 0, w, b)
     c.clip()
     soil(c, left, top, w, b)
+    habitats(c, g, left, top, w, b)
     fineSand(c, left, top, w, b, g.size)
     burrows(c, g)
     tunnels(c, g, left, top, w, b)

@@ -191,16 +191,28 @@ try {
   await page.locator('#start').tap()
   await page.evaluate(() => {
     const g = window.currentRun()
-    while (g.rank === 1 && g.time < 35 && g.armor > 0 && !g.draft.length)
+    while (g.rank === 1 && g.time < 42 && g.armor > 0 && !g.draft.length)
       g.step(1 / 120, { x: 1, y: 0, boost: false })
-    g.time = 30
+    if (!g.world.event) throw new Error('Crystal event missing at growth')
   })
   await page.keyboard.press('ArrowRight')
-  await page.waitForFunction(() => document.querySelector('#event').textContent.includes('Larvae'), null, {
+  await page.waitForFunction(() => document.querySelector('#size').textContent === 'SIZE 2', null, {
     timeout: 3000,
   })
   assert.match(await page.locator('#nextPrey').innerText(), /eat larvae/i)
-  assert.match(await page.locator('#event').textContent(), /Larvae.*[0-9]+ m/)
+  assert.doesNotMatch(await page.locator('#event').textContent(), /[0-9]+ m/)
+  assert.match(await page.locator('#callout').innerText(), /hunt the larvae/i)
+  assert.ok(
+    await page.evaluate(async () => {
+      const { huntingView } = await import('/src/view.ts')
+      const g = window.currentRun()
+      const { x, y, w, h } = huntingView(g, innerWidth, innerHeight)
+      return g.world.entities.some(
+        (e) =>
+          !e.dead && e.stage === 2 && e.kind === 'grub' && e.x > x && e.x < x + w && e.y > y && e.y < y + h,
+      )
+    }),
+  )
   await page.screenshot({ path: '/tmp/dune-hunt-guide.png' })
   assert.deepEqual(errors, [])
 } finally {
