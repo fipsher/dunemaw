@@ -26,9 +26,9 @@ export const locks = [
   'Defeat Iron Mole',
   'Defeat Flying Fortress',
   'Defeat Armored Express',
-  'Reach 1,000 m',
+  'Reach 3,000 m',
   'Destroy 100 vehicles',
-  'Reach 4,000 m',
+  'Reach 5,500 m',
   'Discover ancient machinery',
 ]
 export const parts = [
@@ -58,37 +58,37 @@ function curve(level: number, anchors: number[][]) {
 }
 export const wormGoal = (level: number) =>
   curve(level, [
-    [1, 100],
-    [2, 175],
-    [3, 275],
-    [5, 600],
-    [10, 1800],
-    [15, 4000],
-    [20, 7500],
-    [25, 12000],
-    [30, 19000],
-    [35, 28000],
-    [40, 40000],
-    [45, 55000],
-    [49, 75000],
-    [50, 75000],
+    [1, 700],
+    [2, 1200],
+    [3, 1800],
+    [5, 3000],
+    [10, 6000],
+    [15, 10000],
+    [20, 16000],
+    [25, 24000],
+    [30, 35000],
+    [35, 48000],
+    [40, 64000],
+    [45, 85000],
+    [49, 105000],
+    [50, 105000],
   ])
 export const runGoal = (level: number) =>
   level > 20
-    ? 10000 + Math.round(1400 * (level - 20) ** 1.25)
+    ? 20000 + Math.round(2800 * (level - 20) ** 1.25)
     : curve(level, [
-        [1, 20],
-        [2, 40],
-        [3, 75],
-        [4, 125],
-        [5, 200],
-        [6, 310],
-        [7, 470],
-        [8, 700],
-        [9, 1000],
-        [10, 1400],
-        [15, 4500],
-        [20, 10000],
+        [1, 50],
+        [2, 120],
+        [3, 225],
+        [4, 375],
+        [5, 600],
+        [6, 900],
+        [7, 1300],
+        [8, 1800],
+        [9, 2400],
+        [10, 3200],
+        [15, 9000],
+        [20, 20000],
       ])
 function blank() {
   return {

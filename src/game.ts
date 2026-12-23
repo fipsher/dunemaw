@@ -77,7 +77,7 @@ export class Game {
   messageFor = 0
   draft: number[] = []
   mods: number[] = cards.map(() => 0)
-  nextDraft = 9
+  nextDraft = 15
   charge = 0
   particles: Particle[] = []
   trails = new Map<number, Float32Array[]>()
@@ -277,7 +277,7 @@ export class Game {
     this.scrap -= this.goal
     this.level++
     this.draft = []
-    this.nextDraft = this.time + Math.min(50, 15 + 7 * (this.level - 2))
+    this.nextDraft = this.time + Math.min(75, 26 + 10 * (this.level - 2))
     if (i === 5 || i === 8) {
       this.maxArmor += 15
       this.armor = Math.min(this.maxArmor, this.armor + 40)
@@ -398,7 +398,7 @@ export class Game {
     }
     if (o.kind === 'cache') {
       this.scrap += 6
-      this.crate(o.y, o.y >= 15000 ? 5 : o.y >= 8000 ? 4 : 2)
+      this.crate(o.y, o.y >= 15000 ? 5 : o.y >= 8000 ? 4 : layerAt(o.y) === 0 ? 1 : 2)
       this.earn(20, 8)
       return
     }
@@ -443,7 +443,9 @@ export class Game {
       if (o.kind !== 'factory' && ++save.vehicles >= 100) save.blueprints |= 32
       if (
         !o.boss &&
-        (this.roll() < 0.23 + this.stats.luck * 0.1 || (!save.gear.inventory.length && !this.rewards.length))
+        this.roll() <
+          (['heli', 'tank', 'train', 'factory'].includes(o.kind) ? 0.08 : 0.04) *
+            (1 + Math.min(1, this.stats.luck))
       ) {
         const item = drop(
           save.gear,

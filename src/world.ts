@@ -161,10 +161,12 @@ export class World {
       put('battery', start ? (i === 0 ? 230 : 534) : 300 + roll() * 150, 72 + roll() * 18)
     // Keep an open rail corridor at y=350 and fuel on all three hunting layers.
     for (let row = 0; row < 3; row++) {
-      const depth = [135, 306, 585][row] + roll() * 16
+      const depth = [114, 284, 520][row] + roll() * 58
       const bx = 35 + roll() * 340
-      for (let n = 0; n < 4; n++) put('bug', bx + n * 35, depth + 10 * Math.sin(n + row))
-      if (row) put('battery', 600 + roll() * 120, depth)
+      // Stagger feeding grounds so a straight line cannot sustain a run.
+      if ((i + row) % 2 === 0)
+        for (let n = 0; n < 3; n++) put('bug', bx + n * 35, depth + 10 * Math.sin(n + row))
+      if (row && (((i + row) % 4) + 4) % 4 === 1) put('battery', 600 + roll() * 120, depth)
       const ore = 45 + roll() * 490
       for (let n = 0; n <= row; n++) put('crystal', ore + n * 38, [193, 410, 675][row] + roll() * 10)
     }
@@ -197,7 +199,7 @@ export class World {
         for (let j = -1; j < 2; j++) put('crystal', cx + j * 37, 545 - Math.abs(j) * 8)
       }
     }
-    if (i === 0 || roll() < 0.3 * this.cacheMultiplier) put('cache', 490, 89)
+    if (!start && roll() < 0.075 * this.cacheMultiplier) put('cache', 490, 365 + roll() * 65)
     if (!start) put('crystal', 95 + roll() * 125, 48)
     return list.filter((e) => !this.removed.has(e.id))
   }
@@ -227,7 +229,7 @@ export class World {
     }
     const den = 210 + roll() * 60
     for (let n = 0; n < 3; n++) put('bug', den + 34 * n, 400 + 12 * Math.sin(n))
-    if (pocket === 7 || roll() < 0.55 * this.cacheMultiplier) put('cache', 590 + roll() * 115, 470)
+    if (roll() < (pocket === 7 ? 0.24 : 0.12) * this.cacheMultiplier) put('cache', 590 + roll() * 115, 470)
     return list.filter((e) => !this.removed.has(e.id))
   }
 

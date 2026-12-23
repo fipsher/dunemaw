@@ -1,3 +1,4 @@
+import { layerAt, layers } from './depth.ts'
 // Gear is stored as compact rolls. Names and effective stats are always derived.
 export const slots = [
   'Cutterhead',
@@ -182,8 +183,8 @@ export function lootOptions(
 ): Item[] {
   const q = int(quality, 0, 5),
     deep = int(depth, 0, 1e9)
-  const strata = [100, 250, 500, 1000, 2000, 4000, 8000, 15000].filter((d) => d <= deep).length
-  const beyond = Math.max(0, Math.floor((deep - 15000) / 1000))
+  const strata = layerAt(deep)
+  const beyond = Math.max(0, Math.floor((deep - layers[8].depth) / 1000))
   const lo = [1, 5, 10, 20, 35, 50, 70, 100, 150 + beyond][strata]
   const hi = [10, 15, 25, 40, 60, 80, 110, 150, 200 + beyond][strata]
   const boost = 1 + Math.min(1, Math.max(0, luck)) + 0.03 * strata

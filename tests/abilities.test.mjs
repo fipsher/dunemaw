@@ -201,7 +201,7 @@ test('Earth Breaker crosses otherwise inaccessible strata and has a 120s cooldow
   g.activate('X18')
   assert.equal(g.cooldowns.X18, 120)
   advance(g, 240, { x: 0, y: 1, boost: false })
-  assert.ok(g.deep > 250)
+  assert.ok(g.deep > 600)
   near(g.armor, 100)
 })
 test('Mineral Yield and Crystal Resonance affect crystals, then the temporary drill bonus expires', () => {
@@ -209,7 +209,7 @@ test('Mineral Yield and Crystal Resonance affect crystals, then the temporary dr
   for (let i = 0; i < 4; i++) g.consume(target('crystal'))
   near(g.drill, 14.5)
   assert.equal(g.gems, 4)
-  g.consume(target('crystal', 0, 250))
+  g.consume(target('crystal', 0, 1300))
   assert.equal(g.gems, 9)
   advance(g, 1441)
   near(g.drill, 10)

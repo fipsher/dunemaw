@@ -28,7 +28,7 @@ test('starter battery routes end and hunting drafts spread out', () => {
     assert.ok(save.credits >= 10)
     if (y < 0) {
       assert.ok(times.length >= 2)
-      times.slice(1).forEach((time, i) => assert.ok(time - times[i] >= 15 + 7 * i - 0.001))
+      times.slice(1).forEach((time, i) => assert.ok(time - times[i] >= 26 + 10 * i - 0.001))
     }
   }
 })

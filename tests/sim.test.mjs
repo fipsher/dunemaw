@@ -117,14 +117,14 @@ test('boost launches higher than a normal breach and cannot restart on cooldown 
   assert.equal(m.boosting, true)
 })
 
-test('blocked rock, boost tier and bedrock collisions work at high speed', () => {
+test('blocked rock, boost drilling power and bedrock collisions work at high speed', () => {
   const w = new World(14)
-  const rock = w.entities.find((e) => e.kind === 'rock' && e.tier === 2)
-  assert.equal(w.blocked(rock.x, rock.y, false, 1), true)
-  assert.equal(w.blocked(rock.x, rock.y, true, 1), false)
-  assert.equal(w.blocked(rock.x, rock.y, false, 2), false)
+  const rock = w.entities.find((e) => e.kind === 'rock' && e.y < 600)
+  assert.equal(w.blocked(rock.x, rock.y, false, 10), true)
+  assert.equal(w.blocked(rock.x, rock.y, true, 13.5), false)
+  assert.equal(w.blocked(rock.x, rock.y, false, 12), false)
   w.hurt(rock)
-  assert.equal(w.blocked(rock.x, rock.y, false, 1), false)
+  assert.equal(w.blocked(rock.x, rock.y, false, 10), false)
   const m = new Motion()
   drive(m, 25, { boost: true }, (x) => x > 30)
   assert.ok(m.x <= 30 && m.vx < 0)
@@ -206,7 +206,7 @@ test('time-limited events rotate and Iron Mole requires three separate hits', ()
 test('scrap triggers a three-choice pause, retains overflow and grants a fifth-level evolution', () => {
   const g = new Game(123)
   g.scrap = g.goal + 3
-  g.time = 9 - 1.5 * dt
+  g.time = 15 - 1.5 * dt
   g.step(dt, neutral)
   assert.equal(g.draft.length, 0)
   g.step(dt, neutral)
@@ -222,7 +222,7 @@ test('scrap triggers a three-choice pause, retains overflow and grants a fifth-l
   assert.equal(g.scrap, 3)
   g.level = 5
   g.scrap = g.goal
-  g.time = t + 15 - 1.5 * dt
+  g.time = t + 26 - 1.5 * dt
   g.step(dt, neutral)
   assert.equal(g.draft.length, 0)
   g.step(dt, neutral)
@@ -360,11 +360,12 @@ test('sustained steering through multiple day cycles retains finite motion and a
 })
 
 test('run goals scale independently from permanent worm XP, deposited once on death', () => {
-  assert.deepEqual([1, 2, 3, 5, 10, 20].map(runGoal), [20, 40, 75, 200, 1400, 10000])
-  assert.deepEqual([1, 2, 3, 5, 10, 20].map(wormGoal), [100, 175, 275, 600, 1800, 7500])
+  assert.deepEqual([1, 2, 3, 5, 10, 20].map(runGoal), [50, 120, 225, 600, 3200, 20000])
+  assert.deepEqual([1, 2, 3, 5, 10, 20].map(wormGoal), [700, 1200, 1800, 3000, 6000, 16000])
   const g = new Game(123)
   for (let i = 0; i < 21; i++) g.consume(target('goat', 'g' + i))
   assert.equal(g.wormXP, 105)
+  save.xp = 600
   assert.equal(save.level, 1)
   assert.equal(save.credits, 0)
   g.finish()
@@ -391,17 +392,18 @@ test('drilling power gates geology and a first descent bonus only fires once', (
   const descend = (ranks) => {
     save.levels[3] = ranks
     const g = new Game(97)
+    g.m.teleport(0, 540)
     g.m.angle = Math.PI / 2
     for (let i = 0; i < 65; i++) g.step(dt, { ...neutral, y: 1 })
     return g
   }
   const starter = descend(0)
   assert.equal(starter.drill, 10)
-  assert.equal(starter.deep, 99)
+  assert.equal(starter.deep, 599)
   assert.equal(starter.wormXP, 0)
   const upgraded = descend(20)
   assert.equal(upgraded.drill, 20)
-  assert.ok(upgraded.deep >= 100)
+  assert.ok(upgraded.deep >= 600)
   assert.equal(upgraded.wormXP, 500)
   upgraded.finish()
   assert.equal(load().deepest, upgraded.deep)
@@ -419,4 +421,34 @@ test('boost raises crushing power enough to consume a truck in one impact', () =
     assert.equal(g.power(), boost ? 16 : 10)
     assert.equal(truck.dead, boost)
   }
+})
+
+test('ordinary machines have a small drop chance even with an empty inventory', () => {
+  const g = new Game(5)
+  g.roll = () => 0.041
+  g.consume(target('truck', 't1'))
+  assert.equal(g.rewards.length, 0)
+  g.roll = () => 0.039
+  g.consume(target('truck', 't2'))
+  assert.equal(g.rewards.length, 1)
+  g.roll = () => 0.079
+  g.consume(target('tank', 't3'))
+  assert.equal(g.rewards.length, 2)
+  g.roll = () => 0.081
+  g.consume(target('tank', 't4'))
+  assert.equal(g.rewards.length, 2)
+})
+
+test('surface caches stay out of opening chunks and barrel blast range', () => {
+  let count = 0
+  for (let seed = 1; seed <= 100; seed++) {
+    const w = new World(seed)
+    for (const i of [-1, 0, 1, 2, 3, 4, 5]) {
+      const caches = w.generate(i).filter((e) => e.kind === 'cache')
+      if (i === -1 || i === 0) assert.equal(caches.length, 0)
+      for (const cache of caches) assert.ok(cache.y >= 365 && cache.y < 600)
+      count += caches.length
+    }
+  }
+  assert.ok(count > 10 && count < 65)
 })

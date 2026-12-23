@@ -13,7 +13,7 @@ test('geology boundaries and endless abyss use metres', () => {
   assert.equal(layerAt(-300), 0)
   assert.deepEqual(
     layers.map((l) => l.depth),
-    [0, 100, 250, 500, 1000, 2000, 4000, 8000, 15000],
+    [0, 600, 1300, 2100, 3000, 4100, 5500, 8000, 15000],
   )
   assert.deepEqual(
     layers.map((l) => l.power),
@@ -45,7 +45,7 @@ test('camera, spine and controls remain attached after checkpoint and deep boost
 })
 
 test('deterministic deep chunk rewards cannot be collected again after streaming out', () => {
-  const w = new World(22)
+  const w = new World(1)
   const jump = (x, y) => w.step(dt, x, y, 0, 0)
   jump(-300, 12300)
   const loot = w.entities.filter((e) => e.kind === 'cache' || e.kind === 'crystal' || e.kind === 'battery')
@@ -66,20 +66,20 @@ test('deterministic deep chunk rewards cannot be collected again after streaming
 test('guardian damage survives a change of layer and a defeated guardian stays gone', () => {
   const w = new World(17)
   const find = () => w.entities.find((e) => e.guardian === 5)
-  w.step(dt, 0, 2050, 1, 0)
+  w.step(dt, 0, 4150, 1, 0)
   const boss = find()
   assert.equal(boss.boss, 'Guardian')
   const hp = boss.hp
   assert.ok(!w.hurt(boss))
   w.step(dt, 0, 90, 2, 0)
   assert.equal(find(), undefined)
-  w.step(dt, 9000, 3900, 3, 0)
+  w.step(dt, 9000, 5400, 3, 0)
   assert.equal(find().hp, hp - 1)
   for (let i = 0; i < hp - 1; i++) {
-    w.step(dt, 9000, 3900, 4 + i * 1.1, 0)
+    w.step(dt, 9000, 5400, 4 + i * 1.1, 0)
     w.hurt(find())
   }
-  w.step(dt, 0, 2050, 10, 0)
+  w.step(dt, 0, 4150, 10, 0)
   assert.equal(find(), undefined)
 })
 
