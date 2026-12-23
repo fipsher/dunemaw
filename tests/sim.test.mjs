@@ -1,5 +1,6 @@
 import { beforeEach, test } from 'node:test'
 import assert from 'node:assert/strict'
+import { stageFor, requiredSize } from '../src/growth.ts'
 import { World } from '../src/world.ts'
 import { Motion } from '../src/motion.ts'
 
@@ -206,7 +207,7 @@ test('time-limited events rotate and Iron Mole requires three separate hits', ()
 test('scrap triggers a three-choice pause, retains overflow and grants a fifth-level evolution', () => {
   const g = new Game(123)
   g.scrap = g.goal + 3
-  g.time = 15 - 1.5 * dt
+  g.time = 60 - 1.5 * dt
   g.step(dt, neutral)
   assert.equal(g.draft.length, 0)
   g.step(dt, neutral)
@@ -222,7 +223,7 @@ test('scrap triggers a three-choice pause, retains overflow and grants a fifth-l
   assert.equal(g.scrap, 3)
   g.level = 5
   g.scrap = g.goal
-  g.time = t + 26 - 1.5 * dt
+  g.time = t + 75 - 1.5 * dt
   g.step(dt, neutral)
   assert.equal(g.draft.length, 0)
   g.step(dt, neutral)
@@ -243,11 +244,12 @@ test('scrap triggers a three-choice pause, retains overflow and grants a fifth-l
 
 test('food, nine-bite frenzy, armor invulnerability and persistent crystal credits', () => {
   const g = new Game(15)
+  g.mass = stageFor(6).mass
   g.energy = 0
   g.consume(target('battery'))
   assert.equal(g.energy, 18)
   for (let i = 0; i < 9; i++) g.consume(target('goat', 'g' + i))
-  assert.equal(g.energy, 54)
+  assert.equal(g.energy, 45)
   assert.equal(g.frenzy, 5)
   g.damage(18)
   assert.equal(g.armor, 100)
@@ -264,7 +266,7 @@ test('food, nine-bite frenzy, armor invulnerability and persistent crystal credi
 
 test('failure records score and duration once and retry clears run-only upgrades', () => {
   const g = new Game(15)
-  g.energy = 0
+  g.hunger = 0
   g.armor = 0.01
   g.score = 930
   g.mods[0] = 2
@@ -283,15 +285,15 @@ test('failure records score and duration once and retry clears run-only upgrades
 
 test('vortex pulls flying and underground prey off their normal flight paths', () => {
   const g = new Game(123)
-  g.mass = 12
+  g.mass = stageFor(5).mass
   g.bodyScale = g.naturalSize
   g.mods[9] = 1
   const prey = g.world.entities.filter((e) => e.kind === 'bird').slice(0, 1)
-  prey.push(g.world.entities.find((e) => e.kind === 'scorpion'))
+  prey.push(g.world.entities.find((e) => e.kind === 'bug' && !e.id.startsWith('@') && requiredSize(e) === 3))
   for (const e of g.world.entities) if (!prey.includes(e)) e.dead = true
   for (const e of prey) {
     e.x = e.home = 5
-    e.y = e.base = 140
+    e.y = e.base = 100
   }
   for (let i = 0; i < 50; i++) g.step(dt, neutral)
   for (const e of prey) assert.equal(e.dead, true)
@@ -302,6 +304,7 @@ test('defeating the Iron Mole heals the rig and credits a single persistent boun
   g.armor = 12
   for (const time of [30, 95, 160, 225]) g.world.step(dt, 0, 40, time, 0)
   const boss = g.world.entities.find((e) => e.kind === 'mole')
+  g.mass = stageFor(requiredSize(boss)).mass
   g.consume(boss)
   for (const time of [226.1, 227.2]) {
     g.world.step(dt, 0, 40, time, 0)
@@ -339,6 +342,7 @@ test('all seven zones wrap and later events escalate to air and train bosses', (
 })
 test('blueprints persist across runs and equip a permanent rig bonus', () => {
   const g = new Game(123)
+  g.mass = stageFor(7).mass
   g.consume({ ...target('mole'), boss: 'Iron Mole' })
   assert.equal(load().blueprints, 3)
   save.rig = 1
@@ -350,11 +354,11 @@ test('sustained steering through multiple day cycles retains finite motion and a
     if (g.draft.length) g.choose(g.draft[0])
     // Keep the simulated player alive during the streaming stress test.
     g.armor = 100
-    g.energy = 100
+    g.energy = g.hunger = 100
     g.step(dt, { x: 0.9, y: Math.sin(tick / 170) * 0.35, boost: tick % 530 === 0 })
     if (tick % 120 === 0) {
       assert.ok(Number.isFinite(g.m.x + g.m.y))
-      assert.ok(g.world.entities.length < 200)
+      assert.ok(g.world.entities.length < (g.m.y < 600 ? 400 : 320), String(g.world.entities.length))
       assert.ok(g.particles.length <= 150)
     }
   }
@@ -365,6 +369,7 @@ test('run goals scale independently from permanent worm XP, deposited once on de
   assert.deepEqual([1, 2, 3, 5, 10, 20].map(runGoal), [50, 120, 225, 600, 3200, 20000])
   assert.deepEqual([1, 2, 3, 5, 10, 20].map(wormGoal), [700, 1200, 1800, 3000, 6000, 16000])
   const g = new Game(123)
+  g.mass = stageFor(6).mass
   for (let i = 0; i < 21; i++) g.consume(target('goat', 'g' + i))
   assert.equal(g.wormXP, 105)
   save.xp = 600
@@ -380,15 +385,16 @@ test('run goals scale independently from permanent worm XP, deposited once on de
   assert.equal(new Game(456).level, 1)
 })
 
-test('fuel starvation causes gradual armor loss after starter reserves expire', () => {
+test('hunger starvation causes gradual armor loss after starter reserves expire', () => {
   const g = new Game(51)
   g.world.entities = []
   g.world.step = () => {} // Isolate starvation from replenishing food pockets.
-  for (let i = 0; i < 120 * 45 && g.armor > 0; i++) g.step(dt, neutral)
-  assert.equal(g.energy, 0)
+  for (let i = 0; i < 120 * 90 && g.armor > 0; i++) g.step(dt, neutral)
+  assert.equal(g.energy, 100)
+  assert.equal(g.hunger, 0)
   assert.equal(g.armor, 0)
   assert.equal(g.kills, 0)
-  assert.ok(g.time > 35 && g.time < 40)
+  assert.ok(g.time > 85 && g.time < 90)
   assert.equal(load().runs, 1)
 })
 
@@ -396,11 +402,13 @@ test('drilling power gates geology and a first descent bonus only fires once', (
   const descend = (ranks) => {
     save.levels[3] = ranks
     const g = new Game(97)
-    g.mass = 12
+    g.mass = stageFor(1).mass
+    g.world.entities = []
+    g.world.step = () => {}
     g.bodyScale = g.naturalSize
-    g.m.teleport(0, 540)
+    g.m.teleport(0, 593)
     g.m.angle = Math.PI / 2
-    for (let i = 0; i < 65; i++) g.step(dt, { ...neutral, y: 1 })
+    for (let i = 0; i < 140; i++) g.step(dt, { ...neutral, y: 1 })
     return g
   }
   const starter = descend(0)
@@ -419,10 +427,10 @@ test('drilling power gates geology and a first descent bonus only fires once', (
 test('boost raises crushing power enough to consume a truck in one impact', () => {
   for (const boost of [false, true]) {
     const g = new Game(5)
-    g.mass = 12
-    const truck = g.world.entities.find((e) => e.kind === 'truck')
-    truck.x = 1
-    truck.y = 40
+    g.mass = stageFor(8).mass
+    const truck = target('truck')
+    g.world.entities = [truck]
+    g.world.step = () => {}
     assert.equal(g.requirements(truck).power, 14)
     assert.equal(g.power(boost), boost ? 16 : 10)
     g.step(dt, { ...neutral, boost })
@@ -432,12 +440,14 @@ test('boost raises crushing power enough to consume a truck in one impact', () =
 
 test('ordinary machines have a small drop chance even with an empty inventory', () => {
   const g = new Game(5)
+  g.mass = stageFor(8).mass
   g.roll = () => 0.041
   g.consume(target('truck', 't1'))
   assert.equal(g.rewards.length, 0)
   g.roll = () => 0.039
   g.consume(target('truck', 't2'))
   assert.equal(g.rewards.length, 1)
+  g.mass = stageFor(9).mass
   g.roll = () => 0.079
   g.consume(target('tank', 't3'))
   assert.equal(g.rewards.length, 2)

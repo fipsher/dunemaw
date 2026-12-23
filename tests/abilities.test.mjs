@@ -1,5 +1,7 @@
 import { test, beforeEach } from 'node:test'
 import assert from 'node:assert/strict'
+import { stageFor } from '../src/growth.ts'
+import { meal } from '../src/metabolism.ts'
 
 // Storage is isolated because earning a crystal persists the profile immediately.
 const data = new Map()
@@ -70,15 +72,17 @@ test('World Eater runs outside the two slots and keeps its ultimate cooldown thr
 })
 test('Feeding Frenzy and Endless Carnage advance and extend the same combo', () => {
   const g = arena({ D4: 3, D16: 1 })
+  g.mass = stageFor(6).mass
   for (let i = 0; i < 5; i++) g.consume(target('goat'))
   assert.equal(g.frenzy, 0)
   g.consume(target('goat'))
   near(g.frenzy, 5)
-  g.consume(target('bug'))
+  g.consume(target('goat'))
   near(g.frenzy, 5.5)
 })
 test('Growing Hunger scales every 25 kills and caps at 60 percent', () => {
   const g = arena({ D13: 5 })
+  g.mass = stageFor(5).mass
   g.kills = 24
   near(g.intake, 1)
   g.consume(target('bird'))
@@ -88,7 +92,7 @@ test('Growing Hunger scales every 25 kills and caps at 60 percent', () => {
 })
 test('Steel Crusher changes machine thresholds and scrap fragments fire when a machine dies', () => {
   const g = arena({ D5: 5, D9: 1, E4: 3 })
-  g.mass = 12
+  g.mass = stageFor(8).mass
   const truck = target('truck')
   g.energy = 40
   g.world.entities = [truck]
@@ -96,7 +100,7 @@ test('Steel Crusher changes machine thresholds and scrap fragments fire when a m
   advance(g, 1)
   assert.equal(truck.dead, true)
   assert.equal(g.shards.length, 6)
-  near(g.energy, 46 - 3.5 / 120)
+  near(g.energy, 46 + meal(8, 8, true).energy + 6 / 120)
 })
 test('Shield has a separate cooldown and resistance stacks only against repeated damage types', () => {
   const g = arena({ E11: 2, E5: 5, E2: 5 })
@@ -120,8 +124,8 @@ test('Emergency Battery and Failsafe Protocol work once each, then death ends th
   near(g.energy, 35)
   g.energy = 0
   advance(g, 1)
-  near(g.energy, 0)
-  assert.ok(g.armor < 100)
+  near(g.energy, 6 / 120)
+  near(g.armor, 100)
   g.energy = 80
   g.damage(200)
   advance(g, 1)
@@ -139,16 +143,17 @@ test('Overclock temporarily multiplies output and doubles energy cost', () => {
   near(g.crush, 15)
   near(g.drill, 17.5)
   advance(g, 120)
-  near(g.energy, 100 - 3.5 * 0.75 * 2)
+  near(g.energy, 100 - 10 - 6)
   advance(g, 601)
   near(g.crush, 10)
   near(g.drill, 10)
 })
 test('battery bonuses stack, coolant skips ultimates, excess energy converts to armor', () => {
   const g = arena({ E3: 5, X5: 5, E13: 5, E16: 1, X18: 1 })
-  g.energy = 15
+  g.energy = 35
   g.activate('pulse')
   g.activate('X18')
+  near(g.energy, 15)
   g.consume(target('battery', 0, 120))
   near(g.energy, 15 + 18 * 1.75 * 1.5)
   near(g.cooldowns.pulse, 5.5)
@@ -167,14 +172,17 @@ test('Repair Drones scale per rank and restore armor independently of Self Repai
   advance(g, 1201)
   near(g.armor, 55)
 })
-test('Perfect Efficiency suspends cruise drain and accelerates skill recovery', () => {
+test('Perfect Efficiency suspends hunger drain and accelerates skill recovery', () => {
   const g = arena({ E18: 1 })
+  g.mass = stageFor(6).mass
   g.activate('pulse')
   for (let i = 0; i < 10; i++) g.consume(target('goat'))
   assert.equal(g.perfect, 6)
+  near(g.hunger, 100)
   near(g.energy, 100)
   advance(g, 120)
   near(g.energy, 100)
+  near(g.hunger, 100)
   near(g.cooldowns.pulse, 8.5)
 })
 test('Charge rejects airborne casts and breaks eligible rock underground, while Scanner times out', () => {
@@ -199,6 +207,7 @@ test('Charge rejects airborne casts and breaks eligible rock underground, while 
 test('Earth Breaker crosses otherwise inaccessible strata and has a 120s cooldown', () => {
   const g = arena({ X18: 1 })
   assert.equal(g.ultimate, 'X18')
+  g.mass = stageFor(8).mass
   g.activate('X18')
   assert.equal(g.cooldowns.X18, 120)
   advance(g, 240, { x: 0, y: 1, boost: false })

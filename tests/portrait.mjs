@@ -29,6 +29,34 @@ try {
   await page.waitForFunction(async () => !!(await import('/src/atlas.ts')).sprite('centipede'))
   await page.waitForTimeout(300)
   await page.screenshot({ path: '/tmp/dune-cells.png' })
+  for (const [w, h] of [
+    [360, 800],
+    [390, 844],
+    [844, 390],
+  ]) {
+    await page.setViewportSize({ width: w, height: h })
+    const layout = await page.evaluate(() => {
+      const bounds = (id) => document.querySelector(id).getBoundingClientRect()
+      const stick = bounds('#stick'),
+        boost = bounds('#boost'),
+        pulse = bounds('#pulse')
+      return {
+        separate: stick.right < Math.min(boost.left, pulse.left),
+        bars: [0, 1, 2].map((n) => bounds('#bar' + n).width),
+        status: bounds('.status').width,
+        inside: [stick, boost, pulse, bounds('#pause'), bounds('.telemetry')].every(
+          (b) => b.left >= 0 && b.top >= 0 && b.bottom <= innerHeight + 1 && b.right <= innerWidth + 1,
+        ),
+      }
+    })
+    assert.ok(
+      layout.inside && layout.separate && layout.status > 80 && layout.bars.every((n) => n > 20),
+      JSON.stringify(layout),
+    )
+  }
+  await page.setViewportSize({ width: 390, height: 844 })
+  assert.equal(await page.locator('#size').innerText(), 'SIZE 1')
+  assert.equal(await page.locator('#phase').innerText(), 'EARLY')
   await page.evaluate(() => {
     const g = window.currentRun()
     for (let i = 0; i < 320; i++) g.step(1 / 120, { x: 1, y: 0, boost: false })
@@ -36,9 +64,11 @@ try {
   await page.waitForTimeout(100)
   await page.screenshot({ path: '/tmp/dune-bugs.png' })
   for (const [name, depth, mass] of [
-    ['wildlife', 9, 3],
-    ['stonebreaker', 4500, 145],
-    ['magma', 5800, 145],
+    ['rodents', 39, 350],
+    ['lizards', 39, 450],
+    ['wildlife', 9, 500],
+    ['stonebreaker', 4500, 1000],
+    ['magma', 5800, 1100],
   ]) {
     await page.evaluate(
       async ([depth, mass]) => {
@@ -53,7 +83,13 @@ try {
         g.m.teleport(depth < 100 ? 55 : 0, depth)
         g.time = 10
         g.world.rank = g.rank
+        if (g.rank < 6) g.world.nest(depth)
         g.world.step(0, 0, depth, g.time, 0)
+        if (g.rank === 6) {
+          const goat = g.world.entities.find((e) => e.kind === 'goat' && !e.dead)
+          if (!goat) throw new Error('No live goat in quarry')
+          g.m.teleport(goat.x - 27, depth)
+        }
         const t = g.world.titan
         if (t) {
           t.x = 10
@@ -77,20 +113,62 @@ try {
     )
     await page.waitForTimeout(120)
     await page.screenshot({ path: '/tmp/dune-' + name + '.png' })
-    if (depth > 1000) assert.match(await page.locator('#titan').innerText(), /3\/3/)
-    else
+    if (depth > 1000) assert.match(await page.locator('#titan').innerText(), /0\/3/)
+    else if (name === 'wildlife')
       assert.ok(
         await page.evaluate(
-          () => !window.currentRun().world.entities.some((e) => ['bug', 'grub', 'scout'].includes(e.kind)),
+          () => !window.currentRun().world.entities.some((e) => ['bug', 'grub', 'cell'].includes(e.kind)),
         ),
       )
   }
+  await page.evaluate(() => {
+    const g = window.currentRun()
+    g.mass = 2300
+    g.bodyScale = g.naturalSize
+    g.world.titan = undefined
+    g.world.entities = []
+  })
+  await page.waitForFunction(() => document.querySelector('#size')?.textContent === 'SIZE 24')
+  assert.match(await page.locator('#nextPrey').innerText(), /ABYSS 25/i)
+  await page.evaluate(() => {
+    const g = window.currentRun()
+    g.mass = 200
+    g.territory.pursuit = 23
+    g.territory.level = 100
+    g.world.entities = [
+      {
+        id: 'guardian:3',
+        stage: 6,
+        kind: 'mole',
+        boss: 'Granite Warden',
+        guardian: 3,
+        x: g.m.x + 750,
+        y: g.m.y,
+        r: 30,
+        hp: 3,
+      },
+    ]
+  })
+  await page.waitForFunction(() => document.querySelector('#titan')?.textContent.includes('Escape'))
+  assert.match(await page.locator('#titan').innerText(), /23s/i)
+  assert.equal(await page.locator('#disturbance').innerText(), '100%')
+  await page.evaluate(() => {
+    const g = window.currentRun(),
+      enemy = g.world.entities[0]
+    enemy.x = g.m.x + 72
+    enemy.vx = enemy.vy = 0
+    enemy.windupUntil = g.time + 0.4
+  })
+  await page.waitForFunction(() => document.querySelector('#titan')?.textContent.includes('Shockwave'))
+  await page.screenshot({ path: '/tmp/dune-shockwave.png' })
   // Real movement and carving through solid granite, without a camera fixture.
   await page.evaluate(async () => {
     const g = window.currentRun()
     const { World } = await import('/src/world.ts')
     g.time = 0
-    g.mass = 32
+    g.territory.pursuit = 0
+    g.territory.level = 0
+    g.mass = 700
     g.bodyScale = g.naturalSize
     g.encounterView = 0
     g.layerIndex = 3

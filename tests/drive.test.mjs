@@ -1,5 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import { stageFor } from '../src/growth.ts'
 import { Drive } from '../src/drive.ts'
 import { Game } from '../src/game.ts'
 const dt = 1 / 120
@@ -37,10 +38,11 @@ test('impacts transfer from head to couplers, suppress repeated hits, and settle
 })
 test('direct impacts load the drill, distant blast kills do not alter handling', () => {
   const g = new Game(1)
-  g.mass = 12
+  g.mass = stageFor(8).mass
   const truck = g.world.entities.find((e) => e.kind === 'truck')
   const points = structuredClone(g.m.points)
   g.hit(truck, 100, 1)
+  assert.ok(truck.dead)
   assert.equal(g.drive.impact, 0)
   g.hit({ ...truck, dead: false, id: 'contact', hp: 1 }, 100)
   assert.equal(g.drive.impact, 1)

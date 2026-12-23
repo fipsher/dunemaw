@@ -74,6 +74,8 @@ function createMixer() {
     ring = 1,
     level = 1,
     heavy = 0,
+    unrest = 0,
+    hunted = false,
     energy = 0
   function tick(g: Game) {
     const m = g.m,
@@ -86,8 +88,19 @@ function createMixer() {
       kills = gems = flash = heavy = 0
       ring = 1
       level = 1
+      unrest = 0
+      hunted = false
       energy = g.stats.energy
     }
+    const warning = g.disturbance >= 90 ? 4 : Math.floor(g.disturbance / 25)
+    if (warning > unrest || (!hunted && g.pursuit > 0)) {
+      note(190, 55, 0.23, 0.42)
+      note(1400, 115, 0.32, 0.5, true)
+      if (warning >= 3) note(305, 112, 0.16, 0.34, false, 0.17)
+      if (!save.reduce && g.pursuit > 0 && !hunted) navigator.vibrate?.([36, 66, 50])
+    }
+    unrest = warning
+    hunted = g.pursuit > 0
     const flying = m.y < 0
     drive.gain.setTargetAtTime(flying ? 0.038 : m.boosting ? 0.16 : 0.092, t, 0.055)
     const { rpm, pressure, load } = g.drive

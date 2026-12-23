@@ -8,7 +8,7 @@ test('surface wildlife and aircraft stay out of mines, underground crawlers stan
   const w = new World(74)
   const seen = new Set()
   for (const layer of layers)
-    for (let i = -6; i <= 6; i++) {
+    for (let i = -15; i <= 15; i++) {
       const x = i * 800,
         y = layer.depth + 150
       for (let n = 0; n < 6; n++) w.step(1 / 30, x, y, n / 30, 0)
@@ -16,7 +16,7 @@ test('surface wildlife and aircraft stay out of mines, underground crawlers stan
         seen.add(e.kind)
         if (['boar', 'goat', 'bird', 'scout', 'hover', 'truck', 'tank', 'heli', 'factory'].includes(e.kind))
           assert.ok(e.y < 0, e.kind)
-        if (e.kind === 'rhino') assert.equal(layerAt(e.y), 6)
+        if (e.kind === 'rhino') assert.ok(layerAt(e.y) === 6 || (layerAt(e.y) === 8 && e.stage >= 11))
         if (e.y > 0 && footing[e.kind]) {
           assert.ok(w.galleries.includes(e))
           assert.equal(e.y, e.base)

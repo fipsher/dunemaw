@@ -67,9 +67,11 @@ try {
   await tap('#back')
   await tap('#start')
   await snap('ready')
+  assert.deepEqual(await p.locator('.meterName').allTextContents(), ['Food', 'Energy', 'Armor'])
+  assert.match(await p.locator('#nextPrey').textContent(), /Larvae/)
+  assert.equal(await p.locator('#disturbance').textContent(), '0%')
   const session = await p.context().newCDPSession(p)
-  const touch = async (type, ...touchPoints) =>
-    session.send('Input.dispatchTouchEvent', { type, touchPoints })
+  const touch = async (type, ...touchPoints) => session.send('Input.dispatchTouchEvent', { type, touchPoints })
   const pt = (x, y, id = 0) => ({ x, y, id })
   const a = pt(85, 300),
     b = pt(135, 288),

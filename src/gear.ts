@@ -33,7 +33,7 @@ const order = Object.keys(base) as Primary[]
 export const labels: Record<Stat, string> = {
   drill: 'Drill',
   crush: 'Crush',
-  energy: 'Energy',
+  energy: 'Energy capacity',
   intake: 'Intake',
   crit: 'Critical chance',
   armor: 'Armor',
@@ -42,7 +42,7 @@ export const labels: Record<Stat, string> = {
   pulse: 'Pulse radius',
   speed: 'Speed',
   turn: 'Steering',
-  efficiency: 'Drain reduction',
+  efficiency: 'Boost & Overclock savings',
   luck: 'Loot luck',
   cooldown: 'Pulse recovery',
   yield: 'Scrap gain',

@@ -83,7 +83,7 @@ const destruction: Entry[][] = [
 ]
 const engineering: Entry[][] = [
   [
-    ['Efficient Combustion', 5, (n) => `Reduce cruising energy drain by ${5 * n}%.`],
+    ['Efficient Combustion', 5, (n) => `Reduce boost energy cost by ${5 * n}%.`],
     ['Reinforced Systems', 5, (n) => `Take ${5 * n}% less damage while above 50% armor.`],
     null,
     ['Power Recovery', 5, (n) => `Batteries restore ${15 * n}% more energy when below 30% energy.`],
@@ -115,7 +115,7 @@ const engineering: Entry[][] = [
       'Overclock',
       1,
       () =>
-        'For 6s, gain +50% speed, +75% drilling and +50% crushing power at double energy drain. Cooldown 30s.',
+        'For 6s, gain +50% speed, +75% drilling and +50% crushing power at 6 energy/s or double boost cost. Cooldown 30s.',
     ],
     [
       'Magnetic Field',
@@ -140,7 +140,7 @@ const engineering: Entry[][] = [
   ],
   [
     null,
-    ['Cold Fusion', 1, () => 'Convert every 5 excess energy into 2 armor.', 'E8'],
+    ['Cold Fusion', 1, () => 'Convert every 5 excess energy from active gains into 2 armor. Passive recharge excluded.', 'E8'],
     null,
     ['System Override', 1, () => 'Frenzy resets non-ultimate cooldowns once every 20s.'],
   ],
@@ -151,7 +151,7 @@ const engineering: Entry[][] = [
       'Perpetual Engine',
       1,
       () =>
-        'Kills stop passive drain for 3s. Get 10 kills in 15s for 6s of Perfect Efficiency. Free boost, double regeneration, +50% cooldown recovery and no environmental drain. Cooldown 30s.',
+        'Kills pause hunger for 3s. Get 10 kills in 15s for 6s of Perfect Efficiency. Free boost, double recovery, +50% ability cooldown recovery and no pressure damage. Cooldown 30s.',
       'E12',
     ],
     null,
@@ -161,7 +161,7 @@ const excavation: Entry[][] = [
   [
     ['Geological Knowledge', 5, (n) => `Gain +${n * 8}% drilling power after 3s in the same material.`],
     null,
-    ['Pressure Training', 5, (n) => `Reduce pressure damage by ${6 * n}%.`],
+    ['Pressure Training', 5, (n) => `Reduce pressure damage below station depth by ${6 * n}%.`],
     ['Mineral Instinct', 5, (n) => `Reveal deposits within ${10 * n}m.`],
   ],
   [
@@ -176,7 +176,7 @@ const excavation: Entry[][] = [
     [
       'Tunnel Master',
       5,
-      (n) => `Travel through old tunnels ${9 * n}% faster with ${6 * n}% less energy drain.`,
+      (n) => `Travel through old tunnels ${9 * n}% faster with ${6 * n}% less boost and Overclock cost.`,
     ],
     ['Mineral Yield', 3, (n) => `Every fifth mineral grants +${50 * n}% yield.`],
   ],
@@ -202,7 +202,7 @@ const excavation: Entry[][] = [
     [
       'Deep Dweller',
       2,
-      (n) => `Below 1,000m, gain +${15 * n}% worm XP and reduce energy drain by ${10 * n}%.`,
+      (n) => `Below 1,000m, gain +${15 * n}% worm XP and reduce boost and Overclock cost by ${10 * n}%.`,
     ],
     null,
   ],

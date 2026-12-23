@@ -1,5 +1,6 @@
 import { footing, giant, tiny, species, type Frontier } from './frontier.ts'
-import { layerAt, layers } from './depth.ts'
+import { specialize, traitsOf } from './roster.ts'
+import { arrivalAt, layerAt, layers } from './depth.ts'
 export type Kind =
   | Frontier
   | 'goat'
@@ -43,6 +44,15 @@ export type Entity = {
   burrow?: { x: number; y: number }[]
   guardian?: number
   power?: number
+  variant?: string
+  stage?: number
+  form?: number
+  latePack?: boolean
+  starter?: boolean
+  size?: number
+  stunnedUntil?: number
+  strikes?: number
+  windupUntil?: number
 }
 const width = 800
 const biomes = ['Quarry', 'Farmland', 'Foundry', 'Badlands', 'City', 'Glacier', 'Caldera']
@@ -110,13 +120,23 @@ function create(id: string, kind: Kind, x: number, y = -radii[kind], tier = 1): 
   }
 }
 
+function prey(stage: number, roll: number): Kind {
+  if (stage === 1) return 'cell'
+  if (stage === 2) return 'grub'
+  if (stage === 3) return 'bug'
+  if (stage >= 11 && roll > 0.72) return 'rhino'
+  return stage < 7 || roll < 0.32 ? 'scorpion' : 'crab'
+}
+
 export class World {
   entities: Entity[] = []
   rank = 1
-  micro = true
+  late = false
+  alarm = false
+  private packStage = 0
   titan?: Entity
   private feeding = false
-  private nextPocket = 1
+  private cells = new Map<string, Entity[]>()
   private nextTitan = 8
   galleries: Entity[] = []
   threat = 1
@@ -125,7 +145,7 @@ export class World {
   goal: { x: number; y: number } | null = null
   private seed: number
   private chunks = new Map<string, Entity[]>()
-  private guardians = new Map<number, Entity>()
+  activeGuardian?: Entity
   private center = NaN
   private first = NaN
   private last = NaN
@@ -155,51 +175,56 @@ export class World {
   nest(y: number) {
     this.feeding = true
     this.load(0, y)
-    // Keep the first feeding lane clear, including after chunk eviction.
+    const spacing = this.rank === 1 ? 15 : this.rank <= 3 ? 32 : this.rank <= 6 ? 65 : 110
+    const roll = rng(this.seed ^ Math.imul(this.rank, 0x85ebca6b))
+    // Preserve a clear exit in both directions, including after chunk eviction.
     for (const e of this.entities) {
-      if (e.kind === 'rock' && e.x < 180 + e.r && e.x > -e.r - 12 && Math.abs(e.y - y) < e.r + 15) {
+      if (Math.abs(e.x) > spacing * 4 + e.r + 18 || Math.abs(e.y - y) > e.r + 30) continue
+      if (e.kind !== 'battery') {
         e.dead = true
         this.removed.add(e.id)
       }
     }
-    // A ribbon of cells runs through the first pocket in either direction.
-    for (const side of [-1, 1])
-      for (let i = 0; i < 6; i++) {
-        const cell = this.spawn('cell', side * (8 + i * 9), y)
-        cell.phase = i * 1.7
-        cell.life = 15
-      }
-    for (let i = 0; i < 12; i++) {
-      const angle = i * 2.4
-      const cell = this.spawn('cell', Math.cos(angle) * (14 + i), y + Math.sin(angle) * (19 + i))
-      cell.phase = angle
-      cell.life = 15
-    }
-    // Branches give players who turn away from the straight lane a second route.
-    for (const angle of [
-      Math.PI,
-      Math.PI / 2,
-      Math.PI * 0.25,
-      Math.PI * 0.75,
-      -Math.PI * 0.13,
-      -Math.PI * 0.87,
-    ]) {
-      for (let j = 0; j < 7; j++) {
-        const d = 32 + j * 10
-        const e = this.spawn(
-          j < 3 ? 'cell' : j % 2 ? 'grub' : 'bug',
-          d * Math.cos(angle),
-          y + d * Math.sin(angle),
-        )
-        e.phase = j + angle
-        e.life = 25
+    for (const side of [-1, 1]) {
+      for (let n = 0; n < 4; n++) {
+        const e = this.spawn(prey(this.rank, roll()), side * (0.8 + n) * spacing, y, 1, this.rank)
+        e.starter = true
+        e.phase = roll() * Math.PI * 2
       }
     }
-    for (let i = 0; i < 3; i++) {
-      const bug = this.spawn(i === 1 ? 'grub' : 'bug', 57 + 21 * i, y)
-      bug.phase = i * 2
-      bug.life = 24
+  }
+
+  // Stream microorganism colonies separately. A phone at stage 1 sees only a
+  // few metres of an 800 m chunk. IDs stay stable when the player doubles back.
+  private plankton(x: number, y: number) {
+    if (!this.feeding || this.rank > 1 || y > 720) {
+      this.cells.clear()
+      return
     }
+    const keep = new Set<string>()
+    const row = Math.floor(y / 120),
+      col = Math.floor(x / 120)
+    for (let j = Math.max(0, row - 1); j <= Math.min(4, row + 1); j++) {
+      for (let i = col - 1; i <= col + 1; i++) {
+        const key = 'c' + i + ':' + j
+        keep.add(key)
+        if (!this.cells.has(key)) {
+          const roll = rng(this.seed ^ Math.imul(i, 0x85ebca6b) ^ Math.imul(j, 0xc2b2ae35))
+          const list: Entity[] = []
+          for (let n = 0; n < 24; n++) {
+            const cx = i * 120 + 7 + (n % 8) * 15 + roll() * 2
+            const cy = j * 120 + 40 + Math.floor(n / 8) * 32 + (roll() - 0.5) * (j || n >= 8 ? 24 : 1)
+            const id = key + ':' + n
+            if ((Math.abs(cx) < 60 && cy < 56) || this.removed.has(id)) continue
+            list.push(specialize(create(id, 'cell', cx, cy), roll()))
+          }
+          this.cells.set(key, list)
+        }
+        for (const e of this.cells.get(key)!)
+          if (!e.dead && Math.abs(e.x - x) <= 68 && Math.abs(e.y - y) <= 96) this.entities.push(e)
+      }
+    }
+    for (const key of this.cells.keys()) if (!keep.has(key)) this.cells.delete(key)
   }
 
   // A chunk owns its moving inhabitants. Only destroyed IDs outlive evicted chunks.
@@ -208,40 +233,30 @@ export class World {
       left = i * width,
       area = zone(i)
     const list: Entity[] = []
-    function put(k: Kind, x: number, y?: number, tier?: number) {
+    function put(k: Kind, x: number, y?: number, tier?: number, stage?: number) {
       const e = create(i + ':' + list.length, k, left + x, y, tier)
+      specialize(e, roll(), stage)
+      if (y === undefined) e.base = e.y = -(footing[k] ?? e.r)
       e.phase = roll() * Math.PI * 2
       list.push(e)
       return e
     }
     const start = i === 0 || i === -1
-    const herd = i === 0 ? 90 : i === -1 ? 580 : 60 + roll() * 90
-    if (area === 4) {
-      for (const x of [65, 170, 276]) put('factory', x, undefined, x === 170 ? 4 : 2)
-      put('truck', 526)
-      put('truck', 735)
-    } else for (let n = 0; n < (area === 1 ? 5 : 3); n++) put('goat', herd + 38 * n)
-    const spot = i === -1 ? 230 : 380
-    put('truck', spot)
-    put('barrel', spot + 68)
-    if (i !== -1) {
-      if (area === 2 || area === 4 || roll() < 0.38) {
-        const tier = area === 2 ? 4 + Math.floor(roll() * 3) : 3
-        const facility = put('factory', 630, undefined, tier)
-        facility.r += 4 * (tier - 3)
-        facility.base = facility.y = -facility.r
-      } else put('truck', 620)
+    // Build 11 had roughly ten surface targets per column. Leave open sky
+    // and gaps between herds. Factories and aircraft have distinct habitats.
+    if (area === 4 || area === 2) {
+      put('factory', 160, undefined, area === 2 ? 4 : 2)
+      put('truck', 460)
+    } else {
+      put(i % 3 === 1 || i % 3 === -1 ? 'boar' : 'goat', 130 + roll() * 60)
+      if (area === 1 || roll() < 0.45) put(area === 1 ? 'goat' : 'truck', 560)
     }
-    for (let n = 0; n < 3; n++) put('bird', 255 + 48 * n, -98 - roll() * 40)
+    put(area === 4 ? 'hover' : area === 2 ? 'scout' : 'bird', 345, -90 - roll() * 60)
     if (start || i % 3 === 0)
       put('battery', start ? (i === 0 ? 230 : 534) : 300 + roll() * 150, 72 + roll() * 18)
     // Keep an open rail corridor at y=350 and fuel on all three hunting layers.
     for (let row = 0; row < 3; row++) {
       const depth = [114, 284, 520][row] + roll() * 58
-      const bx = 35 + roll() * 340
-      // Stagger feeding grounds so a straight line cannot sustain a run.
-      if ((i + row) % 2 === 0)
-        for (let n = 0; n < 3; n++) put('bug', bx + n * 35, depth + 10 * Math.sin(n + row))
       if (row && (((i + row) % 4) + 4) % 4 === 1) put('battery', 600 + roll() * 120, depth)
       const ore = 45 + roll() * 490
       for (let n = 0; n <= row; n++) put('crystal', ore + n * 38, [193, 410, 675][row] + roll() * 10)
@@ -255,6 +270,8 @@ export class World {
     put('mine', 730, 655)
     if (!start) {
       put('mine', 510, 50)
+      // A second shallow mine makes staying in the depleted opening lane risky.
+      put('mine', 315, 47)
       if (area === 3) put('mine', 240, 380)
     }
     if (area === 5) {
@@ -277,15 +294,21 @@ export class World {
     }
     if (!start && roll() < 0.075 * this.cacheMultiplier) put('cache', 490, 365 + roll() * 65)
     if (!start) put('crystal', 95 + roll() * 125, 48)
-    const nestX = i === 0 ? 460 : 270 + roll() * 240
-    const nestY = i === 0 ? 78 : 135 + roll() * 50
-    if (start || i % 2 !== 0) for (let n = 0; n < 3; n++) put('bug', nestX + 36 * n, nestY + 8 * Math.sin(n))
-    put('scout', 310, -55)
-    put(i % 2 ? 'spider' : 'scorpion', 215, 155)
-    if (i % 5 === 0) put(i % 2 ? 'boar' : 'excavator', 470, i % 2 ? -14 : -15)
-    else put('excavator', 470, 155)
-    put(i % 3 ? 'crab' : 'hover', 470, i % 3 ? 288 : -160)
-    if (!start) put('saw', 640, 413)
+    // Feeding lanes below the surface, clear of the rock shelves at 248/495.
+    for (let n = 0; n < 12; n++) {
+      const x = 28 + n * 66 + roll() * 12
+      if (n % 2 === 0) put('grub', x, 44 + 12 * Math.sin(x / 56))
+      const bugDepth = 120 + roll() * 25
+      if (n % 2 === 0) put('bug', x, bugDepth)
+      put('grub', x, 315 + roll() * 14)
+      put('grub', x, 626 + roll() * 12)
+    }
+    for (let n = 0; n < 5; n++) {
+      put('bug', 65 + n * 156, 388 + roll() * 18)
+      put('scorpion', 48 + n * 155, 548 + roll() * 15)
+    }
+    put('spider', 260, 174)
+    if (!start && area === 2) put('excavator', 630, 414)
     return list.filter((e) => !this.removed.has(e.id))
   }
 
@@ -294,8 +317,9 @@ export class World {
   private deepChunk(col: number, row: number) {
     const roll = rng(this.seed ^ Math.imul(col, 0x9e3779b1) ^ Math.imul(row, 0x85ebca6b))
     const list: Entity[] = []
-    const put = (kind: Kind, x: number, y: number) => {
+    const put = (kind: Kind, x: number, y: number, stage?: number) => {
       const e = create('d' + row + ':' + col + ':' + list.length, kind, col * width + x, row * 720 + y)
+      specialize(e, roll(), stage)
       e.phase = roll() * Math.PI * 2
       list.push(e)
       return e
@@ -312,37 +336,25 @@ export class World {
       const hazard = put(pocket === 6 || roll() < 0.24 ? 'vent' : 'mine', 350 + roll() * 90, offset + 180)
       hazard.cooldown = 2 + roll() * 3
     }
-    const den = 210 + roll() * 60
-    for (let n = 0; n < 3; n++) put(n === 1 ? 'grub' : 'bug', den + 34 * n, 400 + 12 * Math.sin(n))
+    // Rows of prey alternate with hazard shelves. Use each individual's
+    // original depth, since a single chunk may straddle a drill boundary.
+    for (let lane = 0; lane < 3; lane++) {
+      const offset = lane * 240 + 106
+      for (let n = 0; n < 6; n++) {
+        const x = 60 + n * 132 + roll() * 25
+        const y = offset + roll() * 12
+        const local = arrivalAt(row * 720 + y)
+        const stage = local + [-1, 0, -1, 1, 0, roll() < 0.5 ? 0 : 1][n]
+        put(prey(stage, roll()), x, y, stage)
+      }
+    }
     if (roll() < (pocket === 7 ? 0.24 : 0.12) * this.cacheMultiplier) put('cache', 590 + roll() * 115, 470)
-    // Separate hunting lanes between the ore seams and the rock shelves.
-    put(col % 2 ? 'scorpion' : 'spider', 255 + roll() * 80, 110)
-    put(col % 2 ? 'spider' : 'scorpion', 628 + roll() * 90, 337)
-    put('excavator', 155, 330)
-    put('crab', 410, 245)
-    const floor = layerAt(row * 720 + 547)
-    put(floor === 6 ? 'rhino' : floor >= 3 && (row + col) % 3 === 0 ? 'walker' : 'saw', 550, 547)
+    const floor = row * 720 + 455
+    const local = arrivalAt(floor)
+    const machine = local < 6 ? 'spider' : local <= 7 ? 'excavator' : local <= 9 ? 'saw' : 'walker'
+    put(machine, 528, 455, local + (col % 2 ? 1 : 0))
+    if (layerAt(floor) === 6) put('rhino', 210, 455, local)
     return list.filter((e) => !this.removed.has(e.id))
-  }
-
-  private guardLayer(x: number, y: number) {
-    const index = layerAt(y)
-    if (!index) return
-    let guardian = this.guardians.get(index)
-    if (!guardian) {
-      guardian = create('guardian:' + index, 'mole', x + this.dir * 295, layers[index].depth + 65)
-      guardian.guardian = index
-      guardian.boss = 'Guardian'
-      guardian.hp = 3 + Math.floor(index / 4)
-      guardian.r = 30 + index
-      this.guardians.set(index, guardian)
-    }
-    if (guardian.dead) return
-    if (Math.hypot(x - guardian.x, y - guardian.y) > 950) {
-      guardian.x = x + this.dir * 395
-      guardian.y = y
-    }
-    this.entities.push(guardian)
   }
 
   private load(x: number, y: number) {
@@ -368,15 +380,24 @@ export class World {
     this.galleries.length = 0
     for (const chunk of this.chunks.values())
       for (const e of chunk) {
-        if (e.base! > 0 && footing[e.kind] && Math.abs(e.base! - y) < 900) this.galleries.push(e)
-        if (e.dead || (this.rank > 1 && tiny(e.kind)) || Math.abs(e.y - y) > 730) continue
+        if (
+          e.dead ||
+          (e.stage !== undefined && e.stage < this.rank - 2) ||
+          Math.abs(e.y - y) > 730 ||
+          (tiny(e.kind) && Math.abs(e.x - x) > 340)
+        )
+          continue
+        if (e.base! > 0 && footing[e.kind]) this.galleries.push(e)
         if (e.kind === 'mine' && e.y < 100 && this.clock < 45) continue
         this.entities.push(e)
       }
-    this.guardLayer(x, y)
-    for (const e of this.actors)
-      if (!e.dead && !(this.rank > 1 && tiny(e.kind)) && (this.micro || e.kind !== 'cell'))
-        this.entities.push(e)
+    this.plankton(x, y)
+    if (this.activeGuardian && !this.activeGuardian.dead) this.entities.push(this.activeGuardian)
+    for (const e of this.actors) {
+      if (e.dead || (e.stage !== undefined && e.stage < this.rank - 2 && !e.boss)) continue
+      if (footing[e.kind] && e.base! > 0) this.galleries.push(e)
+      this.entities.push(e)
+    }
   }
 
   blocked(x: number, y: number, boost: boolean, power: number) {
@@ -407,11 +428,38 @@ export class World {
     return true
   }
 
-  private spawn(kind: Kind, x: number, y?: number, tier = 1) {
+  private spawn(kind: Kind, x: number, y?: number, tier = 1, stage?: number, formRoll?: number) {
     const e = create('@' + this.serial++, kind, x, y, tier)
+    specialize(e, formRoll ?? rng(this.seed ^ Math.imul(this.serial, 0x85ebca6b))(), stage)
+    if (y === undefined) e.base = e.y = -e.r
     this.actors.push(e)
     return e
   }
+  // A single group arrives ahead of the second phase. Do not edit the
+  // residents or introduce overlevelled prey in an earlier biome.
+  private migrate(x: number, y: number) {
+    if (!this.late || this.packStage >= this.rank || y < 0) return
+    const local = arrivalAt(y)
+    if (this.rank < local - 1 || this.rank > local + 1) return
+    const roll = rng(this.seed ^ Math.imul(this.rank, 0xc2b2ae35))
+    const spacing = this.rank === 1 ? 12 : this.rank <= 3 ? 32 : this.rank <= 6 ? 65 : 115
+    const index = layerAt(y)
+    const lane = clamp(
+      y + spacing * 0.6,
+      layers[index].depth + 20,
+      (layers[index + 1]?.depth ?? Infinity) - 25,
+    )
+    for (let n = 0; n < 3; n++) {
+      const px = x + this.dir * (4 + n) * spacing
+      if (this.blocked(px, lane, false, layers[index].power)) continue
+      const e = this.spawn(prey(this.rank, roll()), px, lane, 1, this.rank, 0.5 + roll() * 0.5)
+      e.phase = roll() * Math.PI * 2
+      e.latePack = true
+      e.life = 45
+      this.packStage = this.rank
+    }
+  }
+
   private track() {
     const next = this.targets.find((e) => !e.dead)
     if (!next) {
@@ -448,7 +496,7 @@ export class World {
       index === 0 ? 88 : clamp(y, layers[index].depth + 28, (layers[index + 1]?.depth ?? Infinity) - 28)
     if (y >= 710) {
       if (boss) {
-        const e = this.spawn('mole', x + side * 490, y + 48)
+        const e = this.spawn('mole', x + side * 490, y + 48, 1, Math.max(7, arrivalAt(y) + 1))
         e.boss = 'Iron Mole'
         e.hp = 4
         this.targets.push(e)
@@ -493,7 +541,8 @@ export class World {
     const dx = x - e.x,
       dy = y - e.y,
       d = Math.hypot(dx, dy)
-    const ready = d < 465 && (e.kind === 'train' || species(e.kind) ? Math.abs(dy) < 175 : y < 130)
+    // Surface weapons cannot track a microscopic worm through solid ground.
+    const ready = d < 465 && (e.base! < 0 ? y < 12 : Math.abs(dy) < 175)
     e.cooldown = ready ? (e.cooldown ?? 2.3) - dt : 1.75
     e.warn = clamp(1 - e.cooldown, 0, 1)
     if (e.cooldown > 0 || d < 55) return
@@ -506,14 +555,14 @@ export class World {
   }
   private crossing(x: number, y: number) {
     const t = this.titan
-    const volcanic = layerAt(y) === 6
+    const volcanic = layerAt(y) === 6 || (layerAt(y) === 8 && arrivalAt(y) % 2 === 1)
     if (
       t &&
       (t.dead ||
         (t.kind === 'colossus') !== volcanic ||
         y < 1300 ||
         Math.abs(t.y - y) > 650 ||
-        Math.abs(t.x - x) > 1300)
+        Math.abs(t.x - x) > 1600)
     ) {
       t.dead = true
       this.titan = undefined
@@ -521,8 +570,25 @@ export class World {
     }
     if (this.titan || this.clock < this.nextTitan || y < 1300) return
     const borer = !volcanic
-    const e = this.spawn(borer ? 'centipede' : 'colossus', x + this.dir * 570, y)
-    e.vx = -this.dir * (borer ? 104 : 80)
+    const e = this.spawn(
+      borer ? 'centipede' : 'colossus',
+      x + this.dir * 570,
+      y,
+      1,
+      Math.max(borer ? 11 : 12, arrivalAt(y) + 2),
+    )
+    // The largest crossings span more than a full late-game body.
+    if (layerAt(y) === 8) {
+      const size = 1 + Math.min(0.95, (arrivalAt(y) - 9) * 0.1)
+      e.size = (e.size ?? 1) * size
+      e.r *= size
+    }
+    if (e.stage! < this.rank - 2) {
+      e.dead = true
+      this.nextTitan = this.clock + 8
+      return
+    }
+    e.vx = -this.dir * (borer ? 104 : 80) * traitsOf(e).pace
     e.hp = 3
     e.cooldown = 2.4
     e.life = 50
@@ -543,7 +609,7 @@ export class World {
       const kind = this.threat >= 2 && this.patrols % 2 ? 'heli' : 'tank'
       this.patrols++
       const tier = kind === 'heli' ? 1 : Math.max(2, this.threat)
-      const e = this.spawn(kind, x + this.dir * 485, kind === 'heli' ? -133 : -20, tier)
+      const e = this.spawn(kind, x + this.dir * 485, kind === 'heli' ? -133 : undefined, tier)
       if (kind === 'tank') {
         e.r += 3 * (tier - 2)
         e.base = e.y = -e.r
@@ -560,34 +626,16 @@ export class World {
       this.nextMetro = time + 14
     }
     this.crossing(x, y)
-    // Keep a small pocket within steering distance if the player leaves the nest.
-    if (this.feeding && this.rank === 1 && y >= 0 && time >= this.nextPocket) {
-      this.nextPocket = time + 1
-      const nearby = this.actors.some(
-        (e) =>
-          !e.dead && tiny(e.kind) && (e.kind === 'cell') === this.micro && Math.hypot(e.x - x, e.y - y) < 30,
-      )
-      if (!nearby) {
-        for (let j = 0; j < 8; j++) {
-          const a = (j * Math.PI) / 4
-          const food = this.spawn(
-            this.micro ? 'cell' : j % 2 ? 'grub' : 'bug',
-            x + Math.cos(a) * 20,
-            Math.max(4, y + Math.sin(a) * 20),
-          )
-          food.phase = a
-          food.life = 5
-        }
-      }
-    }
+    this.migrate(x, y)
     this.actors = this.actors.filter(
       (e) =>
         !e.dead &&
-        !(tiny(e.kind) && (this.rank > 1 || (!this.micro && e.kind === 'cell'))) &&
+        !(e.stage !== undefined && e.stage < this.rank - 2 && !e.boss) &&
         !(e.kind === 'train' && e.life !== undefined && Math.abs(e.x - x) > 2200),
     )
     this.load(x, y)
     for (const e of this.entities) {
+      if (e === this.activeGuardian) continue
       const dx = x - e.x,
         dy = y - e.y,
         dist = Math.hypot(dx, dy)
@@ -596,6 +644,18 @@ export class World {
         e.dead = true
         continue
       }
+      // Keep magnets and knockback from leaving grounded targets suspended.
+      if (
+        footing[e.kind] ||
+        e.kind === 'goat' ||
+        e.kind === 'truck' ||
+        e.kind === 'train' ||
+        e.kind === 'tank' ||
+        e.kind === 'factory'
+      )
+        e.y += (e.base! - e.y) * dt * 2
+      if ((e.stunnedUntil ?? 0) > time) continue
+      const traits = traitsOf(e)
       if (giant(e.kind) || e.kind === 'mole') {
         const trail = (e.burrow ??= [])
         const last = trail.at(-1),
@@ -612,7 +672,7 @@ export class World {
         if (!e.cooldown) {
           e.x += e.vx! * dt
           e.y = e.base! + 12 * Math.sin(time * 1.6)
-          if (Math.abs(e.x - x) > 640 && (e.x - x) * e.vx! > 0) {
+          if (Math.abs(e.x - x) > 640 * Math.max(1, e.size ?? 1) && (e.x - x) * e.vx! > 0) {
             e.vx = -e.vx!
             e.burrow = []
             e.base = y
@@ -622,19 +682,44 @@ export class World {
         }
         continue
       }
+      // A disturbed gallery empties towards its outer edges. Stay inside
+      // the excavated span so the retreat never leaves feet hanging in rock.
+      if (
+        (this.alarm || this.activeGuardian) &&
+        dist < 320 &&
+        (e.kind === 'grub' ||
+          e.kind === 'bug' ||
+          e.kind === 'scorpion' ||
+          e.kind === 'crab' ||
+          e.kind === 'rhino')
+      ) {
+        const escape = tiny(e.kind) ? 14 : 38
+        const threatX = this.activeGuardian?.x ?? x
+        const destination = e.home! + (e.home! >= threatX ? escape : -escape)
+        e.vx = (destination - e.x) * 5
+        e.x += e.vx * Math.min(dt, 0.2)
+        continue
+      }
       if (tiny(e.kind) && e.id.startsWith('@')) {
-        e.y = e.base! + Math.sin(time * 2 + phase) * (e.kind === 'cell' ? 0.65 : 1.8)
+        e.y = e.base! + Math.sin(time * 2 * traits.pace + phase) * (e.kind === 'cell' ? 0.65 : 1.8)
         continue
       }
       const spec = species(e.kind)
       if (spec) {
         const air = e.kind === 'scout' || e.kind === 'hover'
-        const pace = air ? 1.8 : spec.power ? 0.54 : 1.04
+        const pace = (air ? 1.8 : spec.power ? 0.54 : 1.04) * traits.pace
         const reach = e.kind === 'grub' ? 6 : air ? 70 : 38
-        e.vx = (e.home! + reach * Math.sin(time * pace + phase) - e.x) * 2
+        const offset =
+          traits.behavior === 'skittish' && dist < 90
+            ? -Math.sign(dx)
+            : traits.behavior === 'ambush' && dist < 110
+              ? Math.sign(dx)
+              : traits.behavior === 'guard'
+                ? 0.3 * Math.sin(time * pace + phase)
+                : Math.sin(time * pace + phase)
+        e.vx = (e.home! + reach * offset - e.x) * 2
         e.x += e.vx * dt
-        if (footing[e.kind]) e.y += (e.base! - e.y) * dt * 2
-        else
+        if (!footing[e.kind])
           e.y +=
             (e.base! + (air ? 17 : e.kind === 'grub' ? 2 : 0) * Math.sin(time * 3 + phase) - e.y) * dt * 2
         if (e.kind === 'hover' || e.kind === 'walker') this.fire(e, dt, x, y)
@@ -646,13 +731,17 @@ export class World {
             dist < (this.rank <= 2 ? 56 : 135)
               ? -Math.sign(dx) * (this.rank <= 2 ? 28 : 46)
               : clamp((e.home! - e.x) * 0.8, -18, 18)
-          e.x = clamp(e.x + e.vx * dt, e.home! - 95, e.home! + 95)
+          e.x = clamp(e.x + e.vx * traits.pace * dt, e.home! - 95, e.home! + 95)
           break
         case 'bird':
         case 'bug': {
           // Follow the animation target softly so the intake can pull prey off course.
           const follow = 1 - Math.exp(-3 * dt)
-          e.vx = (e.home! + 22 * Math.sin(time * 1.6 + phase * 0.21) - e.x) * 3
+          e.vx =
+            (e.home! +
+              (e.kind === 'bug' ? 7 : 22) * Math.sin(time * 1.6 * traits.pace + phase * 0.21) -
+              e.x) *
+            3
           e.x += (e.vx * follow) / 3
           e.y += (e.base! + 8 * Math.sin(time * 2.7 + phase) - e.y) * follow
           break
@@ -687,23 +776,19 @@ export class World {
         case 'tank':
         case 'heli':
           if ((e.guard ?? 0) <= time) e.vx = e.boss ? clamp(dx, -190, 190) : clamp(dx * 0.75, -92, 92)
-          e.x += e.vx! * dt
+          e.x += e.vx! * traits.pace * dt
           if (e.kind === 'heli') e.y = e.base! + (e.boss ? 50 : 20) * Math.sin(time)
           this.fire(e, dt, x, y)
           break
         case 'mole':
           if ((e.guard ?? 0) <= time) {
-            const pursuit = dist > 430 ? 225 : 120
+            const pursuit = (dist > 430 ? 225 : 120) * traits.pace
             const angle = Math.atan2(Math.max(28, y) - e.y, dx)
             e.vx = (e.vx ?? 0) + (pursuit * Math.cos(angle) - (e.vx ?? 0)) * dt * 3
             e.vy = (e.vy ?? 0) + (pursuit * Math.sin(angle) - (e.vy ?? 0)) * dt * 3
           }
           e.x += e.vx! * dt
-          e.y = clamp(
-            e.y + e.vy! * dt,
-            e.guardian ? layers[e.guardian].depth + 22 : 28,
-            e.guardian ? (layers[e.guardian + 1]?.depth ?? Infinity) - 22 : Infinity,
-          )
+          e.y = Math.max(28, e.y + e.vy! * dt)
           break
         case 'shot':
         case 'train':
@@ -712,7 +797,7 @@ export class World {
             if (Math.abs(dx) > 610) e.vx = Math.sign(dx) * 150
             this.fire(e, dt, x, y)
           }
-          e.x += (e.vx ?? 0) * dt
+          e.x += (e.vx ?? 0) * dt * (e.kind === 'truck' ? traits.pace : 1)
           e.y += (e.vy ?? 0) * dt
           break
       }

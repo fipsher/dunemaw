@@ -33,7 +33,7 @@ export const locks = [
 ]
 export const parts = [
   ['Armor', '+3 armor', 'shield'],
-  ['Energy', '+3 energy', 'bolt'],
+  ['Energy', '+3 boost & ability capacity', 'bolt'],
   ['Crushing power', '+0.5 power', 'gear'],
   ['Drilling power', '+0.5 power', 'tool'],
   ['Intake diameter', '+0.02 m', 'magnet'],
@@ -41,7 +41,7 @@ export const parts = [
   ['Acceleration', '+1 response', 'boost'],
   ['Steering', '+1 handling', 'turn'],
   ['Boost', '+1 thrust', 'boost'],
-  ['Efficiency', '+0.5 efficiency', 'bolt'],
+  ['Efficiency', '+0.5 boost & Overclock efficiency', 'bolt'],
   ['Pickup radius', '+0.2 m', 'magnet'],
   ['Worm XP', '+0.5% experience', 'blast'],
   ['Extraction', '+0.5% credits', 'tool'],

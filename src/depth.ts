@@ -15,3 +15,14 @@ export function layerAt(y: number): number {
   for (let i = 1; i < layers.length; i++) if (y < layers[i].depth) return i - 1
   return layers.length - 1
 }
+
+export function arrivalStage(index: number) {
+  return index === 0 ? 1 : index + 2
+}
+
+// Three streaming rows per Abyss band. Region levels never depend on the player.
+export const abyssBand = 2160
+export function arrivalAt(y: number) {
+  const index = layerAt(y)
+  return arrivalStage(index) + Math.max(0, Math.floor((y - layers.at(-1)!.depth) / abyssBand))
+}

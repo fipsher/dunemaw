@@ -32,7 +32,17 @@ Offline caching works after a successful visit via HTTPS or localhost. Phones us
 | Ultimate | F | Trigger the equipped ultimate or spend a full charge on Frenzy. |
 | Pause | Escape | Resume, change settings, or end a run. |
 
-Aim slightly up from the initial position to intercept the first herd. Launch from a deep dive to reach birds and aircraft. Eat prey and batteries to refill energy. Running out drains armor. Chain nine meals to trigger Frenzy. Choose a temporary upgrade when the run XP bar fills. Every fifth selection is an evolution. Check crushing power and intake diameter against vehicles, and drilling power against rock and layer boundaries.
+Follow the cell trail in the sand. Once you reach Size 2, turn toward larvae. Look for insects below them. Food alone grows the worm. The halfway mark opens the late phase of each size. A pack of prey can appear ahead in suitable terrain.
+
+| Cue | Action |
+|---|---|
+| Green chevron | Hunt normally. Check crushing power and intake for machines. |
+| Gold diamond | Boost through the weak point three times. Dodge the counterattack between passes. |
+| Red warning triangle | The enemy is at least two sizes larger. Boost on contact or use Pulse to stun it and escape. |
+
+Living prey restore food and grant the most growth. Machines yield more scrap and energy. Empty food reserves drain armor. Energy recharges automatically. Boost requires 20 energy to start and equipped skills cost 10. Chain nine kills to trigger Frenzy.
+
+Drilling through fresh ground and hunting disturb the local guardian. Watch for scattering prey and the warning meter. Evade charges and move outside the red circle before a shockwave. Survive a 30-second pursuit to earn a recovery period. Only a victory unlocks the station.
 
 ## Progression
 
@@ -40,7 +50,9 @@ Aim slightly up from the initial position to intercept the first herd. Launch fr
 - Spend talent points in Destruction, Engineering or Excavation. Every five points in one tree opens another row. Respec freely and save up to three builds.
 - Spend credits on 15 repeatable upgrades. Buy one rank, ten ranks or as many as you can afford.
 - Recover gear from machinery and caches. Equip eight slots, combine sets, salvage unwanted items, enhance gear and reroll stats.
-- Defeat guardians to unlock starting stations. The ninth layer begins at 15,000 m and continues indefinitely.
+- Growth and permanent drill upgrades open deeper layers. Each unlocked station starts one size below normal arrival. Meals in its shelter grant food and growth without permanent rewards.
+- The Abyss begins at 15,000 m. Sizes continue past 12. Each additional 2,160 m of depth raises the local prey range by one stage. Return to an earlier region to find its original food chain.
+- Your first run upgrade can appear after 60 seconds. Later choices require more scrap and longer intervals. Every fifth selection is an evolution.
 - Progress is local to this browser. Older saves keep records, crystals, unlocked rigs and purchased ranks. Worm XP begins at level 1.
 
 ## Development
@@ -49,6 +61,9 @@ Aim slightly up from the initial position to intercept the first herd. Launch fr
 - `npm test` runs deterministic simulation, save migration and stress tests.
 - `npm run build` type-checks, bundles assets and generates the offline worker.
 - `URL=http://127.0.0.1:8080 npm run browser` smoke-tests the running preview in installed Chrome.
+- `node tests/portrait.mjs` checks mobile layouts, growth cues and combat warnings in Chrome.
+- `node --experimental-strip-types tests/balance.mjs` measures 20 straight runs with fixed controls. Human playtests are needed to judge difficulty.
+- `node --expose-gc --experimental-strip-types tests/endurance.mjs` checks 30 simulated minutes of deep streaming with forced survival.
 - `node tests/offline.mjs` checks the production build against a temporary localhost preview using installed Chrome.
 - `/classic.html` and `/quarry.html` preserve the early pixel prototype and motion study.
 

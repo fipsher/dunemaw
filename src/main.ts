@@ -1,5 +1,6 @@
-import { tiny, species, anatomy, giant } from './frontier.ts'
-import { stages, requiredSize } from './growth.ts'
+import { species, anatomy, giant } from './frontier.ts'
+import type { Entity } from './world.ts'
+import { stageFor, requiredSize, visibleAt, encounter, weakPoint } from './growth.ts'
 import { unlockSound, soundFrame, silence } from './sound.ts'
 import { workLight, finishFrame } from './lighting.ts'
 import { registerOffline, refreshOffline, checkBuild } from './update.ts'
@@ -10,18 +11,20 @@ import { showGear } from './gearUI.ts'
 import { equipped, rarities, colors, slots, stats, format, type Item } from './gear.ts'
 import { spent, treeSpent } from './talents.ts'
 import { wormGoal, quote, claim, machineStats, locks, rigInfo, saveFailed } from './profile.ts'
-import { layers, layerAt } from './depth.ts'
-import { abilities } from './game.ts'
+import { layers, layerAt, arrivalAt } from './depth.ts'
+import { abilities, isOrganic } from './game.ts'
 import './workshop.css'
 import { Game, save, persist, parts, buy, cards, blueprints } from './game.ts'
 import { drawWorm } from './worm.ts'
 import { drawTerrain } from './terrain.ts'
-import { drawEntity, drawCore } from './entities.ts'
+import { drawEntity } from './entities.ts'
 const $ = (id: string) => document.getElementById(id)!
 const app = $('app'),
   cv = $('scene') as HTMLCanvasElement,
   c = cv.getContext('2d', { alpha: false })!
 const paths: Record<string, string> = {
+  meal: 'M6 17A7 7 0 0 1 4 8C8 3 14 6 21 2C21 13 18 21 7 18M3 22L15 10',
+  quake: 'M1 12H5L8 4L12 21L16 7L19 12H23',
   refresh: 'M20 5V11H14M4 19V13H10M20 11A8 8 0 0 0 5 8M4 13A8 8 0 0 0 19 16',
   trophy: 'M6 3H18V9C18 17 6 17 6 9ZM6 5H2Q2 11 7 11M18 5H22Q22 11 17 11M12 15V20M7 21H17',
   gear: 'M10 2H14L15 5L19 5L21 9L19 12L21 15L19 19L15 19L14 22H10L9 19H5L3 15L5 12L3 9L5 5H9ZM16 12A4 4 0 1 1 8 12A4 4 0 1 1 16 12',
@@ -193,7 +196,7 @@ function picker(stations: boolean) {
  <div class="catalog">${(stations ? layers.map((l) => l.name) : blueprints)
    .map((name, i) => {
      const owned = (stations ? save.stations : save.blueprints) & (1 << i)
-     return `<button class="purchase ${i === selected ? 'chosen' : ''}" data-${stations ? 'station' : 'rig'}="${i}" ${owned ? '' : 'disabled'}>${icon(stations ? 'turn' : 'gear')}<span>${name}<small>${stations ? layers[i].depth + ' m · ' + layers[i].power + ' drill' : owned ? rigInfo[i] : locks[i]}</small></span><b>${i === selected ? 'Active' : owned ? 'Select' : 'Locked'}</b></button>`
+     return `<button class="purchase ${i === selected ? 'chosen' : ''}" data-${stations ? 'station' : 'rig'}="${i}" ${owned ? '' : 'disabled'}>${icon(stations ? 'turn' : 'gear')}<span>${name}<small>${stations ? layers[i].depth + ' m · Size ' + (i + 1) + ' · ' + layers[i].power + ' drill' : owned ? rigInfo[i] : locks[i]}</small></span><b>${i === selected ? 'Active' : owned ? 'Select' : 'Locked'}</b></button>`
    })
    .join('')}</div></main>`,
   )
@@ -291,8 +294,12 @@ function guide() {
   panel(
     'guide',
     'Field guide',
-    `<p>Drag on the left or use <b>WASD</b>. Steer up to breach. Tap <b>Boost</b> or Space for extra speed and power.</p><p>Each run starts at <b>Size 1</b>. Eat glowing cells, then hunt bugs to unlock goats. Bugs disappear at Size 2. Survival adds slow growth, and bigger meals grow you faster. Larger machines burn more fuel. Batteries restore energy.</p><p>${stages.map((s, i) => '<b>S' + (i + 1) + '</b> ' + s.prey).join(' · ')}. Guardians require S5. Below 1,300 m, dodge the marked lane or boost into the glowing core three times at S6.</p><p>Red S marks the size needed. Green targets are breakable, yellow need boost, red need more size or power. C shows required crushing power. D shows required drilling power.</p>
- <p>Three-card upgrades last one run. Spend worm levels on talents, credits on permanent upgrades, and crystals and salvage on gear. Defeat guardians for deeper starts.</p><p>Skills use <b>E</b> and <b>Q</b>. Press <b>F</b> for your ultimate or charged Frenzy.</p>${button('back', 'Got it', '', 'action')}`,
+    `<p>Drag the left side to steer or use <b>WASD</b>. Steer up to breach. Boost with Space. Skills use E and Q, and F activates your ultimate or charged Frenzy.</p>
+    <p><b>Food</b> keeps your armor intact. Eat organic prey for food and growth. Machines yield scrap and energy. Energy recharges. Boost requires at least 20 energy. Skills cost 10.</p>
+    <p><b>Hunt</b> the green chevrons. For targets one size above you, boost into the gold weak point three times. Dodge during the counterattack. Against larger threats, boost on contact to repel them and escape.</p>
+    <p>Food packs migrate in during the late phase of each size. Eat to advance through twelve sizes and beyond. Larger worms drill harder material. Improve the drill in the garage to reach deeper layers sooner.</p>
+    <p>Drilling and kills disturb each layer. When the meter fills, its guardian wakes. Outrun a stronger guardian for 30s to escape. Only defeating the guardian unlocks its station. Avoid the striped lane before a giant crosses.</p>
+    <p>Run upgrades reset after each hunt. Spend worm levels on talents, credits on permanent upgrades, and crystals and salvage on equipment.</p>${button('back', 'Got it', '', 'action')}`,
   )
 }
 function start() {
@@ -305,13 +312,19 @@ function play() {
   unlockSound()
   change(
     'game',
-    `<div class="hud"><div class="bar"><section class="vitals">
- ${['shield', 'bolt'].map((k, i) => `<label class="${i ? 'gold' : 'cyan'}">${icon(k)}<span class="track"><i id="bar${i}"></i></span><b id="num${i}"></b></label>`).join('')}
- <div class="row">LV <span id="level"></span><span class="track"><i id="xp"></i></span></div>
- <div class="row growth"><b id="size"></b><span class="track"><i id="mass"></i></span><span id="nextPrey"></span></div></section>
- <div class="pts"><span id="points"></span><small id="zone"></small></div>
- <div class="row"><div class="pill gem">${icon('gem')}<span id="loot"></span></div>${button('pause', 'Pause', 'pause', 'square')}</div></div>
- <div id="titan"></div><div id="stick"><i></i></div><div id="callout"></div><div id="event"></div>
+    `<div class="hud">
+ <div class="instruments"><section class="vitals">
+ ${['meal', 'bolt', 'shield'].map((k, i) => `<label class="meter-${k}">${icon(k)}<span class="meterName">${['Food', 'Energy', 'Armor'][i]}</span><span class="track"><i id="bar${i}"></i></span><b id="num${i}"></b></label>`).join('')}
+ </section>
+ <section class="status">
+ <div class="stepName"><b id="size"></b><span id="phase"></span></div>
+ <span class="track"><i id="mass"></i></span>
+ <div id="nextPrey"></div>
+ </section>${button('pause', 'Pause', 'pause', 'square')}</div>
+ <section class="telemetry"><span id="zone"></span><span id="points"></span><div class="rumble">${icon('quake')}<span class="track"><i id="noise"></i></span><b id="disturbance"></b></div></section>
+ <div class="levelLine"><span id="level"></span><span class="track"><i id="xp"></i></span><span id="loot"></span></div>
+ <div id="titan"></div>
+<div id="stick"><i></i></div><div id="callout"></div><div id="event"></div>
  <div class="controls">${[
    ['pulse', 'blast', g.build.slots[0]],
    ['second', 'tool', g.build.slots[1]],
@@ -342,7 +355,7 @@ function pause() {
     'pause',
     'Paused',
     `<p>${g.world.biome} · ${clock(g.time)} · ${g.score} pts<br>${layers[layerAt(g.m.y)].name} · ${Math.max(0, Math.floor(g.m.y))} m · Threat ${g.world.threat}/5</p>
- <p>Size ${g.rank} · ${stages[g.rank - 1].prey} ${stages[g.rank] ? '→ ' + stages[g.rank].prey : '· Max'}<br>Crush <b>${g.power().toFixed(1)}</b> · Drill <b>${g.drill.toFixed(1)}</b> · Intake <b>${g.intake.toFixed(2)} m</b><br>Run XP ${Math.floor(g.scrap)} / ${g.goal}</p>
+ <p>Size ${g.rank} · ${stageFor(g.rank).prey} → ${stageFor(g.rank + 1).short}<br>Crush <b>${g.power().toFixed(1)}</b> · Drill <b>${g.drill.toFixed(1)}</b> · Intake <b>${g.intake.toFixed(2)} m</b><br>Run XP ${Math.floor(g.scrap)} / ${g.goal}</p>
  ${button('resume', 'Resume', 'play', 'action')}${button('settings', 'Settings', 'gear')}${button('quit', 'End run')}`,
   )
 }
@@ -581,70 +594,124 @@ function text(id: string, msg: string | number) {
 }
 function hud() {
   const m = g.m
-  const titan = g.world.titan
-  text(
-    'titan',
-    titan && !titan.dead
-      ? anatomy(titan).name +
-          ' · ' +
-          (titan.cooldown
-            ? (titan.vx! < 0 ? '← ' : '→ ') + titan.cooldown.toFixed(1) + 's'
-            : g.rank < 6
-              ? 'Dodge · S6'
-              : 'Boost at core · ' + titan.hp + '/3')
-      : '',
-  )
-  text('points', g.score.toLocaleString())
+  const depth = Math.max(0, Math.floor(m.y))
+  text('points', g.score.toLocaleString() + ' pts')
   text(
     'zone',
-    (m.y >= layers[1].depth ? layers[layerAt(m.y)].name : g.world.biome).toUpperCase() +
-      '  ·  ' +
-      clock(g.time),
+    (m.y >= layers[1].depth ? layers[layerAt(m.y)].name : g.world.biome) +
+      ' · ' +
+      depth.toLocaleString() +
+      ' m',
   )
-  text('level', g.level + ' · ' + Math.max(0, Math.floor(m.y)) + 'm')
-  text('loot', g.gems)
-  for (const [i, n] of [g.armor, g.energy].entries()) {
-    $('bar' + i).style.transform = 'scaleX(' + n / (i ? g.stats.energy : g.maxArmor) + ')'
-    text('num' + i, Math.ceil(n))
+  text('level', 'LV ' + g.level)
+  text('loot', '◆ ' + g.gems)
+  for (const [i, n] of [g.hunger, g.energy, g.armor].entries()) {
+    const fraction = Math.max(0, Math.min(1, n / [100, g.stats.energy, g.maxArmor][i]))
+    $('bar' + i).style.transform = 'scaleX(' + fraction + ')'
+    $('bar' + i)
+      .closest('label')!
+      .classList.toggle('critical', fraction < 0.2)
+    text('num' + i, Math.max(0, Math.ceil(n)))
   }
   $('xp').style.transform = 'scaleX(' + Math.min(1, g.scrap / g.goal) + ')'
   text('size', 'SIZE ' + g.rank)
-  text('nextPrey', g.micro ? '› Bugs' : stages[g.rank] ? '› ' + stages[g.rank].short : 'MAX')
+  text('phase', g.progress >= 0.5 ? 'LATE' : 'EARLY')
+  text('nextPrey', Math.floor(100 * g.progress) + '% › ' + stageFor(g.rank + 1).short)
   $('mass').style.transform = 'scaleX(' + g.progress + ')'
+  $('noise').style.transform = 'scaleX(' + Math.max(0, Math.min(1, g.disturbance / 100)) + ')'
+  $('noise').parentElement!.parentElement!.classList.toggle('danger', g.disturbance >= 75)
+  text('disturbance', Math.floor(g.disturbance) + '%')
   const goal = g.world.goal
-  let meal = ''
-  if (g.rank === 1) {
-    let nearest = Infinity
-    for (const e of g.world.entities) {
-      if (e.dead || !tiny(e.kind) || g.micro !== (e.kind === 'cell')) continue
-      const d = Math.hypot(e.x - m.x, e.y - m.y)
-      if (d < nearest) {
-        nearest = d
-        meal = ' ' + '→↘↓↙←↖↑↗'[(Math.round((Math.atan2(e.y - m.y, e.x - m.x) * 4) / Math.PI) + 8) % 8]
+  const arrow = (dx: number, dy: number) =>
+    '→↘↓↙←↖↑↗'[(Math.round((Math.atan2(dy, dx) * 4) / Math.PI) + 8) % 8]
+  let nearest: Entity | undefined,
+    near = Infinity
+  let threat: Entity | undefined,
+    danger = Infinity
+  for (const e of g.world.entities) {
+    if (e.dead || !visibleAt(e, g.rank)) continue
+    const d = Math.hypot(e.x - m.x, e.y - m.y)
+    if (
+      e.stage !== undefined ||
+      species(e.kind) ||
+      e.boss ||
+      e.kind === 'cell' ||
+      e.kind === 'bug' ||
+      e.kind === 'goat' ||
+      e.kind === 'bird'
+    ) {
+      const mode = encounter(e, g.rank)
+      // A tiny leftover meal or a nearby truck should not distract the
+      // hunger guide from a living target at the worm's current scale.
+      const cost = d * (1 + 4 * (g.rank - requiredSize(e)))
+      if (mode === 'hunt' && isOrganic(e) && !giant(e.kind) && cost < near) {
+        nearest = e
+        near = cost
+      }
+      if ((e.boss || e.guardian || giant(e.kind) || (e.windupUntil ?? 0) > g.time) && d < danger) {
+        threat = e
+        danger = d
       }
     }
   }
-  let dir = ''
-  if (goal) {
-    const a = Math.atan2(goal.y - m.y, goal.x - m.x)
-    dir = ' →↘↓↙←↖↑↗'[((Math.round((a * 4) / Math.PI) + 8) % 8) + 1]
+  const boss =
+    g.world.entities.find((e) => e.guardian && !e.dead) ??
+    (g.world.titan && !g.world.titan.dead ? g.world.titan : threat)
+  const dodge = boss?.guardian && boss.vx === 0 && boss.vy === 0 ? 'Shockwave!' : 'Dodge!'
+  let alert = ''
+  if (boss) {
+    const type = encounter(boss, g.rank)
+    const name =
+      boss.boss || boss.variant || (giant(boss.kind) ? anatomy(boss).name : boss.boss || 'Guardian')
+    const action =
+      (boss.windupUntil ?? 0) > g.time
+        ? dodge
+        : boss.cooldown && giant(boss.kind)
+          ? 'Crossing ' + boss.cooldown.toFixed(1) + 's'
+          : type === 'escape'
+            ? 'Repel & flee'
+            : type === 'hunt' && !giant(boss.kind) && !boss.guardian
+              ? boss.hp + ' HP'
+              : 'Boost at core ' + (boss.strikes ?? 0) + '/3'
+    alert = arrow(boss.x - m.x, boss.y - m.y) + ' ' + name + ' · ' + action
   }
-  text(
-    'event',
-    titan && g.energy >= 18
-      ? ''
-      : !active
-        ? 'Drag left side to steer'
-        : g.energy < 18
-          ? 'Low energy! Find food or a battery'
-          : g.world.event
-            ? g.world.event + '  ' + dir + ' ' + Math.round(Math.hypot(goal!.x - m.x, goal!.y - m.y)) + ' m'
-            : g.rank === 1
-              ? (g.micro ? 'Feed on glowing cells' : 'Eat bugs to grow') + meal
-              : g.world.threat > 1
-                ? 'Threat ' + g.world.threat + ' / 5'
-                : '',
-  )
+  if (g.pursuit > 0) {
+    const response =
+      (boss?.windupUntil ?? 0) > g.time
+        ? dodge
+        : (boss?.stunnedUntil ?? 0) > g.time
+          ? 'Stunned'
+          : 'Boost to repel'
+    alert =
+      (boss ? arrow(boss.x - m.x, boss.y - m.y) + ' ' : '') +
+      'Escape · ' +
+      Math.ceil(g.pursuit) +
+      's · ' +
+      response
+  }
+  text('titan', alert)
+  let hint = ''
+  if (!active && !alert) hint = 'Drag left side to steer'
+  else if (g.hunger < 20)
+    hint = nearest
+      ? 'Low food · Hunt wildlife'
+      : arrivalAt(m.y) > g.rank
+        ? 'Low food · Ascend ↑'
+        : 'Low food · Dig deeper ↓'
+  else if (!alert && g.rank >= 3 && g.rank > arrivalAt(m.y) + 1) hint = 'Larger prey below ↓'
+  else if (g.disturbance >= 80 && !alert) hint = 'High disturbance · Guardian waking'
+  else if (!alert && g.world.event && goal)
+    hint =
+      g.world.event +
+      '  ' +
+      arrow(goal.x - m.x, goal.y - m.y) +
+      ' ' +
+      Math.round(Math.hypot(goal.x - m.x, goal.y - m.y)) +
+      ' m'
+  else if (!alert && g.rank <= 5) hint = 'Hunt ' + stageFor(g.rank).short.toLowerCase()
+  if (nearest && active && (g.hunger < 20 || hint.startsWith('Hunt ')))
+    hint += ' ' + arrow(nearest.x - m.x, nearest.y - m.y)
+  text('event', hint)
   text(
     'callout',
     g.frenzy > 0
@@ -668,8 +735,160 @@ function hud() {
         : (abilities[k] || (k === 'rage' ? 'Frenzy' : k)).toUpperCase()
     const total = k === 'boost' ? 3 * g.stats.cooling : k === 'rage' ? 100 : g.skillDuration(k)
     if (n > 0) b.style.setProperty('--ready', Math.round(100 * Math.max(0, 1 - n / total)) + '%')
+    const low = k === 'boost' ? g.energy < 20 && g.frenzy <= 0 && !g.on('D18') : k !== 'rage' && g.energy < 10
     b.classList.toggle('dim', n > 0)
+    b.classList.toggle('low', low && n <= 0)
     if (b.lastElementChild!.textContent !== label) b.lastElementChild!.textContent = label
+  }
+}
+// Keep telegraphs in CSS pixels independent of zoom, resolution and device scale.
+function combatCues(visible: Entity[], px: number, left: number, top: number, w: number, h: number) {
+  const pulse = save.reduce ? 0 : Math.sin(g.time * 7)
+  const dist = (e: Entity) => Math.hypot(e.x - g.m.x, e.y - g.m.y)
+  visible.sort((a, b) => dist(a) - dist(b))
+  let hunt = 0,
+    labels = 0
+  const placed: { x: number; y: number }[] = []
+  function label(x: number, y: number, msg: string, color: string) {
+    if (labels >= 2 || placed.some((p) => Math.abs(p.x - x) < 112 * px && Math.abs(p.y - y) < 22 * px)) return
+    if (x < left + 35 * px || x > left + w - 35 * px || y < top + 118 * px || y > top + h * 0.77) return
+    placed.push({ x, y })
+    labels++
+    c.save()
+    c.translate(x, y)
+    c.scale(px, px)
+    c.font = '800 13px "Barlow Condensed",sans-serif'
+    c.textAlign = 'center'
+    const r = c.measureText(msg).width / 2 + 6
+    c.fillStyle = '#061322ee'
+    c.beginPath()
+    c.roundRect(-r, -9, r * 2, 18, 4)
+    c.fill()
+    c.fillStyle = color
+    c.fillText(msg, 0, 4)
+    c.restore()
+  }
+  for (const e of visible) {
+    const stunned = (e.stunnedUntil ?? 0) > g.time
+    const warning = (e.windupUntil ?? 0) > g.time
+    const type = encounter(e, g.rank)
+    const danger = type === 'escape'
+    const duel = !danger && (type === 'duel' || e.guardian || giant(e.kind))
+    const hue = stunned ? '#a7eeff' : warning || danger ? '#ff6655' : duel ? '#ffda51' : '#80ffad'
+    const y = e.y - e.r * (e.kind === 'goat' ? 1.55 : 1) - 8 * px
+    if (e.kind === 'rock') {
+      if (e.power && g.drillAt(e.power) < e.power) label(e.x, y, 'D ' + e.power, '#f1bb91')
+      continue
+    }
+    if (!duel && !danger && hunt++ >= 3) continue
+    c.save()
+    c.translate(e.x, y)
+    c.scale(px, px)
+    c.strokeStyle = '#0a1525'
+    c.lineJoin = 'round'
+    c.lineCap = 'round'
+    c.beginPath()
+    if (stunned) {
+      c.moveTo(-2, -3)
+      c.lineTo(-2, 3)
+      c.moveTo(2, -3)
+      c.lineTo(2, 3)
+    } else if (danger || warning) {
+      c.moveTo(0, -8)
+      c.lineTo(-8, 5)
+      c.lineTo(8, 5)
+      c.closePath()
+    } else if (!duel) {
+      c.moveTo(-4, -2)
+      c.lineTo(0, 1.5)
+      c.lineTo(4, -2)
+    }
+    c.lineWidth = 4
+    c.stroke()
+    c.strokeStyle = hue
+    c.lineWidth = 2
+    c.stroke()
+    if (danger || warning) {
+      c.fillStyle = hue
+      c.fill()
+      c.fillStyle = '#26131f'
+      c.fillRect(-1, -3, 2, 4)
+      c.fillRect(-1, 2, 2, 2)
+    }
+    c.restore()
+    if (warning) {
+      c.save()
+      c.strokeStyle = '#ff5a47'
+      c.lineWidth = 2 * px
+      c.beginPath()
+      if (e.guardian && e.vx === 0 && e.vy === 0) {
+        const radius = e.r * 2.7
+        c.arc(e.x, e.y, radius, 0, Math.PI * 2)
+        c.fillStyle = '#ff402639'
+        c.fill()
+        c.stroke()
+        c.beginPath()
+        c.strokeStyle = '#ffb351'
+        c.setLineDash([6 * px, 4 * px])
+        c.arc(
+          e.x,
+          e.y,
+          radius * (save.reduce ? 0.92 : Math.max(0.05, 1 - (e.windupUntil! - g.time) / 0.85)),
+          0,
+          Math.PI * 2,
+        )
+      } else if (e.guardian) {
+        c.moveTo(e.x, e.y)
+        c.lineTo(e.x + (e.vx ?? 0) * 0.85, e.y + (e.vy ?? 0) * 0.85)
+      } else {
+        const p = weakPoint(e)
+        c.arc(p.x, p.y, Math.max(16, e.r * 1.6), 0, 2 * Math.PI)
+        c.fillStyle = '#ff5a4729'
+        c.fill()
+      }
+      c.stroke()
+      c.restore()
+    }
+    if (duel && !stunned) {
+      const p = weakPoint(e),
+        r = Math.max(p.r, 7 * px)
+      c.save()
+      c.translate(p.x, p.y)
+      c.scale(px, px)
+      const a = r / px + 1 + pulse * 0.7
+      c.beginPath()
+      c.moveTo(-a, 0)
+      c.lineTo(0, -a)
+      c.lineTo(a, 0)
+      c.lineTo(0, a)
+      c.closePath()
+      c.fillStyle = '#472a12c0'
+      c.fill()
+      c.strokeStyle = '#251829'
+      c.lineWidth = 5
+      c.stroke()
+      c.strokeStyle = hue
+      c.lineWidth = 2.4
+      c.stroke()
+      c.fillStyle = hue
+      c.beginPath()
+      c.arc(0, 0, 3, 0, Math.PI * 2)
+      c.fill()
+      c.restore()
+      if (!e.guardian && !giant(e.kind))
+        label(e.x, y - 8 * px, warning ? 'DODGE' : 'BOOST · ' + (e.strikes ?? 0) + '/3', hue)
+    } else if ((stunned || danger) && !giant(e.kind) && !e.guardian)
+      label(e.x, y - 20 * px, stunned ? 'STUNNED' : 'ESCAPE · S' + requiredSize(e), hue)
+    else if (hunt === 1 && g.rank > 1 && e.variant && !danger && !stunned) {
+      const req = g.requirements(e)
+      const need =
+        req.intake > g.intake
+          ? req.intake + 'm'
+          : req.power > g.power(false)
+            ? 'C ' + Math.ceil(req.power)
+            : ''
+      label(e.x, y - 16 * px, need || e.variant, need ? '#ffcd68' : hue)
+    }
   }
 }
 function resize() {
@@ -684,20 +903,23 @@ function render() {
     shake = save.reduce ? 0 : g.shake
   const portrait = cv.height > cv.width
   const titan = g.world.titan
-  const zoom = cam.zoom * Math.max(1, Math.min(9, (0.86 / (g.size + 0.018)) ** 0.81))
+  // Preserve the head's silhouette at microscopic sizes and ease towards the wide camera.
+  const zoom = Math.max(0.53, cam.zoom) * Math.max(1, Math.min(13, (0.92 / (g.size + 0.008)) ** 0.88))
   const unit =
-      Math.min(cv.height / 376, cv.width / (portrait ? 432 : 396)) *
+      Math.min(cv.height / 376, cv.width / (portrait ? 393 : 396)) *
       zoom *
-      (1 - (portrait ? 0.29 : 0.14) * g.encounterView),
+      (1 - (portrait ? 0.23 : 0.14) * g.encounterView),
     w = cv.width / unit,
     h = cv.height / unit
-  const lead = Math.max(-w * 0.22, Math.min(w * 0.22, cam.x - m.x))
-  const x = m.x + lead - w / 2 + (save.reduce ? 0 : g.drive.recoilX + shake * 0.29 * Math.sin(g.time * 82)),
+  const lead = Math.max(-w * 0.18, Math.min(w * 0.18, cam.x - m.x))
+  const px = w / innerWidth
+  const recoil = save.reduce ? 0 : Math.min(1, g.size * 1.6)
+  const x = m.x + lead - w / 2 + recoil * (g.drive.recoilX + shake * 0.29 * Math.sin(g.time * 82)),
     y =
       m.y +
-      Math.max(-h * 0.17, Math.min(h * 0.17, cam.y - m.y)) -
-      h * (portrait ? 0.46 : 0.5) +
-      (save.reduce ? 0 : g.drive.recoilY + shake * 0.32 * Math.sin(g.time * 108))
+      Math.max(-h * 0.105, Math.min(h * 0.105, cam.y - m.y)) -
+      h * (portrait ? 0.435 : 0.5) +
+      recoil * (g.drive.recoilY + shake * 0.32 * Math.sin(g.time * 108))
   c.setTransform(unit, 0, 0, unit, -x * unit, -y * unit)
   drawTerrain(c, g, x, y, w, h)
   workLight(c, g)
@@ -708,75 +930,45 @@ function render() {
       c.fillStyle = '#ff523322'
       c.fillRect(x, titan.y - half, w, half * 2)
       c.strokeStyle = '#ff965c'
-      c.lineWidth = 3
-      c.setLineDash([14, 11])
+      c.lineWidth = 2 * px
+      c.setLineDash([14 * px, 11 * px])
       c.strokeRect(x - 10, titan.y - half, w + 20, half * 2)
+      c.beginPath()
+      c.rect(x, titan.y - half, w, half * 2)
+      c.clip()
+      c.strokeStyle = '#ff81332e'
+      c.lineWidth = 9 * px
+      c.setLineDash([])
+      c.beginPath()
+      for (let dx = x - 2 * half; dx < x + w; dx += 24 * px) {
+        c.moveTo(dx, titan.y + half)
+        c.lineTo(dx + 2 * half, titan.y - half)
+      }
+      c.stroke()
       c.restore()
     }
     drawEntity(c, titan, save.reduce ? 0 : g.time)
   }
+  const visible: Entity[] = []
   for (const e of g.world.entities) {
-    if (giant(e.kind) || (g.rank > 1 && tiny(e.kind)) || (!g.micro && e.kind === 'cell')) continue
-    if (e.dead || e.x < x - 100 || e.x > x + w + 100 || e.y < y - 100 || e.y > y + h + 100) continue
+    if (e.dead || giant(e.kind) || !visibleAt(e, g.rank)) continue
+    const margin =
+      e.guardian && (e.windupUntil ?? 0) > g.time ? Math.max(e.r * 3, 360) : Math.max(8, e.r * 2.2)
+    if (e.x < x - margin || e.x > x + w + margin || e.y < y - margin || e.y > y + h + margin) continue
     warning(c, e, g)
     const behind =
+      !e.guardian &&
       titan &&
       !titan.dead &&
       Math.abs(e.x - titan.x) < 260 &&
       Math.abs(e.y - titan.y) < 110 &&
       Math.hypot(e.x - m.x, e.y - m.y) > 130
     if (behind) c.globalAlpha = 0.44
-    drawEntity(c, e, save.reduce ? 0 : g.time)
+    drawEntity(c, e, save.reduce || (e.stunnedUntil ?? 0) > g.time ? 0 : g.time)
     if (behind) c.globalAlpha = 1
-    if (g.rank === 1 && !g.micro && tiny(e.kind) && e.kind !== 'cell') {
-      c.beginPath()
-      c.moveTo(e.x - 1.3, e.y - 5.5)
-      c.lineTo(e.x, e.y - 4.5)
-      c.lineTo(e.x + 1.3, e.y - 5.5)
-      c.strokeStyle = '#7effaa'
-      c.lineWidth = 0.5
-      c.stroke()
-    }
-    const lock = requiredSize(e) > g.rank
-    if (titan && Math.hypot(e.x - m.x, e.y - m.y) > 155) continue
-    if (
-      lock ||
-      species(e.kind)?.power ||
-      ['tank', 'truck', 'train', 'heli', 'factory', 'mole', 'rock'].includes(e.kind)
-    ) {
-      const req = g.requirements(e),
-        rock = e.kind === 'rock',
-        need = rock ? e.power! : req.power
-      const now = rock ? g.drillAt(need, false) : g.power(false),
-        boost = rock ? g.drillAt(need, true) : g.power(true)
-      const intake = g.intake < req.intake
-      const col =
-        lock || intake || boost < need ? '#ff6861' : now < need || e.kind === 'mole' ? '#ffdc50' : '#7effaa'
-      const label = lock
-        ? 'S' + requiredSize(e)
-        : e.boss
-          ? e.hp + ' HP'
-          : intake
-            ? req.intake + 'm'
-            : (rock ? 'D' : 'C') + Math.ceil(need)
-      c.fillStyle = '#0a1422e6'
-      c.beginPath()
-      c.save()
-      c.translate(e.x, e.y - e.r)
-      const tagScale = Math.max(0.12, Math.min(1.7, cv.width / innerWidth / unit))
-      c.scale(tagScale, tagScale)
-      c.roundRect(-16, -20, 32, 15, 3)
-      c.fill()
-      c.fillStyle = col
-      c.fillRect(-10, -6, 20, 1)
-      c.font = '800 11px "Barlow Condensed",sans-serif'
-      c.textAlign = 'center'
-      c.fillStyle = col
-      c.fillText(label, 0, -9)
-      c.restore()
-    }
+    else if (e.stage || e.boss || e.kind === 'rock' || e.kind === 'cell') visible.push(e)
   }
-  if (titan && !titan.dead && !titan.cooldown) drawCore(c, titan, g.time, save.reduce)
+  if (titan && !titan.dead && !titan.cooldown) visible.push(titan)
   c.save()
   if (!save.reduce && g.immune > 0 && Math.sin(g.time * 32) < 0) c.globalAlpha = 0.6
   drawWorm(
@@ -832,6 +1024,7 @@ function render() {
     c.restore()
   }
   finishFrame(c, g)
+  combatCues(visible, px, x, y, w, h)
   if (g.flash > 0 && !save.reduce) {
     c.fillStyle = 'rgba(255,60,24,' + g.flash * 0.35 + ')'
     c.fillRect(x, y, w, h)

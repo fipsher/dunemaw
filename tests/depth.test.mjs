@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { layerAt, layers } from '../src/depth.ts'
+import { Game } from '../src/game.ts'
 import { World } from '../src/world.ts'
 import { Motion } from '../src/motion.ts'
 
@@ -45,7 +46,7 @@ test('camera, spine and controls remain attached after checkpoint and deep boost
 })
 
 test('deterministic deep chunk rewards cannot be collected again after streaming out', () => {
-  const w = new World(1)
+  const w = new World(3)
   const jump = (x, y) => w.step(dt, x, y, 0, 0)
   jump(-300, 12300)
   const loot = w.entities.filter((e) => e.kind === 'cache' || e.kind === 'crystal' || e.kind === 'battery')
@@ -57,30 +58,63 @@ test('deterministic deep chunk rewards cannot be collected again after streaming
   assert.ok(!w.entities.some((e) => loot.some((p) => p.id === e.id)))
   for (let i = 0; i < 100; i++) {
     jump(i * 500, 15000 + i * 745)
-    assert.ok(w.entities.length < 200)
+    assert.ok(w.entities.length < 320)
     assert.ok(w.entities.some((e) => e.kind === 'battery'))
     assert.equal(new Set(w.entities.map((e) => e.id)).size, w.entities.length)
   }
 })
 
-test('guardian damage survives a change of layer and a defeated guardian stays gone', () => {
-  const w = new World(17)
-  const find = () => w.entities.find((e) => e.guardian === 5)
-  w.step(dt, 0, 4150, 1, 0)
-  const boss = find()
-  assert.equal(boss.boss, 'Guardian')
-  const hp = boss.hp
-  assert.ok(!w.hurt(boss))
-  w.step(dt, 0, 90, 2, 0)
-  assert.equal(find(), undefined)
-  w.step(dt, 9000, 5400, 3, 0)
-  assert.equal(find().hp, hp - 1)
-  for (let i = 0; i < hp - 1; i++) {
-    w.step(dt, 9000, 5400, 4 + i * 1.1, 0)
-    w.hurt(find())
+test('guardian requires disturbance, remembers damage and pays once', () => {
+  const g = new Game(17)
+  const t = g.territories[5]
+  const where = { x: 0, y: 4150 }
+  const step = () => t.step(dt, g.time, where, g.rank, () => {})
+  g.mass = 700
+  assert.equal(step(), undefined)
+  t.disturb(99)
+  assert.equal(step(), undefined)
+  t.disturb(1)
+  const e = step()
+  assert.equal(e.guardian, 5)
+  assert.equal(t.pursuit, 0)
+  const hit = () => {
+    g.time += 1.1
+    g.world.step(dt, 0, 4150, g.time, 0)
+    g.consume(e)
   }
-  w.step(dt, 0, 4150, 10, 0)
-  assert.equal(find(), undefined)
+  hit()
+  assert.equal(e.hp, 2)
+  g.world.step(dt, 0, 90, g.time, 0)
+  assert.equal(step().hp, 2)
+  hit()
+  hit()
+  assert.ok(t.defeated)
+  const credits = g.credits
+  t.disturb(100)
+  assert.equal(step(), undefined)
+  g.consume({ ...e, dead: false, hp: 1 })
+  assert.equal(g.credits, credits)
+})
+test('pursuit, recovery and growth during a chase respect the current size gap', () => {
+  const g = new Game(13)
+  const t = g.territories[5]
+  const step = (rank, dt = 1) => t.step(dt, (g.time += dt), { x: 0, y: 4150 }, rank, () => {})
+  t.disturb(100)
+  const e = step(5)
+  assert.equal(t.pursuit, 29)
+  for (let i = 0; i < 29; i++) step(5)
+  assert.equal(t.pursuit, 0)
+  assert.equal(t.recovery, 30)
+  assert.ok(!e.dead && !t.defeated)
+  t.disturb(100)
+  assert.equal(t.level, 0)
+  step(5, 30)
+  t.disturb(100)
+  const next = step(6)
+  assert.equal(next.hp, 3)
+  assert.equal(step(7), next)
+  assert.equal(t.pursuit, 0)
+  assert.equal(g.kills, 0)
 })
 
 test('surface rush reachable by starter drill and mines dormant until 45 seconds', () => {

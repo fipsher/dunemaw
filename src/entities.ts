@@ -81,11 +81,7 @@ function ibex(c: C, t: number, v: number, img: HTMLCanvasElement) {
         '#372218',
         0.37,
       )
-      poly(
-        c,
-        [hip + 1.3, 1, knee + 0.85, 6, hoof + 0.4, ground, knee + 0.2, 6],
-        side > 0 ? '#f0c894' : '#945b39',
-      )
+      poly(c, [hip + 1.3, 1, knee + 0.85, 6, hoof + 0.4, ground, knee + 0.2, 6], side > 0 ? '#f0c894' : '#945b39')
       poly(
         c,
         [
@@ -222,14 +218,7 @@ function fleetVehicle(c: C, e: Entity, t: number) {
     if (speed > 10) {
       for (let i = 0; i < 5; i++) {
         const f = (t * 2 + i * 0.2) % 1
-        oval(
-          c,
-          -16 - f * 23,
-          ground - 2 - 5 * f,
-          3 + 6 * f,
-          1 + 3 * f,
-          'rgba(215,158,88,' + 0.38 * (1 - f) + ')',
-        )
+        oval(c, -16 - f * 23, ground - 2 - 5 * f, 3 + 6 * f, 1 + 3 * f, 'rgba(215,158,88,' + 0.38 * (1 - f) + ')')
       }
     }
     if (truck) {
@@ -257,9 +246,38 @@ function tunneller(c: C, e: Entity, t: number) {
   const s = e.r / 30
   c.scale(s, s)
   if (cos(Math.atan2(e.vy ?? 0, e.vx ?? 0)) < 0) c.scale(1, -1)
-  const color = boss ? '#cf49ff' : '#ff481b'
+  const color = [
+    '#ff481b',
+    '#ffc27e',
+    '#a6ebee',
+    '#c1ccff',
+    '#ff555e',
+    '#5ffffc',
+    '#ff8216',
+    '#ffe36a',
+    '#d86cff',
+  ][e.guardian ?? 0]
   glow(c, -4, 0, 35, color)
+  if (e.guardian) {
+    for (const side of [-1, 1]) {
+      c.save()
+      c.scale(1, side)
+      for (let i = 0; i < 1 + Math.ceil(e.guardian / 3); i++) {
+        const x = -25 + 9 * i,
+          h = 19 + e.guardian * 0.87 - i
+        poly(c, [x, 10, x - 5, h, x + 7, 15, x + 5, 9], grad(c, 9, h - 9, [ink, '#756b80', color]), ink)
+        poly(c, [x - 5, h, x - 3, h - 6, x + 4, 15], color)
+      }
+      c.restore()
+    }
+  }
   c.drawImage(img, -35, -21, 70, 42)
+  if (e.guardian) {
+    for (let i = 0; i < 3; i++) {
+      const x = -19 + i * 7
+      poly(c, [x, -11, x + 4, -13, x + 6, -10, x + 1, -8], i < e.hp ? color : ink, ink, 0.5)
+    }
+  }
   c.globalCompositeOperation = 'lighter'
   glow(c, boss ? -8 : -25, boss ? 0 : -6, 8 + sin(t * 10) * 1.5, color)
   for (let i = 0; i < 4; i++) {
@@ -326,13 +344,7 @@ function beetle(c: C, t: number) {
   for (const i of [-1, 1])
     for (let n = -1; n <= 1; n++) {
       const x = n * 5 + sin(t * 12 + n) * 2
-      poly(
-        c,
-        [n * 4, 2 * i, x + 1, 8 * i, x + 3, 9 * i, x, 9 * i, n * 4 - 2, 2 * i],
-        '#46252a',
-        '#e29542',
-        0.4,
-      )
+      poly(c, [n * 4, 2 * i, x + 1, 8 * i, x + 3, 9 * i, x, 9 * i, n * 4 - 2, 2 * i], '#46252a', '#e29542', 0.4)
     }
   oval(c, 6, 0, 4.6, 4.6, ink, '#efaa56')
   oval(c, 7, -1, 1.25, 1.25, '#fffeb3')
@@ -530,6 +542,109 @@ function stamp(c: C, k: Kind, draw: (ctx: C) => void) {
   }
   c.drawImage(img, -r, -r, r * 2, r * 2)
 }
+// Transparent membranes and rotating organelles are drawn at microscope scale.
+function microbe(c: C, t: number, form: number) {
+  const tint = ['#8af98e', '#78fbff', '#fce980', '#5dffc0'][form]
+  c.scale([1.32, 1, 1.15, 1][form], [0.65, 0.91, 0.85, 1][form])
+  glow(c, 0, 0, 2.4, tint)
+  c.beginPath()
+  const count = 40
+  for (let i = 0; i < count; i++) {
+    const a = (i * PI * 2) / count
+    const r = form === 3 ? 1.18 + 0.18 * cos(5 * a + t) + 0.1 * sin(3 * a - t) : 1.2 + 0.07 * sin(2 * a + t)
+    c.lineTo(cos(a) * r, sin(a) * r)
+  }
+  c.closePath()
+  fill(c, grad(c, -1.3, 2.6, [tint + 'ce', '#09585cb5', '#123641c9']), tint, 0.09)
+  for (let i = 0; i < 16; i++) {
+    const a = (i * PI) / 8
+    if (form === 2) {
+      c.beginPath()
+      c.moveTo(1.2 * cos(a), 1.2 * sin(a))
+      c.lineTo(1.55 * cos(a + 0.1 * sin(t * 3 + i)), 1.55 * sin(a + 0.1 * sin(t * 3 + i)))
+      c.strokeStyle = tint
+      c.lineWidth = 0.065
+      c.stroke()
+    }
+    if (form === 1) oval(c, 0.93 * cos(a), 0.93 * sin(a), 0.06, 0.08, '#bdfbfa')
+    if (i < 6) oval(c, 0.78 * cos(a * 3 + t), 0.72 * sin(a * 3 + t), 0.075, 0.09, tint)
+  }
+  oval(c, 0.13, 0, 0.56, 0.63, '#39b987', tint, 0.1)
+  oval(c, 0.26, -0.1, 0.29, 0.26, '#fffdae', '#e1ff86', 0.08)
+  oval(c, -0.64, -0.64, 0.18, 0.11, '#ffffffaa')
+}
+function burrower(c: C, e: Entity, t: number) {
+  const f = e.form ?? 1,
+    mouse = e.stage === 4
+  const run = sin(t * 16),
+    lift = abs(run) * Math.min(1, abs(e.vx ?? 0) * 0.05)
+  const coat = mouse
+    ? ['#de9946', '#cf7645', '#edb459', '#927073'][f]
+    : ['#68b264', '#b36333', '#d6ae5a', '#539a75'][f]
+  const skin = grad(c, -6, 12, [white, coat, coat, '#624134'])
+  shadow(c, 0, 8, 10)
+  c.translate(0, -lift)
+  c.beginPath()
+  c.moveTo(-4, 1)
+  c.bezierCurveTo(-13, -3, -12, 9 + 3 * run, -18, 2 + run)
+  c.lineWidth = mouse ? 0.9 : 2.8
+  c.strokeStyle = mouse ? '#e1a79a' : coat
+  c.stroke()
+  for (const i of [-1, 1]) {
+    const a = 4 * i + run * 1.5
+    poly(c, [5 * i - 2, 1, a - 2, 6, a - 3, 8 + lift, a + 3, 8 + lift, a, 6, 5 * i + 2, 1], skin, ink, 0.5)
+  }
+  if (!mouse && f > 1)
+    for (let i = -5; i < 10; i += 3) poly(c, [i, -1, i - 2, -5 - f, i + 3, -1], coat, ink, 0.45)
+  oval(c, -1, 0, 8, mouse ? 6 : 4, skin, ink, 0.55)
+  oval(c, 0, mouse ? 3 : 2, 5.9, mouse ? 2.45 : 1.55, '#fff1c8b3')
+  if (mouse) {
+    const r = f === 2 ? 6 : f === 0 ? 5 : 3.3
+    oval(c, 2, -4 - r * 0.42, 3, r, skin, ink, 0.56)
+    oval(c, 2, -4 - r * 0.42, 1.8, r * 0.73, '#e39e86')
+  } else {
+    for (let i = 0; i < 4; i++) oval(c, -5 + i * 2.35, -1 + (i % 2), 1, 1.4, '#37261f85')
+  }
+  poly(c, [2, -3, 6, -6, 10, -5, 14, -1, 12, 1, 4, 2], skin, ink, 0.5)
+  oval(c, 8, -3.3, 1.8, 1.8, ink, mouse ? '#fed497' : '#ffe142', 0.4)
+  oval(c, 8.5, -4, 0.56, 0.56, white)
+  oval(c, 13.7, -1, 1, 0.85, ink)
+}
+// Layer silhouette parts over the painted atlas. Size and gait also vary by form.
+function kit(c: C, e: Entity, t: number, w: number, h: number) {
+  const f = e.form
+  if (f === undefined || f === 1) return
+  const k = e.kind
+  c.save()
+  c.scale(w / 100, h / 70)
+  const color = ['#85faff', '#fff042', '#ff9e34', '#ff623d'][f]
+  if (['boar', 'rhino', 'crab', 'scorpion', 'centipede', 'colossus', 'grub'].includes(k)) {
+    const top = k === 'centipede' ? -10 : k === 'crab' ? -8 : -16
+    for (let j = 0; j <= f; j++) {
+      const x = -19 + j * 9
+      poly(
+        c,
+        [x, top + 7, x - 5, top - (7 + f * 3), x + 8, top + 3],
+        grad(c, top - 12, 16, [color, '#814e2e', '#291d23']),
+        ink,
+        0.8,
+      )
+    }
+  } else {
+    if (f === 0) poly(c, [-30, -12, -50, -25, -25, 0], color, ink, 1)
+    if (f > 1) {
+      const y = k === 'walker' ? -29 : -18
+      box(c, -25, y - 4, 24, 11, 2, grad(c, y - 4, 11, armor), ink)
+      for (let i = 0; i < f; i++) box(c, -22 + i * 6, y, 4, 3, 0.6, color)
+      if (f === 3) {
+        box(c, -14, y - 17, 2, 14, 1, ink)
+        glow(c, -13, y - 17, 5 + sin(7 * t), color)
+        oval(c, -13, y - 17, 1.8, 1.8, color)
+      }
+    }
+  }
+  c.restore()
+}
 export function drawEntity(c: C, e: Entity, t: number): void {
   if (e.dead) return
   const k = e.kind,
@@ -545,20 +660,23 @@ export function drawEntity(c: C, e: Entity, t: number): void {
   }
   if (k === 'mole' || k === 'shot') c.rotate(Math.atan2(e.vy ?? 0, v))
   else if (v < -0.05) c.scale(-1, 1)
+  const scale = e.size ?? 1
   if (k === 'cell') {
     const a = phase + t * 1.8
-    glow(c, 0, 0, 2.7, '#56f9bd')
+    c.scale(scale, scale)
     c.rotate(a)
-    oval(c, 0, 0, 1.42 + sin(a) * 0.1, 1.21, '#148578ad', '#a4ffdc', 0.11)
-    oval(c, 0.13, 0, 0.72, 0.68, '#44e894', '#75ffcf', 0.12)
-    oval(c, 0.31, -0.15, 0.32, 0.31, '#fff5b4', '#dfff92', 0.08)
-    for (let j = 0; j < 5; j++) {
-      c.rotate(1.25)
-      oval(c, 0.98, 0, 0.09, 0.13, '#c7ffdb')
-    }
+    microbe(c, a, e.form ?? 0)
     c.restore()
     return
   }
+  if (k === 'scorpion' && (e.stage === 4 || e.stage === 5)) {
+    c.translate(0, 10 - 8 * scale)
+    c.scale(scale, scale)
+    burrower(c, e, t + phase)
+    c.restore()
+    return
+  }
+  if (k === 'bug' || k === 'truck' || k === 'goat' || k === 'bird') c.scale(scale, scale)
   if (k === 'bug') c.scale(0.22, 0.22)
   const spec = species(k)
   if (spec) {
@@ -567,7 +685,7 @@ export function drawEntity(c: C, e: Entity, t: number): void {
       k === 'colossus' ? 'rhino' : (k as Exclude<Frontier, 'colossus'>),
       huge ? 600 : spec.width > 80 ? 240 : 120,
     )
-    const w = spec.width,
+    const w = huge ? anatomy(e).width : spec.width * scale,
       h = huge ? anatomy(e).height : art ? (w * art.height) / art.width : e.r * 2
     const beat = sin(t * (huge ? 2 : k === 'boar' ? 13 : 6) + phase)
     const floor = footing[k]
@@ -595,32 +713,49 @@ export function drawEntity(c: C, e: Entity, t: number): void {
     }
     if (art) c.drawImage(art, -w / 2, -h / 2, w, h)
     else oval(c, 0, 0, w / 2, h / 2, '#ac6937', ink, 1)
+    kit(c, e, t, w, h)
     c.restore()
     return
   }
   if (fleetVehicle(c, e, t + phase)) {
+    if (k === 'truck' && e.form === 2) {
+      box(c, -24, -17, 30, 17, 7, grad(c, -17, 17, [white, '#998580', '#ddcabf', '#472d28']), ink)
+      for (const x of [-18, -3]) box(c, x, -17, 2, 17, 1, '#dd5025')
+    } else kit(c, e, t, k === 'factory' ? 88 : 49, k === 'factory' ? 70 : 32)
     c.restore()
     return
   }
   switch (k) {
     case 'goat':
       c.translate(0, 10)
-      const scale = 1.03 + 0.095 * cos(phase)
+      const scale = 1.03 + 0.045 * cos(phase)
       c.scale(scale, scale)
       c.translate(0, -10)
-      const animal = sprite('goat')
+      const animal = sprite('goat',256)
       if (animal) ibex(c, t + phase, abs(v), animal)
       else goat(c, t + phase, abs(v))
+      if (e.form === 3) {
+        oval(c, 4, -10, 5.2, 5.6, grad(c, -15, 11, [white, '#c18848', '#6a3d22']), ink, 0.4)
+        oval(c, 4, -10, 2.8, 2.7, '#67381d', '#eabb73', 0.7)
+      } else if (e.form === 0 || e.form === 2) {
+        const h = e.form === 0 ? 23 : 19
+        poly(c, [6, -10, 1, -h, 5, -h + 4, 8, -10], '#dfb264', brown, 0.6)
+      }
       break
     case 'bird':
       const raptor = sprite('bird')
       if (raptor) eagle(c, t + phase, raptor)
       else bird(c, t + phase)
+      if (e.form === 0 || e.form === 3)
+        poly(c, [-9, 0, -20, -6, -16, 0, -21, 5], e.form ? '#3e2d2c' : '#243b4d', ink, 0.4)
       break
     case 'bug':
       const insect = sprite('bug')
       if (insect) scarab(c, t + phase, insect)
       else beetle(c, t + phase)
+      if (e.form === 3) for (const d of [-1, 1]) poly(c, [6, d * 2, 15, d * 6, 13, d, 11, d * 3], brown, ink, 0.5)
+      if (e.form === 0) oval(c, -10, 0, 6, 4, '#973a15', ink)
+      if (e.form === 2) for (const a of [-4, 0]) box(c, a, -4, 1, 8, 0.5, '#ffb634')
       break
     case 'battery':
     case 'crystal':
@@ -682,9 +817,7 @@ export function drawEntity(c: C, e: Entity, t: number): void {
       }
       stamp(c, k, rock)
       if (layerAt(e.y) >= 3) {
-        const ore = ['', '', '', '#ffc270', '#aba1bd', '#56d9ff', '#ff8239', '#ffde81', '#cb8cff'][
-          layerAt(e.y)
-        ]
+        const ore = ['', '', '', '#ffc270', '#aba1bd', '#56d9ff', '#ff8239', '#ffde81', '#cb8cff'][layerAt(e.y)]
         poly(c, [-29, -15, -11, -6, -2, -12, 7, 0, 24, 4, 30, 17, 21, 8, 4, 4, -4, -7, -12, -2], ore)
       }
       break
@@ -706,30 +839,6 @@ export function drawEntity(c: C, e: Entity, t: number): void {
       glow(c, 0, 0, 13, '#ff1200')
       oval(c, 0, 0, 5, 4, '#fff78a', '#e5210e', 1.4)
       break
-  }
-  c.restore()
-}
-
-export function drawCore(c: C, e: Entity, t: number, reduce: boolean) {
-  const a = anatomy(e),
-    beat = reduce ? 0 : sin(t * 3)
-  c.save()
-  c.translate(a.x, a.y)
-  const color = (e.guard ?? 0) > t ? '#fff' : '#ffb949'
-  glow(c, 0, 0, 54 + beat * 6, color)
-  c.beginPath()
-  c.arc(0, 0, 29 + beat * 2, 0, 2 * PI)
-  c.strokeStyle = '#261018'
-  c.lineWidth = 8
-  c.stroke()
-  c.strokeStyle = color
-  c.lineWidth = 4
-  c.stroke()
-  c.fillStyle = '#271721'
-  c.fillRect(-36, -49, 72, 14)
-  for (let i = 0; i < e.hp; i++) {
-    c.fillStyle = color
-    c.fillRect(i * 22 - 32, -45, 19, 7)
   }
   c.restore()
 }
