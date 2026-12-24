@@ -363,6 +363,14 @@ export class Game {
       xp * this.stats.xp * (1 + Math.log2(reward)) * (this.m.y >= 1000 ? 1 + 0.15 * this.t('X14') : 1)
     this.credits += credits * this.stats.credits * Math.sqrt(reward)
   }
+  openVault(x: number, y: number) {
+    this.crate(y, 4)
+    this.scrap += 12
+    this.earn(40, 16)
+    this.popups.push({ x, y: y - 78, msg: 'ANCIENT CACHE', life: 1.35 })
+    this.msg('Vault recovered · +12 scrap')
+    persist()
+  }
   private crate(depth: number, quality: number) {
     save.crates.push(
       lootOptions(
@@ -744,6 +752,13 @@ export class Game {
   private area(x: number, y: number, r: number, power: number, gen: number, drilling = false) {
     this.shake = 6
     this.world.damage.impact(this.world.galleries, x, y, r, this.time)
+    for (const hall of this.world.ruins.active) {
+      if (hall.disable(x, y, r, this.time)) {
+        this.msg('Guardian disabled')
+        this.burst(hall.x + hall.gx, hall.floor + hall.gy, '#ffc460', 18)
+      }
+      hall.impact(x, y, r, this.time)
+    }
     clearSpores(this.world.forests, x, y, r, this.time)
     this.ring = { x, y, r, t: 0 }
     for (const o of this.world.entities)
@@ -1389,7 +1404,11 @@ export class Game {
       this.cooldowns[k] = Math.max(0, this.cooldowns[k] - dt * (this.perfect > this.time ? 1.5 : 1))
 
     this.bodyScale += (this.naturalSize - this.bodyScale) * (1 - Math.exp(-6 * dt))
-    this.encounterView += ((this.world.titan ? 1 : 0) - this.encounterView) * (1 - Math.exp(-3 * dt))
+    const atTemple = this.world.ruins.active.some(
+      (h) => Math.abs(h.x - this.m.x) < 312 && Math.abs(h.floor - 55 - this.m.y) < 105,
+    )
+    this.encounterView +=
+      ((this.world.titan || atTemple ? 1 : 0) - this.encounterView) * (1 - Math.exp(-3 * dt))
     this.world.rank = this.rank
     this.world.late = this.progress >= 0.5
     this.world.alarm = this.disturbance >= 75
@@ -1405,6 +1424,7 @@ export class Game {
       this.m.boosting ? 1 : Math.min(0.7, this.m.speed / 200),
     )
     this.move(dt, input)
+    for (const hall of this.world.ruins.active) hall.update(this, dt)
     lavaStep(this, dt)
     spores(this)
     this.predators.step(this, dt)

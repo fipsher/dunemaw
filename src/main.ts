@@ -1,3 +1,4 @@
+import { drawRuins } from './ruinView.ts'
 import { splinters, sockets } from './mineralView.ts'
 import { armored } from './minerals.ts'
 import { capX } from './forest.ts'
@@ -623,15 +624,17 @@ function hud() {
   text('points', g.score.toLocaleString() + ' pts')
   text(
     'zone',
-    (layerAt(m.y) === 6
-      ? 'Volcanic Depths'
-      : cavern
-        ? 'Crystal Caverns'
-        : g.inForest
-          ? 'Fungal Forest'
-          : m.y >= layers[1].depth
-            ? layers[layerAt(m.y)].name
-            : habitat) +
+    (layerAt(m.y) === 7
+      ? 'Ancient Ruins'
+      : layerAt(m.y) === 6
+        ? 'Volcanic Depths'
+        : cavern
+          ? 'Crystal Caverns'
+          : g.inForest
+            ? 'Fungal Forest'
+            : m.y >= layers[1].depth
+              ? layers[layerAt(m.y)].name
+              : habitat) +
       ' · ' +
       depth.toLocaleString() +
       ' m',
@@ -813,6 +816,18 @@ function combatCues(visible: Entity[], px: number, left: number, top: number, w:
     c.fillStyle = color
     c.fillText(msg, 0, 4)
     c.restore()
+  }
+  for (const hall of g.world.ruins.active) {
+    if (hall.disabled !== undefined || hall.awake === undefined || !hall.inside(g.m.x, g.m.y)) continue
+    const distance = Math.hypot(g.m.x - hall.x - hall.gx, g.m.y - hall.floor - hall.gy)
+    if (
+      g.energy >= 10 &&
+      distance <= g.pulseRadius + 23 &&
+      !g.cooldowns.pulse &&
+      g.build.slots.includes('pulse') &&
+      g.time - hall.awake >= 0.7
+    )
+      label(hall.x + hall.gx, hall.floor + hall.gy - 39, 'PULSE TO DISABLE', '#83f4ff')
   }
   for (const e of g.world.forests) {
     const den = e.colony!,
@@ -1054,6 +1069,7 @@ function render() {
   const px = w / innerWidth
   c.setTransform(unit, 0, 0, unit, -x * unit, -y * unit)
   drawTerrain(c, g, x, y, w, h)
+  drawRuins(c, g, x, y, w, h, save.reduce, false)
   workLight(c, g)
   sockets(c, g.world.outcrops)
   if (titan && !titan.dead) {
@@ -1163,6 +1179,7 @@ function render() {
   if (!save.reduce) splinters(c, g.fragments, g.time)
   forestLayer(c, g, x, y, w, h, save.reduce, true)
   illumination(c, g, save.reduce)
+  drawRuins(c, g, x, y, w, h, save.reduce, true)
   effects(c, g)
   const ring = g.ring
   if (ring.t < 0.4) {

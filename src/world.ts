@@ -1,3 +1,4 @@
+import { Ruins, templeSite } from './ruins.ts'
 import { seekRim } from './volcano.ts'
 import { bedrock } from './minerals.ts'
 import { grove } from './forest.ts'
@@ -182,6 +183,7 @@ export class World {
   private center = NaN
   private first = NaN
   private last = NaN
+  readonly ruins = new Ruins()
   readonly damage = new Destruction()
   private foodChain = new FoodChain()
   private ecology = new Ecology()
@@ -432,6 +434,7 @@ export class World {
       list.push(e)
       return e
     }
+    const temple = templeSite(col, row, this.seed)
     const pocket = layerAt(row * 720 + 360)
     const seam: Entity[] = []
     for (let n = 0; n < 3; n++) {
@@ -479,6 +482,15 @@ export class World {
       bedrock(den, seam)
       for (const side of [-1, 1]) put('scorpion', den.x - col * width + side * 28, 266, 7).colony = den
     }
+    // Reserve the entire middle lane after generating the chunk, so IDs,
+    // rolls and the surrounding wildlife are identical outside the hall.
+    if (temple)
+      return this.restoreChunk(
+        list.filter((e) => {
+          const y = e.y - row * 720
+          return y < 155 || y > 410
+        }),
+      )
     return this.restoreChunk(list)
   }
 
@@ -488,6 +500,7 @@ export class World {
     const first = Math.max(0, Math.floor((y - 680) / 720)),
       last = Math.max(0, Math.floor((y + 680) / 720))
     if (i !== this.center || first !== this.first || last !== this.last) {
+      this.ruins.load(first, last, i, this.seed)
       this.layoutDirty = true
       this.center = i
       this.first = first
@@ -572,6 +585,7 @@ export class World {
 
   caveFloor(x: number, y: number, size: number) {
     let floor = Infinity
+    for (const hall of this.ruins.active) if (hall.inside(x, y)) floor = hall.floor
     for (const e of this.galleries) {
       const bottom = galleryFloor(e)
       if (bottom < y || bottom >= floor) continue
