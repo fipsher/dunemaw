@@ -5,6 +5,7 @@ export class Drive {
   rpm = 0
   pressure = 0
   load = 0
+  cameraImpulse = 0
   impact = 0
   strength = 0
   recoilX = 0
@@ -35,6 +36,7 @@ export class Drive {
     this.boost = boost
     this.lock = Math.max(0, this.lock - dt)
     this.load *= Math.exp(-dt * 8)
+    this.cameraImpulse += (this.load - this.cameraImpulse) * (1 - Math.exp(-dt * 17))
     this.pressure += ((boost ? 1 : 0) - this.pressure) * (1 - Math.exp(-dt * (boost ? 11 : 5)))
     const target = (34 + Math.min(300, speed) * 0.27 + this.pressure * 46) * (buried ? 1 : 1.12)
     this.rpm +=

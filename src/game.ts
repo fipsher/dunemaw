@@ -8,6 +8,7 @@ import { meal, portion } from './metabolism.ts'
 import { Territory } from './territory.ts'
 import {
   stages,
+  segmentCount,
   stageFor,
   requiredSize,
   stageAt,
@@ -137,6 +138,7 @@ export class Game {
   flash = 0
   readonly drive = new Drive()
   shake = 0
+  moltAt = -Infinity
   message = ''
   messageFor = 0
   draft: number[] = []
@@ -232,7 +234,7 @@ export class Game {
     return stageAt(this.mass)
   }
   get segments() {
-    return 6 + Math.min(20, this.rank)
+    return segmentCount(this.rank)
   }
   get progress() {
     return growthProgress(this.mass, this.rank)
@@ -241,6 +243,12 @@ export class Game {
     const rank = this.rank,
       late = this.progress >= 0.5
     const reward = meal(rank, requiredSize(o), machine)
+    // Cells remain edible during the transition. Hunting larvae is still
+    // the fastest route through the second size.
+    if (rank === 2 && o.kind === 'cell') {
+      reward.food *= 0.34
+      reward.mass *= 0.15
+    }
     if (o.colony) {
       const share = portion(requiredSize(o), o.form)
       reward.food *= share * (rank === 3 ? 1 : 0.8)
@@ -263,6 +271,7 @@ export class Game {
     this.mass += reward.mass * 100
     if (Math.abs(this.mass - Math.round(this.mass)) < 1e-8) this.mass = Math.round(this.mass)
     if (this.rank > rank) {
+      this.moltAt = this.time
       if (this.rank === 2) this.world.revealLarva(this.m.x, this.m.y)
       this.msg(
         this.rank === 2 ? 'Size 2 · Hunt the larvae' : 'Size ' + this.rank + ' · ' + stageFor(this.rank).prey,
@@ -759,9 +768,9 @@ export class Game {
     this.timer[id] = this.time + ({ D12: 0.8, E12: 6, X7: 10, D18: 8, X18: 10 }[id] ?? 0)
   }
   blast(r: number) {
-    this.area(this.m.x, this.m.y, this.rank === 1 ? r * 0.25 : r, this.power() * 1.3, 1)
+    this.area(this.m.x, this.m.y, this.rank === 1 ? r * 0.25 : r, this.power() * 1.3, 1, false, true)
   }
-  private area(x: number, y: number, r: number, power: number, gen: number, drilling = false) {
+  private area(x: number, y: number, r: number, power: number, gen: number, drilling = false, pulse = false) {
     this.shake = 6
     this.world.damage.impact(this.world.galleries, x, y, r, this.time)
     for (const hall of this.world.ruins.active) {
@@ -785,6 +794,12 @@ export class Game {
           !this.on('X18')
         )
           continue
+        if (pulse && o.guardian && (o.windupUntil ?? 0) > this.time && encounter(o, this.rank) !== 'escape') {
+          this.territories[o.guardian].interrupt(o, this.time)
+          this.burst(o.x, o.y, '#72faff', 12)
+          this.msg('Interrupted · Boost at the core')
+          continue
+        }
         if (o.kind === 'rock') {
           if (this.drillAt(o.power ?? 0) * (drilling ? 1.5 : 1) >= (o.power ?? 0)) this.consume(o, gen)
         } else if (!pickups.has(o.kind) || layerAt(o.y) <= this.layerIndex || drilling)
@@ -840,7 +855,8 @@ export class Game {
     o.strikes = (o.strikes ?? 0) + 1
     if (encounter(o, this.rank) === 'duel') {
       if (o.strikes < 3) {
-        o.windupUntil = this.time + 0.65
+        if (o.guardian) this.territories[o.guardian].interrupt(o, this.time)
+        else o.windupUntil = this.time + 0.65
         this.msg('Weak point ' + o.strikes + '/3 · Dodge!')
         return true
       }

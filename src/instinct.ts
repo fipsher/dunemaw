@@ -14,6 +14,7 @@ export type Reaction = {
   collapse?: boolean
   escaped?: boolean
   approach?: boolean
+  investigating?: boolean
 }
 
 const limit = (n: number, r: number) => Math.max(-r, Math.min(r, n))
@@ -160,6 +161,41 @@ export function react(
   const range = span * (1.22 + vibration * 0.62)
   const sensed = Math.hypot(dx / range, (y - den.y) / (height * (1 + vibration * 0.5))) < 1
   let r = e.reaction
+  // Only booming impacts outside the normal danger radius trigger a
+  // search. A quiet departure must not turn a false alarm into a charge.
+  const distant =
+    !sensed &&
+    vibration >= 0.78 &&
+    !small &&
+    Math.abs(dx) > range &&
+    Math.hypot(dx / (span * 2.52), (y - den.y) / (height * 1.12)) < 1 &&
+    damage.get(e)?.wrecked === undefined
+  if (!sensed && (r?.investigating || (!r && distant && dt))) {
+    if (!r)
+      r = e.reaction = {
+        mode: 'alert',
+        side: Math.sign(dx),
+        until: time + 0.15,
+        safeAt: time + 0.65,
+        investigating: true,
+      }
+    if (distant) {
+      r.safeAt = time + 0.65
+      r.side = Math.sign(dx)
+    }
+    if (time >= r.safeAt) {
+      e.reaction = undefined
+      return false
+    }
+    const lead = den.slots[r.side < 0 ? 0 : den.slots.length - 1] === e.id
+    const radius = span - 17
+    const target = limit(e.home! - den.x + (lead && !e.young ? 16 : -7) * r.side, radius) + den.x
+    const velocity = time > r.until ? limit((target - e.x) * 6, lead ? 34 : 20) : 0
+    e.vx = (e.vx ?? 0) + (velocity - (e.vx ?? 0)) * (1 - Math.exp(-dt * 15))
+    e.x = den.x + limit(e.x + dt * e.vx - den.x, radius)
+    return true
+  }
+  if (r?.investigating) r = e.reaction = undefined
   if (!r) {
     if (!sensed || !dt) return false
     const delay = 0.18 + 0.19 * (0.5 + 0.5 * Math.sin(e.phase ?? 0))
@@ -283,6 +319,10 @@ export function react(
   } else if (r.mode === 'guard' || r.mode === 'recover') {
     target = den.x + r.side * span * (r.mode === 'guard' ? (parent ? 0.46 : 0.24) : 0.08)
     speed = 32
+  } else if (r.mode === 'brace') {
+    // Plant the rear feet before launching along the committed side.
+    target = den.x - r.side * radius * 0.14
+    speed = 22
   } else if (r.mode === 'charge') {
     target = den.x + r.side * radius
     speed = 128

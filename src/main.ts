@@ -1,4 +1,6 @@
-import { fissure, rubble } from './materialView.ts'
+import type { Quarry } from './quarry3d.ts'
+import { artRevision, graphics, intersects } from './graphics.ts'
+import { fissure, rubble, fractureScars } from './materialView.ts'
 import { drawChasms } from './chasmView.ts'
 import { feeders } from './feedingView.ts'
 import { night, drawAbyss, fangs } from './abyssView.ts'
@@ -10,7 +12,7 @@ import { forestLayer } from './forestView.ts'
 import { illumination } from './atmosphere.ts'
 import { species, anatomy, giant, galleryFloor, gallerySpan } from './frontier.ts'
 import type { Entity } from './world.ts'
-import { stageFor, requiredSize, visibleAt, encounter, weakPoint } from './growth.ts'
+import { maturity, stageFor, requiredSize, visibleAt, encounter, weakPoint } from './growth.ts'
 import { unlockSound, soundFrame, silence } from './sound.ts'
 import { workLight, finishFrame } from './lighting.ts'
 import { registerOffline, refreshOffline, checkBuild } from './update.ts'
@@ -29,7 +31,7 @@ import { abilities, isOrganic } from './game.ts'
 import './workshop.css'
 import { Game, save, persist, parts, buy, cards, blueprints } from './game.ts'
 import { drawWorm } from './worm.ts'
-import { drawTerrain } from './terrain.ts'
+import { drawTerrain, drawGalleries } from './terrain.ts'
 import { drawEntity } from './entities.ts'
 const $ = (id: string) => document.getElementById(id)!
 const app = $('app'),
@@ -85,6 +87,7 @@ function change(name: string, html: string) {
   if (name !== 'game') silence()
   mode = name
   app.innerHTML = html
+  resetMeters()
 }
 function remaining() {
   return save.level - spent(save.builds[save.active])
@@ -95,7 +98,7 @@ function home() {
     `<main class="screen home">
  <div class="bar"><div class="stats"><div class="pill">${icon('trophy')}<span>BEST</span>${save.best.toLocaleString()}</div>${wallet()}</div>
  <div class="row"><div class="updateGroup"><div id="buildBadge" role="status"><b></b><small></small></div><button id="forceUpdate" class="secondary" aria-label="Force update" title="Force update">${icon('refresh')}<span>Force update</span></button></div>${button('guide', 'How to play', 'help', 'square')}${button('settings', 'Settings', 'gear', 'square')}</div></div>
- <div class="menu"><div class="eyebrow"><i class="stripe"></i>${blueprints[save.rig]}</div><h1>Dune<span>Maw</span></h1>
+ <div class="menu"><div class="eyebrow"><i class="stripe"></i>${blueprints[save.rig]} · S${save.station + 1}</div><h1>Dune<span>Maw</span></h1>
  <div class="actions">${button('start', 'Play', 'play', 'action')}${button('garage', 'Garage', 'tool')}
  <button class="home-level" id="talents">LV ${save.level} · ${remaining() ? remaining() + ' talent point' + (remaining() > 1 ? 's' : '') + ' available' : 'Talents'}</button>
  </div></div></main>`,
@@ -140,7 +143,16 @@ function garage() {
       'gear',
       blueprints.filter((_, i) => save.blueprints & (1 << i)).length + ' / 8 unlocked',
     ],
-    ['stations', 'Stations', 'turn', layers[save.station].name],
+    [
+      'stations',
+      'Stations',
+      'turn',
+      layers.filter((_, i) => save.stations & (1 << i)).length +
+        ' / ' +
+        layers.length +
+        ' · ' +
+        layers[save.station].name,
+    ],
     [
       save.crates.length ? 'crates' : 'start',
       save.crates.length ? 'Open loot' : 'Play',
@@ -189,12 +201,12 @@ function upgrades(scroll = 0) {
   change(
     'upgrades',
     `<main class="screen workshop bay">${header('Upgrades', 'toGarage')}
- <div class="baySub"><span>Permanent · No rank limit</span><div class="row">${[1, 10, Infinity].map((n) => `<button data-qty="${n}" class="${qty === n ? 'chosen' : ''}">${n === Infinity ? 'Max' : '×' + n}</button>`).join('')}</div></div>
+ <div class="baySub"><span>${parts.filter((_, i) => quote(i, 1).cost <= save.credits).length} / ${parts.length} affordable</span><div class="row">${[1, 10, Infinity].map((n) => `<button data-qty="${n}" class="${qty === n ? 'chosen' : ''}">${n === Infinity ? 'Max' : '×' + n}</button>`).join('')}</div></div>
  <div class="catalog" id="catalog">${parts
    .map(([name, desc, key], i) => {
      const { cost, n } = quote(i, qty)
      return `<button data-part="${i}" class="purchase" ${!n || cost > save.credits ? 'disabled' : ''}>
- ${icon(key)}<span>${name} <em>R${save.levels[i]}</em><small>${desc} / rank</small></span><b>₵ ${(n ? cost : quote(i, 1).cost).toLocaleString()}${qty === Infinity && n ? '<small>×' + n + '</small>' : ''}</b></button>`
+ ${icon(key)}<span>${name} <em>R${save.levels[i]} → ${save.levels[i] + (n || 1)}</em><small>${desc} / rank</small></span><b>₵ ${(n ? cost : quote(i, 1).cost).toLocaleString()}${qty === Infinity && n ? '<small>×' + n + '</small>' : ''}</b></button>`
    })
    .join('')}</div></main>`,
   )
@@ -300,7 +312,7 @@ function settings() {
     'settings',
     'Settings',
     `<p>Personal best <b>${save.best}</b> · Longest run <b>${clock(save.record)}</b><br>Runs <b>${save.runs}</b> · Bosses defeated <b>${save.bosses}</b></p>
- ${button('sound', 'Sound ' + (save.sound ? 'on' : 'off'))}${button('motion', 'Reduced motion ' + (save.reduce ? 'on' : 'off'))}${button('guide', 'How to play', 'help')}${button('back', 'Back', 'back', 'action')}`,
+ ${rendererOptions()}${button('sound', 'Sound ' + (save.sound ? 'on' : 'off'))}${button('motion', 'Reduced motion ' + (save.reduce ? 'on' : 'off'))}${button('guide', 'How to play', 'help')}${button('back', 'Back', 'back', 'action')}`,
   )
 }
 function guide() {
@@ -309,7 +321,7 @@ function guide() {
     'Field guide',
     `<p>Drag the left side to steer or use <b>WASD</b>. Steer up to breach. Boost with Space. Skills use E and Q, and F activates your ultimate or charged Frenzy.</p>
     <p><b>Food</b> keeps your armor intact. Eat organic prey for food and growth. Machines yield scrap and energy. Energy recharges. Boost requires at least 20 energy. Skills cost 10.</p>
-    <p>Double green chevrons mark the richest prey in a colony. Hunt larvae in the roots and insects in the fungi. A green ripple points toward distant prey. Dodge across red attack paths or use Pulse to stun a hunter. Grow and eat the hunter to repair armor.</p>
+    <p>Double green chevrons mark the richest prey in a colony. Hunt larvae in the roots and insects in the fungi. A green ripple points toward distant prey. Cross red paths sideways. Pulse during a guardian warning to interrupt it, then boost at the marked core. Grow and eat the hunter to repair armor.</p>
     <p><b>Hunt</b> the green chevrons. For targets one size above you, boost into the gold weak point three times. Dodge during the counterattack. Against larger threats, boost on contact to repel them and escape.</p>
     <p>Food packs migrate in during the late phase of each size. Eat to advance through twelve sizes and beyond. Larger worms drill harder material. Improve the drill in the garage to reach deeper layers sooner.</p>
     <p>Drilling and kills disturb each layer. When the meter fills, its guardian wakes. Outrun a stronger guardian for 30s to escape. Only defeating the guardian unlocks its station. Avoid the striped lane before a giant crosses.</p>
@@ -327,19 +339,19 @@ function play() {
   unlockSound()
   change(
     'game',
-    `<div class="hud">
+    `<div class="hud" data-reduce="${save.reduce}">
  <div class="instruments"><section class="vitals">
  ${['meal', 'bolt', 'shield'].map((k, i) => `<label class="meter-${k}">${icon(k)}<span class="meterName">${['Food', 'Energy', 'Armor'][i]}</span><span class="track"><i id="bar${i}"></i></span><b id="num${i}"></b></label>`).join('')}
  </section>
  <section class="status">
- <div class="stepName"><b id="size"></b><span id="phase"></span></div>
+ <div class="stepName"><b id="size"></b><small id="pct"></small><span id="phase"></span></div>
  <span class="track"><i id="mass"></i></span>
  <div id="nextPrey"></div>
  </section>${button('pause', 'Pause', 'pause', 'square')}</div>
  <section class="telemetry"><span id="zone"></span><span id="points"></span><div class="rumble">${icon('quake')}<span class="track"><i id="noise"></i></span><b id="disturbance"></b></div></section>
  <div class="levelLine"><span id="level"></span><span class="track"><i id="xp"></i></span><span id="loot"></span></div>
  <div id="titan"></div>
-<div id="stick"><i></i></div><div id="callout"></div><div id="event"></div>
+<div id="stick"><i></i></div><div id="callout" role="status" aria-atomic="true"></div><div id="event"></div>
  <div class="controls">${[
    ['pulse', 'blast', g.build.slots[0]],
    ['second', 'tool', g.build.slots[1]],
@@ -370,15 +382,15 @@ function pause() {
     'pause',
     'Paused',
     `<p>${g.world.biome} · ${clock(g.time)} · ${g.score} pts<br>${layers[layerAt(g.m.y)].name} · ${Math.max(0, Math.floor(g.m.y))} m · Threat ${g.world.threat}/5</p>
- <p>Size ${g.rank} · ${stageFor(g.rank).prey} → ${stageFor(g.rank + 1).short}<br>Crush <b>${g.power().toFixed(1)}</b> · Drill <b>${g.drill.toFixed(1)}</b> · Intake <b>${g.intake.toFixed(2)} m</b><br>Run XP ${Math.floor(g.scrap)} / ${g.goal}</p>
- ${button('resume', 'Resume', 'play', 'action')}${button('settings', 'Settings', 'gear')}${button('quit', 'End run')}`,
+ <p>Size ${g.rank} · ${maturity(g.rank)} · ${g.segments} segments<br>${stageFor(g.rank).prey} → ${stageFor(g.rank + 1).short}<br>Crush <b>${g.power().toFixed(1)}</b> · Drill <b>${g.drill.toFixed(1)}</b> · Intake <b>${g.intake.toFixed(2)} m</b><br>Run XP ${Math.floor(g.scrap)} / ${g.goal}</p>
+ ${rendererOptions()}${button('resume', 'Resume', 'play', 'action')}${button('settings', 'Settings', 'gear')}${button('quit', 'End run')}`,
   )
 }
 function over() {
   change(
     'over',
     `<section class="screen overlay"><div class="results">
- <div class="report"><div class="eyebrow">Run complete</div><h2>${g.score.toLocaleString()} pts</h2><p>${clock(g.time)} · Size ${g.rank} · ${g.kills} crushed · ${g.deep} m deep</p>
+ <div class="report"><div class="eyebrow">Run complete · ${maturity(g.rank)} · ${g.segments} segments</div><h2>${g.score.toLocaleString()} pts</h2><p>${clock(g.time)} · Size ${g.rank} · ${g.kills} crushed · ${g.deep} m deep</p>
  ${xpBar()}<h3 class="gold">+${g.wormXP} XP ${save.level > g.startLevel ? '· +' + (save.level - g.startLevel) + ' talent points' : ''}</h3>
  <p>+${g.credits} credits · +${g.gems} crystals · +${g.salvaged} salvage</p>
  ${g.rewards
@@ -409,7 +421,7 @@ function draft() {
                : i === 6 || i === 7
                  ? 'Uncommon'
                  : 'Common'
-     return `<button data-rarity="${rarity}" data-card="${i}" class="pick">${icon(k)}<h3>${name}</h3><p>${desc}</p><strong>${rarity} +</strong></button>`
+     return `<button data-rarity="${rarity}" data-card="${i}" class="pick" data-evolution="${rarity === 'Evolution'}">${icon(k)}<h3>${name}</h3><p>${desc}</p><strong>${rarity} +</strong></button>`
    })
    .join('')}</div></div>`,
   )
@@ -424,6 +436,10 @@ function back() {
 app.onclick = (e) => {
   const b = (e.target as HTMLElement).closest('button')
   if (!b) return
+  if (b.dataset.renderer) {
+    void selectRenderer(b.dataset.renderer as RendererMode)
+    return
+  }
   if (b.dataset.card !== undefined) {
     g.choose(+b.dataset.card)
     play()
@@ -578,6 +594,16 @@ window.onpointercancel = window.onpointerup = (e) => {
 }
 window.onkeydown = (e) => {
   if (e.repeat) return
+  if (
+    mode === 'game' &&
+    !e.metaKey &&
+    !e.ctrlKey &&
+    !e.altKey &&
+    ['Digit1', 'Digit2', 'Digit3'].includes(e.code)
+  ) {
+    void selectRenderer((['canvas', 'three', 'compare'] as const)[Number(e.code.at(-1)) - 1])
+    return
+  }
   if (e.key === 'Escape') {
     if (mode === 'pause') play()
     else pause()
@@ -609,6 +635,11 @@ function text(id: string, msg: string | number) {
 }
 let mealTarget: Entity | undefined
 let localMeal = false
+function alertMolt(g: Game) {
+  return (
+    g.hunger < 25 || g.frenzy > 0 || g.pursuit > 0 || (g.messageFor > 0 && !g.message.startsWith('Size '))
+  )
+}
 function hud() {
   const m = g.m
   const depth = Math.max(0, Math.floor(m.y))
@@ -657,6 +688,10 @@ function hud() {
   }
   $('xp').style.transform = 'scaleX(' + Math.min(1, g.scrap / g.goal) + ')'
   text('size', 'SIZE ' + g.rank)
+  text('pct', Math.floor(100 * g.progress) + '%')
+  const molting = g.time - g.moltAt < 2.6
+  $('size').closest('section')!.classList.toggle('molting', molting)
+  $('callout').classList.toggle('molt', molting && !alertMolt(g))
   text('phase', g.progress >= 0.5 ? 'LATE' : 'EARLY')
   mealTarget = huntTarget(g, mealTarget)
   text(
@@ -752,6 +787,7 @@ function hud() {
     const dx = mealTarget.x - m.x,
       dy = mealTarget.y - m.y
     if (g.hunger < 25) hint = 'Low food · ' + foodName(mealTarget) + ' ' + arrow(dx, dy)
+    else if (g.rank === 2 && g.progress < 0.35 && !alert) hint = 'Hunt larvae ' + arrow(dx, dy)
     else if (g.rank > 6)
       hint = 'Eat ' + foodName(mealTarget) + ' ' + arrow(dx, dy) + ' ' + Math.round(Math.hypot(dx, dy)) + ' m'
     else if (g.rank === 6 && !localMeal && mealTarget.y > 600 && m.y < 600) hint = 'Dive ↓ · Stinger dens'
@@ -776,13 +812,15 @@ function hud() {
       : ''
   text(
     'callout',
-    g.frenzy > 0
-      ? 'Frenzy  ' + Math.ceil(g.frenzy)
-      : g.messageFor > 0
-        ? g.message
-        : g.combo > 1
-          ? g.combo + '×'
-          : sideGoal,
+    molting && !alertMolt(g)
+      ? 'Size ' + g.rank + ' · ' + maturity(g.rank) + ' · ' + g.segments + ' segments'
+      : g.frenzy > 0
+        ? 'Frenzy  ' + Math.ceil(g.frenzy)
+        : g.messageFor > 0
+          ? g.message
+          : g.combo > 1
+            ? g.combo + '×'
+            : sideGoal,
   )
   for (const id of ['pulse', 'second', 'boost', 'rage']) {
     const b = $(id)
@@ -798,13 +836,22 @@ function hud() {
     const total = k === 'boost' ? 3 * g.stats.cooling : k === 'rage' ? 100 : g.skillDuration(k)
     if (n > 0) b.style.setProperty('--ready', Math.round(100 * Math.max(0, 1 - n / total)) + '%')
     const low = k === 'boost' ? g.energy < 20 && g.frenzy <= 0 && !g.on('D18') : k !== 'rage' && g.energy < 10
+    b.setAttribute('aria-disabled', String(n > 0 || low))
     b.classList.toggle('dim', n > 0)
     b.classList.toggle('low', low && n <= 0)
     if (b.lastElementChild!.textContent !== label) b.lastElementChild!.textContent = label
   }
 }
 // Keep telegraphs in CSS pixels independent of zoom, resolution and device scale.
-function combatCues(visible: Entity[], px: number, left: number, top: number, w: number, h: number) {
+function combatCues(
+  c: CanvasRenderingContext2D,
+  visible: Entity[],
+  px: number,
+  left: number,
+  top: number,
+  w: number,
+  h: number,
+) {
   const pulse = save.reduce ? 0 : Math.sin(g.time * 7)
   const dist = (e: Entity) => Math.hypot(e.x - g.m.x, e.y - g.m.y)
   visible.sort((a, b) => dist(a) - dist(b))
@@ -1015,6 +1062,16 @@ function combatCues(visible: Entity[], px: number, left: number, top: number, w:
           Math.PI * 2,
         )
       } else if (e.guardian) {
+        c.lineCap = 'round'
+        c.lineWidth = e.r * 2
+        c.strokeStyle = '#ff452027'
+        c.moveTo(e.x, e.y)
+        c.lineTo(e.x + (e.vx ?? 0) * 0.85, e.y + (e.vy ?? 0) * 0.85)
+        c.stroke()
+        c.setLineDash([9 * px, 5 * px])
+        c.lineWidth = 2 * px
+        c.strokeStyle = '#ff8750'
+        c.beginPath()
         c.moveTo(e.x, e.y)
         c.lineTo(e.x + (e.vx ?? 0) * 0.85, e.y + (e.vy ?? 0) * 0.85)
       } else {
@@ -1076,27 +1133,140 @@ function combatCues(visible: Entity[], px: number, left: number, top: number, w:
     }
   }
 }
+type RendererMode = 'canvas' | 'three' | 'compare'
+let rendererMode: RendererMode = 'canvas'
+let quarry: Quarry | undefined
+let selection = 0
+let detailZoom = false
+let viewWidth = innerWidth
+let paintedRevision = -1
+let sampleStart = 0,
+  samples = 0,
+  canvasMs = 0,
+  threeMs = 0
+const renderBar = document.createElement('div')
+renderBar.id = 'renderStats'
+renderBar.hidden = true
+document.body.append(renderBar)
+
+function rendererOptions() {
+  return `<div class="renderOptions" role="group" aria-label="Renderer">
+    ${(['canvas', 'three', 'compare'] as const).map((id, i) => `<button data-renderer="${id}" aria-pressed="${rendererMode === id}">${['Canvas 2D', 'Three.js 2.5D', 'Compare'][i]}</button>`).join('')}
+  </div>`
+}
+function resetMeters() {
+  sampleStart = samples = canvasMs = threeMs = 0
+  renderBar.hidden = mode !== 'game' || rendererMode !== 'compare'
+  renderBar.innerHTML = `<b>Canvas 2D</b><span>CPU · ms/frame</span><b>Three.js 2.5D</b><button aria-label="Toggle comparison zoom" aria-pressed="${detailZoom}">${detailZoom ? '2.5×' : '1×'}</button>`
+  renderBar.querySelector('button')!.onclick = () => {
+    detailZoom = !detailZoom
+    resetMeters()
+    render()
+  }
+}
+function fallback() {
+  void selectRenderer('canvas')
+  const note = document.createElement('div')
+  note.id = 'renderError'
+  note.setAttribute('role', 'status')
+  note.textContent = '3D unavailable · Using Canvas 2D'
+  document.body.append(note)
+  setTimeout(() => note.remove(), 4500)
+}
+async function selectRenderer(next: RendererMode) {
+  const request = ++selection
+  if (next !== 'canvas' && !quarry) {
+    try {
+      const { createQuarry } = await import('./quarry3d.ts')
+      if (request !== selection) return
+      quarry = createQuarry(fallback)
+    } catch (error) {
+      if (request !== selection) return
+      console.warn('Three.js could not start', error)
+      fallback()
+      return
+    }
+  }
+  if (next === 'canvas') {
+    quarry?.dispose()
+    quarry = undefined
+  }
+  rendererMode = next
+  document.body.dataset.renderer = next
+  document.querySelectorAll<HTMLButtonElement>('button[data-renderer]').forEach((button) => {
+    button.setAttribute('aria-pressed', String(button.dataset.renderer === next))
+  })
+  resize()
+}
 function resize() {
-  const r = quality * Math.min(2, devicePixelRatio, Math.sqrt(2100000 / innerWidth / innerHeight))
-  cv.width = innerWidth * r
-  cv.height = innerHeight * r
+  const compare = rendererMode === 'compare'
+  const stacked = compare && innerHeight >= innerWidth
+  viewWidth = compare && !stacked ? innerWidth / 2 : innerWidth
+  const viewHeight = (innerHeight - (compare ? 32 : 0)) / (stacked ? 2 : 1)
+  const budget = matchMedia('(pointer:coarse)').matches ? 1350000 : 2100000
+  const r =
+    graphics.current.scale *
+    Math.min(2, devicePixelRatio, Math.sqrt(budget / (compare ? 2 : 1) / viewWidth / viewHeight))
+  cv.width = Math.max(1, viewWidth * r)
+  cv.height = Math.max(1, viewHeight * r)
+  quarry?.resize(cv.width, cv.height)
+  resetMeters()
   if (g) render()
 }
 function render() {
+  paintedRevision = artRevision
+  if (!quarry) return paint(c)
+  if (rendererMode === 'three') return paint(quarry.source, quarry)
+  // Time independent complete pipelines. Neither draw advances simulation.
+  const start = performance.now()
+  paint(c)
+  const middle = performance.now()
+  paint(quarry.source, quarry)
+  const end = performance.now()
+  if (!active || mode !== 'game') return
+  if (!sampleStart) {
+    sampleStart = end
+    return
+  }
+  canvasMs += middle - start
+  threeMs += end - middle
+  samples++
+  if (end - sampleStart >= 750) {
+    renderBar.children[0].textContent = 'Canvas 2D · ' + (canvasMs / samples).toFixed(2)
+    renderBar.children[1].textContent = Math.round((1000 * samples) / (end - sampleStart)) + ' FPS · CPU ms'
+    renderBar.children[2].textContent = 'Three.js 2.5D · ' + (threeMs / samples).toFixed(2)
+    sampleStart = end
+    samples = canvasMs = threeMs = 0
+  }
+}
+function paint(c: CanvasRenderingContext2D, three?: Quarry) {
   const m = g.m,
     titan = g.world.titan
-  const { x, y, w, h, unit, zoom } = huntingView(g, cv.width, cv.height, g.shake, save.reduce)
-  const px = w / innerWidth
+  const { x, y, w, h, unit, zoom } = huntingView(
+    g,
+    cv.width,
+    cv.height,
+    g.shake,
+    save.reduce,
+    rendererMode === 'compare' && detailZoom ? 2.5 : 1,
+  )
+  const px = w / viewWidth
+  const view = { left: x, top: y, right: x + w, bottom: y + h }
   c.setTransform(unit, 0, 0, unit, -x * unit, -y * unit)
-  drawTerrain(c, g, x, y, w, h)
+  drawTerrain(c, g, x, y, w, h, !!three)
+  if (three) {
+    c = three.beginActors(g.materials.stones)
+    fractureScars(c, g, view, save.reduce)
+    drawGalleries(c, g, x, y, w, h, true)
+  }
   night(c, g, x, y, w, h)
   drawAbyss(c, g, x, y, w, h, save.reduce)
   feeders(c, g, x, y, w, h, save.reduce)
-  drawRuins(c, g, x, y, w, h, save.reduce, false)
-  drawChasms(c, g, save.reduce)
-  workLight(c, g)
-  sockets(c, g.world.outcrops)
-  if (!save.reduce) rubble(c, g)
+  drawRuins(c, g, x, y, w, h, save.reduce, false, !!three)
+  drawChasms(c, g, save.reduce, three ? x + w * 0.5 : undefined)
+  workLight(c, g, !!three)
+  sockets(c, g.world.outcrops, view)
+  if (!save.reduce) rubble(c, g, view)
   if (titan && !titan.dead) {
     if (titan.cooldown) {
       const half = anatomy(titan).height * 0.4
@@ -1121,7 +1291,7 @@ function render() {
       c.stroke()
       c.restore()
     }
-    drawEntity(c, titan, save.reduce ? 0 : g.time)
+    drawEntity(c, titan, save.reduce ? 0 : g.time, undefined, m, !!three)
   }
   const visible: Entity[] = []
   const pickups: Entity[] = []
@@ -1189,7 +1359,7 @@ function render() {
       c.scale(scale, scale)
       c.translate(-e.x, -e.y)
     }
-    drawEntity(c, e, save.reduce || (e.stunnedUntil ?? 0) > g.time ? 0 : g.time, attack, m)
+    drawEntity(c, e, save.reduce || (e.stunnedUntil ?? 0) > g.time ? 0 : g.time, attack, m, !!three)
     if (e.kind === 'rock') fissure(c, e, g)
     if (e.caught) c.restore()
     if (rise) c.restore()
@@ -1198,31 +1368,50 @@ function render() {
     else if (!e.caught && (e.stage || e.boss || e.kind === 'rock' || e.kind === 'cell')) visible.push(e)
   }
   forestLayer(c, g, x, y, w, h, save.reduce, false)
-  for (const item of pickups) drawEntity(c, item, save.reduce ? 0 : g.time)
+  for (const item of pickups) drawEntity(c, item, save.reduce ? 0 : g.time, undefined, m, !!three)
   if (titan && !titan.dead && !titan.cooldown) visible.push(titan)
-  c.save()
-  if (!save.reduce && g.immune > 0 && Math.sin(g.time * 32) < 0) c.globalAlpha = 0.6
-  drawWorm(
-    c,
-    m.points,
-    g.time,
-    m.boosting,
-    g.heat,
-    g.size,
-    g.evolution,
-    save.rig,
-    finishes,
-    g.drive,
-    save.reduce,
-  )
-  c.restore()
+  if (three) {
+    c = three.draw(g, { x, y, w, h, unit, zoom }, save.rig, finishes, save.reduce)
+  } else {
+    c.save()
+    if (!save.reduce && g.immune > 0 && Math.sin(g.time * 32) < 0) c.globalAlpha = 0.6
+    drawWorm(
+      c,
+      m.points,
+      g.time,
+      m.boosting,
+      g.heat,
+      g.size,
+      g.evolution,
+      save.rig,
+      finishes,
+      g.drive,
+      save.reduce,
+    )
+    c.restore()
+  }
   fangs(c, g, save.reduce)
   feeders(c, g, x, y, w, h, save.reduce, true)
-  if (!save.reduce) splinters(c, g.fragments, g.time)
+  if (!save.reduce) splinters(c, g.fragments, g.time, view)
   forestLayer(c, g, x, y, w, h, save.reduce, true)
   illumination(c, g, save.reduce)
   drawRuins(c, g, x, y, w, h, save.reduce, true)
   effects(c, g)
+  const age = g.time - g.moltAt
+  if (age < 1.6 && !save.reduce) {
+    c.save()
+    c.strokeStyle = '#ffdd75'
+    c.lineWidth = 1.4 * px
+    for (const [i, p] of m.points.entries()) {
+      const f = age - i / Math.max(1, m.points.length - 1)
+      if (f < 0 || f > 0.58) continue
+      c.globalAlpha = 0.78 * (1 - f / 0.58)
+      c.beginPath()
+      c.arc(p.x, p.y, (14 + 24 * f) * g.size, 0, Math.PI * 2)
+      c.stroke()
+    }
+    c.restore()
+  }
   const ring = g.ring
   if (ring.t < 0.4) {
     if (!save.reduce) {
@@ -1237,6 +1426,18 @@ function render() {
       wave.addColorStop(1, '#81ffff00')
       c.fillStyle = wave
       c.fillRect(ring.x - r, ring.y - r, 2 * r, 2 * r)
+      if (graphics.current.detail > 0.5) {
+        c.strokeStyle = '#f8ffff'
+        c.lineWidth = 1.2
+        c.beginPath()
+        for (let i = 0; i < 24; i++) {
+          const a = (i * Math.PI) / 12
+          c.moveTo(ring.x + r * Math.cos(a), ring.y + r * Math.sin(a))
+          const tail = r * (0.9 - 0.18 * Math.cos(23 * i))
+          c.lineTo(ring.x + tail * Math.cos(a), ring.y + tail * Math.sin(a))
+        }
+        c.stroke()
+      }
       c.setLineDash([6, 8])
       c.strokeStyle = '#b8ffff'
       c.lineWidth = 1.6
@@ -1252,6 +1453,7 @@ function render() {
     c.stroke()
   }
   for (const p of g.particles) {
+    if (!intersects(view, p.x, p.y, (2 * p.s + 7) / zoom)) continue
     c.save()
     c.translate(p.x, p.y)
     c.scale(1 / zoom, 1 / zoom)
@@ -1263,7 +1465,7 @@ function render() {
   }
   finishFrame(c, g)
   drawPredators(c, g, px)
-  combatCues(visible, px, x, y, w, h)
+  combatCues(c, visible, px, x, y, w, h)
   localMeal = visible.some(
     (e) =>
       e.stage === g.rank &&
@@ -1285,7 +1487,7 @@ function render() {
     !mealTarget.dead &&
     g.world.entities.includes(mealTarget)
   )
-    drawTrailMarker(mealTarget, px)
+    drawTrailMarker(c, mealTarget, px)
   if (g.tremor) {
     const f = g.tremor
     c.save()
@@ -1311,7 +1513,7 @@ function render() {
 }
 // Keep a short bearing pointer beside the head even when the meal is
 // beyond the narrow phone viewport. Brackets identify the exact target.
-function drawTrailMarker(e: Entity, px: number) {
+function drawTrailMarker(c: CanvasRenderingContext2D, e: Entity, px: number) {
   const m = g.m,
     dx = e.x - m.x,
     dy = e.y - m.y,
@@ -1373,48 +1575,32 @@ function drawTrailMarker(e: Entity, px: number) {
   c.restore()
 }
 let stamp = 0
-let slowFrames = 0,
-  fastFrames = 0,
-  lastPaint = 0
-let quality = 1
-// Keep physics at 120 Hz. Reduce fill rate before capping presentation at 30 Hz.
-function adapt(dt: number) {
-  if (dt > 0.023) {
-    slowFrames++
-    fastFrames = 0
-  } else if (dt < 0.019) {
-    fastFrames++
-    slowFrames = Math.max(0, slowFrames - 1)
-  }
-  const original = quality
-  if (slowFrames > 60) {
-    quality = Math.max(0.6, quality - 0.2)
-    slowFrames = 0
-  }
-  if (fastFrames > 360) {
-    quality = Math.min(1, quality + 0.2)
-    fastFrames = 0
-  }
-  if (quality !== original) resize()
-}
+let lastPaint = 0,
+  lastGarage = -Infinity
 function loop(now: number) {
   const dt = Math.max(0, Math.min(0.075, (now - last) / 1000))
   last = now
-  if (mode === 'game') {
+  if (mode === 'game' && !active) {
+    // play() paints once. Late image loads and the asynchronous relief bake
+    // are the only changes until input. Resize paints synchronously.
+    if (paintedRevision !== artRevision) render()
+  } else if (mode === 'game') {
     const key = (a: string, b: string) => Number(keys.has(a) || keys.has(b))
     const dx = key('KeyD', 'ArrowRight') - key('KeyA', 'ArrowLeft'),
       dy = key('KeyS', 'ArrowDown') - key('KeyW', 'ArrowUp')
     const cmd = { x: dx || input.x, y: dy || input.y, boost: keys.has('Space') || input.boost }
-    if (active) acc += dt
+    acc += dt
     while (acc >= 1 / 120) {
       acc -= 1 / 120
       g.step(1 / 120, cmd)
     }
-    if (active) {
-      adapt(dt)
-      soundFrame(g)
-    }
-    if (quality > 0.61 || now - lastPaint > 31) {
+    const previous = graphics.current
+    graphics.sample(dt)
+    soundFrame(g)
+    if (previous.scale !== graphics.current.scale) {
+      resize()
+      lastPaint = now
+    } else if (now - lastPaint >= graphics.current.interval) {
       render()
       lastPaint = now
     }
@@ -1424,12 +1610,17 @@ function loop(now: number) {
       hud()
       stamp = now + 50
     }
-  } else if (mode === 'garage') machine(save.reduce ? 0 : now / 1000)
+  } else if (mode === 'garage' && !document.hidden && now - lastGarage >= (save.reduce ? 500 : 1000 / 30)) {
+    machine(save.reduce ? 0 : now / 1000)
+    lastGarage = now
+  }
   requestAnimationFrame(loop)
 }
 window.onresize = resize
 resize()
 home()
+const requestedRenderer = new URLSearchParams(location.search).get('renderer')
+if (requestedRenderer === 'three' || requestedRenderer === 'compare') void selectRenderer(requestedRenderer)
 try {
   if (sessionStorage.getItem('dunemaw.refreshed')) {
     sessionStorage.removeItem('dunemaw.refreshed')

@@ -9,7 +9,8 @@ const server = await createServer({
     {
       name: 'portrait-fixture',
       transform(code, id) {
-        if (id.endsWith('/src/main.ts')) return code + '\nwindow.currentRun=()=>g;'
+        if (id.endsWith('/src/main.ts'))
+          return code + '\nwindow.currentRun=()=>g;window.refreshRun=()=>{render();hud()};'
       },
     },
   ],
@@ -61,6 +62,7 @@ try {
     const g = window.currentRun()
     for (let i = 0; i < 320; i++) g.step(1 / 120, { x: 1, y: 0, boost: false })
   })
+  await page.evaluate(() => window.refreshRun())
   await page.waitForTimeout(100)
   await page.screenshot({ path: '/tmp/dune-bugs.png' })
   for (const [name, depth, mass] of [
@@ -111,6 +113,7 @@ try {
       },
       [depth, mass],
     )
+    await page.evaluate(() => window.refreshRun())
     await page.waitForTimeout(120)
     await page.screenshot({ path: '/tmp/dune-' + name + '.png' })
     if (depth > 1000) assert.match(await page.locator('#titan').innerText(), /0\/3/)
@@ -128,6 +131,7 @@ try {
     g.world.titan = undefined
     g.world.entities = []
   })
+  await page.evaluate(() => window.refreshRun())
   await page.waitForFunction(() => document.querySelector('#size')?.textContent === 'SIZE 24')
   assert.match(await page.locator('#nextPrey').innerText(), /HUNT · S24/i)
   await page.evaluate(() => {
@@ -149,6 +153,7 @@ try {
       },
     ]
   })
+  await page.evaluate(() => window.refreshRun())
   await page.waitForFunction(() => document.querySelector('#titan')?.textContent.includes('Escape'))
   assert.match(await page.locator('#titan').innerText(), /23s/i)
   assert.equal(await page.locator('#disturbance').innerText(), '100%')
@@ -159,6 +164,7 @@ try {
     enemy.vx = enemy.vy = 0
     enemy.windupUntil = g.time + 0.4
   })
+  await page.evaluate(() => window.refreshRun())
   await page.waitForFunction(() => document.querySelector('#titan')?.textContent.includes('Shockwave'))
   await page.screenshot({ path: '/tmp/dune-shockwave.png' })
   // Real movement and carving through solid granite, without a camera fixture.
@@ -181,6 +187,7 @@ try {
     for (let i = 0; i < 260; i++) g.step(1 / 120, { x: 1, y: 0.7 * Math.sin(i / 41), boost: false })
     if (!g.trails.size) throw new Error('No tunnel carved through granite')
   })
+  await page.evaluate(() => window.refreshRun())
   await page.waitForTimeout(140)
   await page.screenshot({ path: '/tmp/dune-bore.png' })
   await page.setViewportSize({ width: 320, height: 640 })
@@ -196,12 +203,13 @@ try {
     if (!g.world.event) throw new Error('Crystal event missing at growth')
   })
   await page.keyboard.press('ArrowRight')
+  await page.evaluate(() => window.refreshRun())
   await page.waitForFunction(() => document.querySelector('#size').textContent === 'SIZE 2', null, {
     timeout: 3000,
   })
   assert.match(await page.locator('#nextPrey').innerText(), /eat larvae/i)
   assert.doesNotMatch(await page.locator('#event').textContent(), /[0-9]+ m/)
-  assert.match(await page.locator('#callout').innerText(), /hunt the larvae/i)
+  assert.match(await page.locator('#callout').innerText(), /size 2.*8 segments/i)
   assert.ok(
     await page.evaluate(async () => {
       const { huntingView } = await import('/src/view.ts')

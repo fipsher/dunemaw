@@ -76,3 +76,13 @@ export function stageAt(mass: number) {
 export function growthProgress(mass: number, rank: number) {
   return (mass - (rank - 1) * 100) / 100
 }
+
+// Add a second segment per molt from the juvenile stage until rank 11.
+// Keep the original upper bound on physics and rendering work in the Abyss.
+export function segmentCount(rank: number) {
+  return Math.min(26, 6 + rank + Math.max(0, rank - 3))
+}
+
+export function maturity(rank: number) {
+  return rank >= 9 ? 'adult' : rank >= 4 ? 'juvenile' : 'larva'
+}

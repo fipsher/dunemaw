@@ -1,6 +1,8 @@
+import { artReady } from './graphics.ts'
 // Source rectangles are in the original sheet's pixel coordinates.
 export function sheet(name: string) {
   const image = new Image()
+  image.addEventListener('load', artReady)
   image.src = './art/' + name + '.webp'
   return image
 }
@@ -69,4 +71,21 @@ export function sprite(key: Name, pixels = 0) {
   c.drawImage(img, x, y, w, h, 0, 0, tile.width, tile.height)
   sprites.set(id, tile)
   return tile
+}
+
+// Chrome may defer decoding a whole sheet until the first cropped draw.
+// Prepare the small, frequently encountered tiles before entering a gallery.
+for (const [image, keys] of [
+  [borers, ['rock', 'ore']],
+  [frontier, ['spider']],
+] as const) {
+  if (typeof image.decode !== 'function') continue
+  void image
+    .decode()
+    .then(() => {
+      for (const key of keys) sprite(key, key === 'spider' ? 120 : 0)
+    })
+    .catch(() => {
+      /* The ordinary load event and on-demand path still work. */
+    })
 }

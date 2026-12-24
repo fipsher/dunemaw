@@ -1,3 +1,4 @@
+import { graphics, intersects, type Bounds } from './graphics.ts'
 import { sheet, sprite } from './atlas.ts'
 import { pool } from './atmosphere.ts'
 import type { Entity } from './world.ts'
@@ -83,10 +84,13 @@ export function carapace(c: C, frame: number, t: number) {
   c.restore()
 }
 
-export function splinters(c: C, events: Fracture[], time: number) {
+export function splinters(c: C, events: Fracture[], time: number, view: Bounds) {
   for (const event of events) {
     const t = time - event.at
-    const count = event.armor ? 15 : Math.round(32 * event.energy)
+    const drift = (64 * event.energy + Math.abs(event.drift)) * t
+    const reach = 32 + drift + Math.abs(event.floor - event.y) + (14 + 79 * Math.sqrt(event.energy)) * t
+    if (!intersects(view, event.x, event.y, reach)) continue
+    const count = Math.round((event.armor ? 15 : 32 * event.energy) * graphics.current.detail)
     c.save()
     c.translate(event.x, event.floor)
     c.globalCompositeOperation = 'lighter'
@@ -115,11 +119,11 @@ export function splinters(c: C, events: Fracture[], time: number) {
 }
 
 // Exposed host rock and small glints remain at the foot of a mined seam.
-export function sockets(c: C, ore: Entity[]) {
+export function sockets(c: C, ore: Entity[], view: Bounds) {
   const stone = sprite('rock', 96)
   if (!stone) return
   for (const e of ore) {
-    if (!e.dead) continue
+    if (!e.dead || !intersects(view, e.x, e.y + e.r, 2 * e.r + 4)) continue
     c.save()
     c.translate(e.x, e.y + e.r)
     pool(c, 0, 0, e.r * 1.3, 2, '04101c', 0.93)

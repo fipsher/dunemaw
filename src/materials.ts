@@ -10,6 +10,7 @@ export class Materials {
   private closed = new Set<string>()
   clay: Cut[] = []
   stones: Break[] = []
+  scars: Break[] = []
   cracks = new WeakMap<Entity, { angle: number; at: number }>()
   private faults = new Map<string, number>()
 
@@ -104,7 +105,7 @@ export class Materials {
   }
 
   fracture(e: Entity, time: number, angle: number, speed: number) {
-    this.stones.push({
+    const event = {
       x: e.x,
       y: e.y,
       r: e.r,
@@ -112,6 +113,10 @@ export class Materials {
       angle,
       phase: e.phase ?? 0,
       force: Math.min(1.6, 0.55 + speed / 250),
-    })
+    }
+    this.stones.push(event)
+    // Keep visual history independent of the short-lived ballistic particles.
+    this.scars.push(event)
+    if (this.scars.length > 24) this.scars.shift()
   }
 }

@@ -84,10 +84,15 @@ function ledge(c: C, s: Shelf, time: number, reduce: boolean) {
   c.restore()
 }
 
-export function drawChasms(c: C, g: Game, reduce: boolean) {
+export function drawChasms(c: C, g: Game, reduce: boolean, cameraX?: number) {
   for (const a of g.world.chasms.active) {
     if (!plate.width || Math.abs(a.x - g.m.x) > 1100 || Math.abs(a.y - g.m.y) > 780) continue
-    c.drawImage(plate, a.x - 365, a.y - 359, 730, 718)
+    const far = cameraX === undefined || reduce ? 0 : 30 * Math.tanh((cameraX - a.x) / 108)
+    c.drawImage(plate, a.x - 365 + far, a.y - 359, 730, 718)
+    if (cameraX !== undefined) {
+      pool(c, a.x + far, a.y + 168, 226, 265, '0b6d84', 0.28)
+      for (const side of [-1, 1]) pool(c, a.x + side * 243, a.y, 79, 340, '010616', 0.9)
+    }
     c.save()
     c.beginPath()
     c.rect(a.x - 350, a.y - 340, 700, 674)

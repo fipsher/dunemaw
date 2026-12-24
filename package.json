@@ -10,6 +10,8 @@
     "browser": "node tests/browser.mjs"
   },
   "devDependencies": {
+    "@types/three": "^0.188.0",
+    "meshoptimizer": "1.1.1",
     "playwright": "1.59.1",
     "prettier": "^3.6.2",
     "typescript": "5.9.3",
@@ -17,6 +19,7 @@
   },
   "dependencies": {
     "@fontsource/barlow": "^5.3.1",
-    "@fontsource/barlow-condensed": "^5.3.1"
+    "@fontsource/barlow-condensed": "^5.3.1",
+    "three": "^0.188.0"
   }
 }

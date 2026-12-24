@@ -1,3 +1,5 @@
+import { ridge } from './strata.ts'
+import { artReady } from './graphics.ts'
 import { sediment } from './materialView.ts'
 import { passage } from './dig.ts'
 import { roomArt } from './destruction.ts'
@@ -5,13 +7,14 @@ import { drawRoom } from './caves.ts'
 import { habitats } from './habitats.ts'
 import { footing, anatomy, species, galleryFloor, gallerySpan } from './frontier.ts'
 import { geologyArt, bedrockArt, sheet } from './atlas.ts'
-import { strataLight, horizon } from './lighting.ts'
+import { relief, strataLight, horizon } from './lighting.ts'
 import { layers, layerAt } from './depth.ts'
 import { save, type Game } from './game.ts'
 
 type Context = CanvasRenderingContext2D
 const backdrop = sheet('horizon')
 const rockArt = new Image()
+rockArt.addEventListener('load', artReady)
 rockArt.src = './art/quarry.png'
 const { sin, cos, floor, PI } = Math
 const hash = (x: number) => {
@@ -238,6 +241,7 @@ function skyline(c: Context, g: Game, l: number, t: number, w: number, h: number
     fade(c, l, -268, w, 62, '#239ff3', '#239ff38a', '#239ff300')
   }
   const time = save.reduce ? 0 : g.time
+  ridge(c, center, w, time)
   // Same 3200-unit bands as the world generator. Crossfade at their boundaries.
   const band = center / 3200,
     base = floor(band),
@@ -373,7 +377,7 @@ function rockFace(c: Context, k: number, l: number, t: number, w: number, b: num
   c.restore()
 }
 
-function mineGalleries(c: Context, g: Game, l: number, t: number, w: number, b: number) {
+function mineGalleries(c: Context, g: Game, l: number, t: number, w: number, b: number, spatial: boolean) {
   const drawn = new Set<{ x: number; y: number }>()
   for (const e of g.world.galleries) {
     // A family shares one floor. Drawing a chamber per animal leaves
@@ -395,7 +399,21 @@ function mineGalleries(c: Context, g: Game, l: number, t: number, w: number, b: 
         : footing[e.kind]! * 2 * (e.size ?? 1) + 16
     if (x + span < l || x - span > l + w || y < t - span * 0.22 || y - Math.max(h, span * 0.57) > b) continue
     const industrial = species(e.kind)!.power > 0
-    if (drawRoom(c, x, y, span, roomArt(e), g.time, save.reduce, g.m, g.world.damage.get(e), e.colony?.grove))
+    if (
+      drawRoom(
+        c,
+        x,
+        y,
+        span,
+        roomArt(e),
+        g.time,
+        save.reduce,
+        g.m,
+        g.world.damage.get(e),
+        e.colony?.grove,
+        spatial ? l + w * 0.5 : undefined,
+      )
+    )
       continue
     c.save()
     c.translate(x, y)
@@ -526,7 +544,7 @@ function geology(c: Context, l: number, t: number, w: number, b: number) {
     c.restore()
   }
 }
-function soil(c: Context, l: number, t: number, w: number, b: number) {
+function baseSoil(c: Context, l: number, t: number, w: number, b: number) {
   rect(c, l, Math.max(0, t), w, b - Math.max(0, t), '#51221d')
   for (let i = Math.max(0, floor(t / 240)); i * 240 < b; i++) {
     const y = 240 * i
@@ -582,6 +600,46 @@ function soil(c: Context, l: number, t: number, w: number, b: number) {
     const r = hash(i + 44) * 25
     rect(c, x + r, 4, 5, 1.3, '#ffce68')
   }
+}
+
+// Only immutable world artwork belongs here. Tunnels, sediment, lighting,
+// and camera-dependent biome transitions are composited after the cache.
+const chunks = new Map<string, HTMLCanvasElement>()
+function soil(c: Context, l: number, t: number, w: number, b: number) {
+  if (!relief || !rockArt.naturalWidth || !geologyArt.naturalWidth || !bedrockArt.naturalWidth) {
+    baseSoil(c, l, t, w, b)
+  } else {
+    // Quantize zoom so camera motion doesn't continually rebuild the cache.
+    const scale = Math.min(8, 2 ** floor(Math.log2(c.getTransform().a)))
+    const span = 512 / scale
+    // Overlap opaque neighbours by two texels to avoid hairline seams.
+    const pad = 1 / scale
+    for (let i = floor(l / span); i * span < l + w; i++) {
+      for (let j = Math.max(0, floor(t / span)); j * span < b; j++) {
+        const key = scale + ':' + i + ':' + j
+        const x = i * span - pad,
+          y = j * span - pad
+        let tile = chunks.get(key)
+        if (tile) chunks.delete(key)
+        else {
+          // Reuse the least recently drawn buffer at ~24 MiB of RGBA pixels.
+          if (chunks.size >= 24) {
+            const oldest = chunks.keys().next().value!
+            tile = chunks.get(oldest)!
+            chunks.delete(oldest)
+          } else {
+            tile = document.createElement('canvas')
+            tile.width = tile.height = 514
+          }
+          const ctx = tile.getContext('2d', { alpha: false })!
+          ctx.setTransform(scale, 0, 0, scale, -x * scale, -y * scale)
+          baseSoil(ctx, x, Math.max(0, y), span + 2 * pad, y + span + 2 * pad)
+        }
+        chunks.set(key, tile)
+        c.drawImage(tile, x, y, span + 2 * pad, span + 2 * pad)
+      }
+    }
+  }
   const band = (l + w * 0.5) / 3200,
     f = sat((band - floor(band) - 0.41) / 0.18)
   for (let j = 0; j < 2; j++) {
@@ -636,7 +694,7 @@ function cache(block: Float32Array) {
   item.count = block[0]
   return item
 }
-function tunnels(c: Context, g: Game, l: number, t: number, w: number, b: number) {
+function visibleTrails(g: Game, l: number, t: number, w: number, b: number) {
   const paths: Stroke[] = []
   for (let i = floor((l - 60) / 512); i <= floor((l + w + 60) / 512); i++) {
     const blocks = g.trails.get(i)
@@ -646,6 +704,76 @@ function tunnels(c: Context, g: Game, l: number, t: number, w: number, b: number
       if (item.max + 55 >= t && item.min - 55 <= b) paths.push(...item.strokes)
     }
   }
+  return paths
+}
+
+// Half-resolution depth profile for the WebGL cutaway. Draw outside to
+// inside across all paths so overlapping cuts share a continuous floor.
+export function excavationMask(c: Context, g: Game, l: number, t: number, w: number, h: number) {
+  const sx = c.canvas.width / w,
+    sy = c.canvas.height / h
+  c.resetTransform()
+  c.fillStyle = '#000'
+  c.fillRect(0, 0, c.canvas.width, c.canvas.height)
+  c.setTransform(sx, 0, 0, sy, -l * sx, -t * sy)
+  c.lineJoin = c.lineCap = 'round'
+  const paths = visibleTrails(g, l, t, w, t + h)
+  const sand = g.materials.sand.filter(
+    (s) => s.x + 2 * s.r >= l && s.x - 2 * s.r <= l + w && s.y + 2 * s.r >= t && s.y - 2 * s.r <= t + h,
+  )
+  for (const [width, color] of [
+    [58, '#090000'],
+    [52, '#140000'],
+    [46, '#200'],
+    [41, '#600'],
+    [36, '#c00'],
+    [31, '#f00'],
+  ] as const) {
+    c.strokeStyle = color
+    for (const p of paths) {
+      c.lineWidth = width * p.size
+      c.stroke(p.path)
+    }
+    for (const s of sand) {
+      const offset = s.r * s.fill
+      if (offset >= s.r) continue
+      c.lineWidth = (width * (s.r - offset)) / 16.5
+      c.beginPath()
+      c.moveTo(s.from.x, s.from.y - offset)
+      c.lineTo(s.x, s.y - offset)
+      c.stroke()
+    }
+  }
+  // Red holds excavation. Green holds distance bands for the rig's shadow.
+  // Stroke the full silhouette once per band to avoid stacking at elbows.
+  const [head, neck] = g.m.points
+  if (head && neck) {
+    c.save()
+    c.globalCompositeOperation = 'lighter'
+    const a = Math.atan2(head.y - neck.y, head.x - neck.x)
+    const scale = g.size
+    c.beginPath()
+    c.moveTo(head.x + Math.cos(a) * 13 * scale, head.y + Math.sin(a) * 13 * scale)
+    for (const p of g.m.points) c.lineTo(p.x, p.y)
+    for (const [width, value] of [
+      [53, 10],
+      [47, 18],
+      [42, 37],
+      [38, 54],
+      [34, 68],
+      [30, 68],
+    ]) {
+      c.lineWidth = width * scale
+      c.strokeStyle = 'rgb(0,' + value + ',0)'
+      c.stroke()
+    }
+    c.restore()
+  }
+  return paths.length > 0 || sand.length > 0
+}
+
+function tunnels(c: Context, g: Game, l: number, t: number, w: number, b: number) {
+  const paths = visibleTrails(g, l, t, w, b)
   if (!paths.length) return
   c.lineJoin = c.lineCap = 'round'
   const k = layerAt(g.m.y)
@@ -717,7 +845,15 @@ function closeRock() {
   return (beds = tile)
 }
 
-export function drawTerrain(c: Context, g: Game, left: number, top: number, w: number, h: number): void {
+export function drawTerrain(
+  c: Context,
+  g: Game,
+  left: number,
+  top: number,
+  w: number,
+  h: number,
+  meshTunnels = false,
+): void {
   const b = top + h
   c.save()
   c.imageSmoothingEnabled = true
@@ -749,24 +885,45 @@ export function drawTerrain(c: Context, g: Game, left: number, top: number, w: n
     }
     fineSand(c, left, top, w, b, g.size)
     burrows(c, g)
-    tunnels(c, g, left, top, w, b)
-    sediment(c, g, save.reduce)
-    for (const e of g.world.galleries) {
-      const p = e.passage
-      if (!p?.crossing) continue
-      if (
-        Math.max(p.from, p.to) < left - 20 ||
-        Math.min(p.from, p.to) > left + w + 20 ||
-        Math.max(p.crossing.y, p.crossing.targetY) < top - 25 ||
-        Math.min(p.crossing.y, p.crossing.targetY) > b + 25
-      )
-        continue
-      passage(c, e, g.time)
-    }
-    mineGalleries(c, g, left, top, w, b)
-    for (const e of g.world.galleries)
-      if (e.passage && !e.passage.crossing && e.home! > left - 160 && e.home! < left + w + 160)
-        passage(c, e, g.time)
+    if (!meshTunnels) tunnels(c, g, left, top, w, b)
+    sediment(c, g, save.reduce, { left, top, right: left + w, bottom: b })
+    if (!meshTunnels) drawGalleries(c, g, left, top, w, h)
   }
+  c.restore()
+}
+
+// In the cutaway the chambers sit in front of the rock, so a dug path
+// cannot paint a solid wall over the gallery's fixtures and openings.
+export function drawGalleries(
+  c: Context,
+  g: Game,
+  left: number,
+  top: number,
+  w: number,
+  h: number,
+  spatial = false,
+) {
+  const b = top + h
+  if (b <= 0 || !g.world.galleries.length) return
+  c.save()
+  c.beginPath()
+  c.rect(left, 0, w, b)
+  c.clip()
+  for (const e of g.world.galleries) {
+    const p = e.passage
+    if (!p?.crossing) continue
+    if (
+      Math.max(p.from, p.to) < left - 20 ||
+      Math.min(p.from, p.to) > left + w + 20 ||
+      Math.max(p.crossing.y, p.crossing.targetY) < top - 25 ||
+      Math.min(p.crossing.y, p.crossing.targetY) > b + 25
+    )
+      continue
+    passage(c, e, g.time)
+  }
+  mineGalleries(c, g, left, top, w, b, spatial)
+  for (const e of g.world.galleries)
+    if (e.passage && !e.passage.crossing && e.home! > left - 160 && e.home! < left + w + 160)
+      passage(c, e, g.time)
   c.restore()
 }

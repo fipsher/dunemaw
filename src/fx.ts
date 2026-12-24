@@ -1,3 +1,4 @@
+import { graphics } from './graphics.ts'
 import { Game, save } from './game.ts'
 import type { Entity } from './world.ts'
 type C = CanvasRenderingContext2D
@@ -186,7 +187,7 @@ export function effects(c: C, g: Game) {
       c.translate(m.x, m.y)
       c.rotate(a)
       c.scale(g.size, g.size)
-      const count = 10 + Math.round(drive.pressure * 8 + drive.load * 10)
+      const count = Math.round((10 + drive.pressure * 8 + drive.load * 10) * graphics.current.detail)
       for (let j = 0; j < count; j++) {
         const side = j % 2 ? 1 : -1
         const u = (g.time * 3.6 + j * 0.618) % 1

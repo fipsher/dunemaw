@@ -80,7 +80,7 @@ export type Entity = {
   escape?: Escape
   passage?: Escape
   refuge?: { x: number; y: number; safeAt: number }
-  lane?: { x: number; y: number; span: number }
+  lane?: { id?: string; x: number; y: number; span: number }
   starter?: boolean
   size?: number
   stunnedUntil?: number
@@ -265,7 +265,7 @@ export class World {
   // Stream microorganism colonies separately. A phone at stage 1 sees only a
   // few metres of an 800 m chunk. IDs stay stable when the player doubles back.
   private plankton(x: number, y: number) {
-    if (!this.feeding || this.rank > 1 || y > 720) {
+    if (!this.feeding || this.rank > 2 || y > 720) {
       this.cells.clear()
       return
     }
@@ -454,37 +454,77 @@ export class World {
     const temple = templeSite(col, row, this.seed)
     const pocket = layerAt(row * 720 + 360)
     const seam: Entity[] = []
+    const geology = rng(this.seed ^ Math.imul(col + 11, 0x85157af5) ^ Math.imul(row, 0x9e3779b1))
     for (let n = 0; n < 3; n++) {
       const offset = 240 * n,
         vein = 60 + roll() * 435,
         h = offset + 42 + roll() * 40
+      const grade = geology() * 32 - 16,
+        spacing = 24 + geology() * 26
       for (let j = 0; j < (pocket === 5 ? 5 : 3); j++) {
-        const mineral = put('crystal', vein + 34 * j, h + 13 * Math.sin(j + n))
+        const mineral = put('crystal', vein + spacing * j, h + grade * (j - 1) + 10 * Math.sin(j + n))
         if (pocket === 5 && n === 1) seam.push(mineral)
       }
       skipRolls(roll, 3)
-      const rock = put('rock', n % 2 ? 520 + roll() * 190 : 55 + roll() * 130, offset + 175)
+      const rock = put('rock', n % 2 ? 520 + roll() * 190 : 55 + roll() * 130, offset + 150 + geology() * 55)
       rock.r = 24 + roll() * 20
       const hazard = put(pocket === 6 || roll() < 0.24 ? 'vent' : 'mine', 350 + roll() * 90, offset + 180)
       hazard.cooldown = 2 + roll() * 3
     }
-    // Rows of prey alternate with hazard shelves. Use each individual's
+    // Separate stream keeps encounter IDs, loot and species rolls stable.
+    const fault = rng(this.seed ^ Math.imul(col + 7, 0x632be5ab) ^ Math.imul(row, 0x27d4eb2d))
+    // Break the shelves into pitched runs and isolated pockets. Use each individual's
     // original depth, since a single chunk may straddle a drill boundary.
     for (let lane = 0; lane < 3; lane++) {
       const offset = lane * 240 + 106
+      const pitch = fault() * 110 - 55,
+        crest = fault() * 6.28
+      const spacing = Array.from({ length: 6 }, () => 0.5 + fault())
+      const scale = width / spacing.reduce((a, b) => a + b)
+      let edge = 0
       for (let n = 0; n < 6; n++) {
-        const x = 60 + n * 132 + roll() * 25
-        const y = offset + roll() * 12
+        const step = spacing[n] * scale
+        const x = edge + step * (0.39 + roll() * 0.22)
+        edge += step
+        const drift = pitch * (x / width - 0.5) + 39 * Math.sin(crest + n * 1.35) + 38 * (roll() - 0.5)
+        // Keep a pair of feeding opportunities near the safe route.
+        const route = layerAt(row * 720 + offset + 6)
+        const landing = row * 720 + offset + 6 - layers[route].depth < 290
+        const limit = (landing && n !== 3 && n !== 5) || n === 1 || n === 4 ? 10 : 55
+        const rise = lane === 1 && (pocket === 5 || pocket === 6) ? 0 : -limit
+        const y = offset + 6 + (rise === 0 && x > 370 ? 15 : clamp(drift, rise, limit))
         const local = arrivalAt(row * 720 + y)
         const stage = local + [-1, 0, -1, 1, 0, roll() < 0.5 ? 0 : 1][n]
-        put(prey(stage, roll()), x, y, stage)
+        const entrance = lane === 1 && pocket === 6 && Math.abs(x - 555) < 64
+        const resident = put(prey(stage, roll()), entrance ? (x < 555 ? 489 : 621) : x, y, stage)
+        const prev = list.at(-2)!
+        if (
+          (n === 1 || n === 4) &&
+          rise !== 0 &&
+          fault() < 0.52 &&
+          footing[resident.kind] &&
+          footing[prev.kind] &&
+          arrivalAt(prev.y) === local
+        ) {
+          const mid = (resident.x + prev.x) / 2
+          const gap = Math.min(48, (resident.x - prev.x) * 0.34)
+          resident.lane = prev.lane = {
+            id: 'den:' + prev.id,
+            x: mid,
+            y: resident.y,
+            span: gap + 85 + fault() * 37,
+          }
+          prev.y = prev.base = resident.y
+          prev.x = prev.home = mid - gap
+          resident.x = resident.home = mid + gap
+        }
       }
     }
     if (roll() < (pocket === 7 ? 0.24 : 0.12) * this.cacheMultiplier) put('cache', 590 + roll() * 115, 470)
     const floor = row * 720 + 455
     const local = arrivalAt(floor)
     const machine = local < 6 ? 'spider' : local <= 7 ? 'excavator' : local <= 9 ? 'saw' : 'walker'
-    put(machine, 528, 455, local + (col % 2 ? 1 : 0))
+    put(machine, 310 + geology() * 355, 437 + geology() * 39, local + (col % 2 ? 1 : 0))
     if (layerAt(floor) === 6) put('rhino', 210, 455, local)
     if (layerAt(row * 720 + 250) === 6) {
       const den: Colony = { x: col * width + 555, y: row * 720 + 250, stage: 8, slots: [], caldera: true }
@@ -570,7 +610,7 @@ export class World {
         if (
           e.dead ||
           (e.stage !== undefined && e.stage < this.rank - 2) ||
-          Math.abs(e.y - y) > 730 ||
+          Math.abs((e.kind === 'crystal' ? e.base! : e.y) - y) > 730 ||
           (e.colony &&
             !this.damage.needsWork(e) &&
             (Math.abs((e.refuge || e.escape || e.activity ? e.x : e.home!) - x) > 280 ||
@@ -686,15 +726,29 @@ export class World {
     this.actors.push(e)
     return e
   }
-  // The microscope view covers only a few dozen metres. Reveal one larva
-  // within that view as cells disappear, just outside the straight bite path.
+  // A staggered clutch leads from the last cell meal to the resident nests.
   revealLarva(x: number, y: number) {
-    if (y < 0 || y > 190) return
-    const px = x + this.dir * 10,
-      py = y + 15
-    if (this.entities.some((e) => !e.dead && e.kind === 'grub' && Math.hypot(e.x - px, e.y - py) < 8)) return
-    const larva = this.spawn('grub', px, py)
-    larva.life = 18
+    if (y < -10 || y > 600) return
+    for (const [ahead, drop] of [
+      [10, 13],
+      [25, 19],
+      [38, 11],
+      [53, 23],
+      [70, 16],
+      [90, 22],
+      [113, 14],
+      [136, 19],
+      [158, 16],
+      [180, 21],
+      [204, 18],
+    ]) {
+      const px = x + this.dir * ahead,
+        py = Math.max(8, y + (y > 555 ? -drop : drop))
+      if (this.entities.some((e) => !e.dead && e.kind === 'grub' && Math.hypot(e.x - px, e.y - py) < 8))
+        continue
+      const larva = this.spawn('grub', px, py)
+      larva.life = 25
+    }
   }
 
   // A single group arrives ahead of the second phase. Do not edit the

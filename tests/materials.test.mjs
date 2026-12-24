@@ -49,7 +49,8 @@ test('normal impacts weaken a boulder down to its host layer, glancing blows do 
   const g = new Game(8),
     w = g.world
   w.step(0, 0, 2335, 0, 0)
-  const rock = w.entities.find((e) => e.kind === 'rock' && e.y === 2335 && e.x > 0)
+  const rock = w.entities.find((e) => e.kind === 'rock' && Math.abs(e.y - 2335) <= 30 && e.x > 0)
+  assert.ok(rock, 'expected a granite boulder in the first shelf')
   const graze = { ...rock, id: 'graze' }
   g.materials.strike(rock, 140, 1)
   g.materials.strike(graze, 140, 0.1)

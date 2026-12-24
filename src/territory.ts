@@ -28,6 +28,14 @@ export class Territory {
   private dashUntil = 0
   private warning = 0
   private charges = 0
+  private phase = 0
+  interrupt(e: Entity, time: number) {
+    if (e !== this.guardian) return
+    e.windupUntil = undefined
+    e.vx = e.vy = 0
+    this.dashUntil = time + 0.62
+    this.nextCharge = time + 2.25
+  }
   constructor(index: number) {
     this.index = index
   }
@@ -79,9 +87,16 @@ export class Territory {
     if (this.pursuit && (this.pursuit -= dt) <= 0) {
       this.guardian = undefined
       this.warning = this.level = this.pursuit = 0
+      this.phase = this.charges = 0
       this.recovery = 30
       notify('Pursuit escaped · Feed and recover')
       return
+    }
+    const phase = Math.min(2, Math.max(e.strikes ?? 0, 3 - e.hp))
+    if (phase > this.phase) {
+      this.phase = phase
+      this.interrupt(e, time)
+      notify(phase === 1 ? 'Core exposed · Watch for shockwaves' : 'Last plate · Faster charges')
     }
     if ((e.stunnedUntil ?? 0) > time) return e
     const trail = (e.burrow ??= [])
@@ -97,10 +112,10 @@ export class Territory {
     if (time >= this.nextCharge) {
       e.windupUntil = time + 0.85
       this.dashUntil = e.windupUntil + 0.85
-      this.nextCharge = time + (this.pursuit && this.pursuit < 5 ? 2.5 : 4)
+      this.nextCharge = time + (this.pursuit && this.pursuit < 5 ? 2.5 : 4 - phase * 0.45)
       // At close range, alternate a directional rush and a stationary pulse.
-      const shock = ++this.charges % 2 === 0 && d < r * 3.4
-      const speed = shock ? 0 : Math.min(420, Math.max(120, d * 1.5))
+      const shock = (++this.charges % 2 === 0 || (phase === 1 && d < r * 2)) && d < r * 3.4
+      const speed = shock ? 0 : Math.min(420, Math.max(120, d * (1.5 + phase * 0.18)))
       e.vx = (speed * dx) / d
       e.vy = (speed * dy) / d
     }

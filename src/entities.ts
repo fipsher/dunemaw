@@ -1,3 +1,6 @@
+import { modelPass } from './creaturePass.ts'
+import { creatureArt, colossusCoat, rhinoCoat, boarCoat, goatCoat, crabCoat } from './creatureArt.ts'
+import { pool } from './atmosphere.ts'
 import { fumarole } from './volcanoView.ts'
 import { deposit } from './mineralView.ts'
 import { digging } from './dig.ts'
@@ -59,7 +62,7 @@ function shadow(c: C, x: number, y: number, r: number) {
   oval(c, x, y, r, r * 0.18, '#45191638')
   oval(c, x, y, r * 0.72, r * 0.11, '#3b15184a')
 }
-function ibex(c: C, t: number, p: Pose, img: HTMLCanvasElement) {
+function ibex(c: C, t: number, p: Pose, img: HTMLCanvasElement, spatial: boolean) {
   const pace = p.phase,
     stride = p.effort
   const lift = stride * Math.max(0, -cos(2 * pace)) * 1.6
@@ -88,6 +91,25 @@ function ibex(c: C, t: number, p: Pose, img: HTMLCanvasElement) {
         [hip + 1.3, 1, knee + 0.85, 6, hoof + 0.4, ground, knee + 0.2, 6],
         side > 0 ? '#f0c894' : '#945b39',
       )
+      if (spatial) {
+        const hock = side > 0 ? '#874428' : '#4a281f'
+        oval(c, knee, ground * 0.5, 0.92, 1.12, hock)
+        poly(
+          c,
+          [
+            knee - 0.86,
+            ground * 0.5,
+            knee + 0.2,
+            ground * 0.5 + 0.52,
+            hoof + 0.35,
+            ground - 1.6,
+            hoof - 0.55,
+            ground - 1.3,
+          ],
+          hock,
+        )
+        limb(c, hoof - 0.56, ground - 1.5, hoof, ground - 1.27, hoof + 0.48, ground - 1.6, 0.35, '#ffe6ad')
+      }
       poly(
         c,
         [
@@ -106,7 +128,7 @@ function ibex(c: C, t: number, p: Pose, img: HTMLCanvasElement) {
   c.rotate(0.035 * sin(pace) * stride + 0.008 * sin(t * 2.2))
   c.drawImage(img, 0, 0, img.width, img.height * 0.68, -13, -16.5, 26, 19.04)
 }
-function eagle(c: C, t: number, img: HTMLCanvasElement) {
+function eagle(c: C, t: number, img: HTMLCanvasElement, spatial: boolean) {
   // The wrist leads the outer primaries. Periodic glides break the wingbeat.
   const phase = t * 9,
     flap = Math.min(1, Math.max(0, 0.8 + sin(t * 1.6)))
@@ -114,6 +136,58 @@ function eagle(c: C, t: number, img: HTMLCanvasElement) {
     const elbow = -2 - (4 + flap * sin(phase) * 5) * (far ? 0.63 : 1)
     const tip = elbow - 2 - sin(phase - 0.65) * flap * 7
     const x = far ? 4 : -3
+    if (spatial) {
+      // Curved overlapping primaries pivot around the wrist. Shorter
+      // coverts conceal their roots as the fan opens during the stroke.
+      const fan = Math.min(-2.2, tip - elbow)
+      c.beginPath()
+      c.moveTo(5, 0)
+      c.quadraticCurveTo(x + 2, elbow - 3, x - 3, elbow - 1)
+      c.lineTo(x - 7, elbow + 1)
+      c.quadraticCurveTo(-8, 2, 5, 0)
+      fill(c, far ? '#442630' : '#8c5032')
+      const feather = (sx: number, sy: number, tx: number, ty: number, r: number, col: string) => {
+        c.save()
+        c.translate(sx, sy)
+        c.rotate(Math.atan2(ty - sy, tx - sx))
+        const len = Math.hypot(tx - sx, ty - sy)
+        c.beginPath()
+        c.moveTo(-0.5, 0)
+        c.quadraticCurveTo(len * 0.52, -r * 1.6, len, -r * 0.22)
+        c.quadraticCurveTo(len * 0.78, r * 1.33, 0, r * 0.63)
+        c.closePath()
+        fill(c, grad(c, -r, r * 2, [col, far ? '#422e31' : '#704029', '#231523']), '#241621', 0.16)
+        limb(c, 0, 0, len * 0.55, -r * 0.26, len * 0.88, -r * 0.2, 0.12, far ? '#9d7874' : '#ebbc80')
+        c.restore()
+      }
+      for (let i = 7; i >= 0; i--) {
+        const f = i / 7
+        feather(
+          x + 1.4 - f * 6,
+          elbow + 1.45,
+          x - 1.6 - 10 * f,
+          elbow + fan * (1 - 0.59 * f) - 1.56 * sin(f * PI),
+          1.52,
+          far ? '#77575a' : '#a16a49',
+        )
+      }
+      for (let i = 7; i >= 0; i--) {
+        const f = i / 7
+        feather(4 - 9 * f, -0.2, x + 2 - f * 9, elbow - 1.42 + 1.6 * f, 2.52, far ? '#9b6343' : '#ecaf61')
+      }
+      for (let i = 0; i < 5; i++) {
+        feather(
+          4 - i * 1.9,
+          -0.74,
+          x + 3.68 - i * 1.94,
+          elbow * 0.63 + 0.75 + 0.45 * cos(i),
+          1.85,
+          far ? '#865642' : '#ffce83',
+        )
+      }
+      limb(c, 4, -0.78, x + 1.4, elbow - 0.68, x - 0.33, elbow - 0.85, 0.29, far ? '#a5795e' : '#ffdf9c')
+      return
+    }
     const color = far ? '#433231' : '#875230'
     poly(c, [5, 0, x + 1, elbow, x - 3, tip, x - 9, tip + 2, x - 7, elbow + 1, -5, 1], color, '#291923', 0.46)
     for (let i = 0; i < 6; i++) {
@@ -281,9 +355,41 @@ function tunneller(c: C, e: Entity, t: number) {
   }
   c.drawImage(img, -35, -21, 70, 42)
   if (e.guardian) {
+    const plates = Math.max(0, Math.min(e.hp, 3 - (e.strikes ?? 0)))
+    const opening = e.windupUntil && e.windupUntil > t ? Math.max(0.15, 1 - (e.windupUntil - t) / 0.85) : 0
+    for (const sign of [-1, 1]) {
+      c.save()
+      c.scale(1, sign)
+      c.translate(6, 9)
+      c.rotate(0.44 * opening)
+      poly(
+        c,
+        [-3, -1, 6, -3, 17, 1, 26, -2, 20, 4, 8, 7, -4, 4],
+        grad(c, -3, 11, ['#fff3be', '#96808b', '#332537']),
+        ink,
+        1,
+      )
+      poly(c, [2, 0, 15, 2, 7, 3], opening ? '#ff6436' : color)
+      oval(c, 0, 2, 3, 3, ink)
+      oval(c, 0, 2, 1.6, 1.6, color)
+      c.restore()
+    }
+    const hot = opening ? '#ff5029' : plates === 1 ? '#ffac34' : color
+    oval(c, -5, 0, 8, 8, grad(c, -8, 16, armor), ink, 1)
+    oval(c, -5, 0, 6.6, 6.6, ink)
+    c.save()
+    c.translate(-5, 0)
+    c.rotate(t * (2 + opening * 6))
+    for (let i = 0; i < 8; i++) {
+      c.rotate(PI / 4)
+      box(c, 3, -0.6, 3, 1.2, 0.25, hot)
+    }
+    c.restore()
+    glow(c, -5, 0, 7 + opening * 7, hot)
+    oval(c, -5, 0, 2.4, 2.4, white)
     for (let i = 0; i < 3; i++) {
       const x = -19 + i * 7
-      poly(c, [x, -11, x + 4, -13, x + 6, -10, x + 1, -8], i < e.hp ? color : ink, ink, 0.5)
+      poly(c, [x, -11, x + 4, -13, x + 6, -10, x + 1, -8], i < plates ? color : ink, ink, 0.5)
     }
   }
   c.globalCompositeOperation = 'lighter'
@@ -540,10 +646,10 @@ function stamp(c: C, k: Kind, draw: (ctx: C) => void) {
   c.drawImage(img, -r, -r, r * 2, r * 2)
 }
 // Transparent membranes and rotating organelles are drawn at microscope scale.
-function microbe(c: C, t: number, form: number) {
+function microbe(c: C, t: number, form: number, spatial: boolean) {
   const tint = ['#8af98e', '#78fbff', '#fce980', '#5dffc0'][form]
   c.scale([1.32, 1, 1.15, 1][form], [0.65, 0.91, 0.85, 1][form])
-  glow(c, 0, 0, 2.4, tint)
+  glow(c, 0, 0, spatial ? 2.54 : 2.4, tint)
   c.beginPath()
   const count = 40
   for (let i = 0; i < count; i++) {
@@ -552,7 +658,24 @@ function microbe(c: C, t: number, form: number) {
     c.lineTo(cos(a) * r, sin(a) * r)
   }
   c.closePath()
-  fill(c, grad(c, -1.3, 2.6, [tint + 'ce', '#09585cb5', '#123641c9']), tint, 0.09)
+  if (spatial) {
+    c.strokeStyle = '#03252f'
+    c.lineWidth = 0.27
+    c.stroke()
+  }
+  fill(
+    c,
+    grad(c, -1.3, 2.6, [tint + 'ce', '#09585cb5', '#123641c9']),
+    spatial ? '#caffee' : tint,
+    spatial ? 0.16 : 0.09,
+  )
+  if (spatial) {
+    for (let i = 0; i < 8; i++) {
+      const a = (i * PI) / 4 + 0.16
+      oval(c, 0.88 * cos(a), 0.88 * sin(a), 0.135, 0.11, '#004951', tint, 0.046)
+    }
+    oval(c, 0.12, 0, 0.65, 0.71, '#032d49')
+  }
   for (let i = 0; i < 16; i++) {
     const a = (i * PI) / 8
     if (form === 2) {
@@ -568,6 +691,11 @@ function microbe(c: C, t: number, form: number) {
   }
   oval(c, 0.13, 0, 0.56, 0.63, '#39b987', tint, 0.1)
   oval(c, 0.26, -0.1, 0.29, 0.26, '#fffdae', '#e1ff86', 0.08)
+  if (spatial) {
+    oval(c, 0.13, 0, 0.54, 0.6, grad(c, -0.6, 1.2, ['#d8ffbc', '#40ba93', '#06605e']), tint, 0.115)
+    oval(c, 0.23, -0.08, 0.35, 0.32, '#ffec64', '#593f22', 0.068)
+    oval(c, 0.14, -0.19, 0.15, 0.105, '#fffde6')
+  }
   oval(c, -0.64, -0.64, 0.18, 0.11, '#ffffffaa')
 }
 function limb(
@@ -783,6 +911,7 @@ function armored(
   h: number,
   img: HTMLCanvasElement,
   brace: number,
+  spatial: boolean,
 ) {
   const red = e.kind === 'scorpion'
   c.scale(w / 100, w / 100)
@@ -808,6 +937,34 @@ function armored(
       if (!far) {
         limb(c, anchor, y - 1.6, knee, ky - 1.7, ankle - 1, footY - 7, 0.6, rim)
         oval(c, knee, ky, 2.4, 2.2, chitin, ink, 0.6)
+        if (spatial && !red) {
+          oval(c, knee, ky, 2.4, 2.2, grad(c, ky - 2, 4, ['#b6eee1', '#458e88', '#152826']), '#142025', 0.45)
+          for (const j of [0.21, 0.48, 0.72]) {
+            const a = knee + (ankle - knee) * j,
+              b = ky + (footY - 6 - ky) * j
+            const width = 3.35 - j * 1.6
+            poly(
+              c,
+              [
+                a - width,
+                b - 2,
+                a - 0.4,
+                b - 1,
+                a + width,
+                b - 2.5,
+                a + width * 0.8,
+                b + 1.4,
+                a - 1,
+                b + 3,
+                a - width,
+                b + 1,
+              ],
+              grad(c, b - 2, 5, ['#aaad77', '#398582', '#285955', '#442317']),
+              '#241d17',
+              0.25,
+            )
+          }
+        }
         oval(c, knee, ky - 1.2, 1.4, 0.65, rim)
       }
     }
@@ -888,7 +1045,71 @@ function armored(
   }
 }
 
-function heavyStride(c: C, e: Entity, p: Pose, t: number, w: number, h: number, img: HTMLCanvasElement) {
+// The shoulder, hips and feet share the coordinates of the source painting.
+// Move the shins below their hinges so the plated toes land on the floor.
+function rhinoStride(c: C, img: HTMLCanvasElement, p: Pose, w: number, h: number) {
+  c.save()
+  c.translate(-w / 2, -h / 2 + h * 0.036)
+  c.scale(w / 412, h / 250)
+  // Rigid paws rotate under the plates. Limit travel to the painted socket.
+  const paw = (phase: number, front: boolean, far: boolean) => {
+    const step = foot(p.phase + phase, 42, 6, 0.6)
+    const swing = step.x * p.effort * (front ? 0.022 : 0.024)
+    const x = front ? 211 : 64,
+      y = front ? 154 : 133
+    c.save()
+    if (far) {
+      c.translate(front ? -40 : 57, -7)
+      c.globalAlpha *= 0.9
+    }
+    c.translate(x, y)
+    const toe = front ? (swing > 0 ? 22 : 80) : swing > 0 ? -45 : -4
+    c.translate(0, -step.lift * p.effort * 2.7 + toe * sin(swing) + (241 - y) * (1 - cos(swing)))
+    c.rotate(-swing)
+    c.translate(-x, -y)
+    c.beginPath()
+    const outline = front
+      ? [168, 155, 192, 132, 221, 126, 259, 173, 318, 208, 318, 249, 168, 249]
+      : [0, 185, 26, 155, 54, 112, 94, 120, 105, 159, 86, 188, 82, 249, 0, 249]
+    for (let i = 0; i < outline.length; i += 2) c.lineTo(outline[i], outline[i + 1])
+    c.closePath()
+    c.clip()
+    c.drawImage(img, 0, 0, 412, 250)
+    c.restore()
+  }
+  paw(0, false, true)
+  paw(PI, true, true)
+  paw(PI, false, false)
+  paw(0, true, false)
+  c.beginPath()
+  c.moveTo(0, 0)
+  c.lineTo(412, 0)
+  c.lineTo(412, 216)
+  c.lineTo(306, 210)
+  c.lineTo(249, 164)
+  c.lineTo(213, 150)
+  c.lineTo(176, 178)
+  c.lineTo(163, 190)
+  c.lineTo(94, 187)
+  c.lineTo(82, 146)
+  c.lineTo(32, 158)
+  c.lineTo(0, 170)
+  c.closePath()
+  c.clip()
+  c.drawImage(img, 0, 0, 412, 250)
+  c.restore()
+}
+function heavyStride(
+  c: C,
+  e: Entity,
+  p: Pose,
+  t: number,
+  w: number,
+  h: number,
+  img: HTMLCanvasElement,
+  spatial: boolean,
+) {
+  if (spatial) c.imageSmoothingQuality = 'high'
   const boar = e.kind === 'boar'
   c.scale(w / 100, w / 100)
   const floor = (h * 50) / w,
@@ -900,8 +1121,36 @@ function heavyStride(c: C, e: Entity, p: Pose, t: number, w: number, h: number, 
       const step = foot(p.phase + (far ? PI : 0) + (front ? 0 : PI), stride, boar ? 8 : 6, 0.6)
       const hip = (front ? (boar ? 11 : 3) : -30) + (far ? 6 : -4)
       const hoof = hip + step.x * p.effort + (front ? 2 : -2)
-      const knee = (hip + hoof) / 2 + (front ? -3 : 3)
+      const knee = (hip + hoof) / 2 + (front ? -3 : 3) * (spatial && boar ? 1.52 : 1)
       const y = floor - step.lift * p.effort - (far ? 3 : 0)
+      if (spatial && boar) {
+        const shin = c.createLinearGradient(hoof - 4, 0, hoof + 4, 0)
+        shin.addColorStop(0, '#1c1116')
+        shin.addColorStop(0.6, '#814523')
+        shin.addColorStop(1, '#291512')
+        limb(c, hip, 3 - lift, knee, y * 0.61, hoof, y - 2, 6.35, far ? '#261415' : shin)
+        oval(c, knee, y * 0.55, 5.05, 6.1, far ? '#321411' : shin)
+        if (!far)
+          for (let k = -3; k < 4; k++) {
+            const a = knee + k
+            poly(
+              c,
+              [a - 1, y * 0.44, a + 1, y * 0.44, a - 1.6, y * 0.71 + sin(k * 3.4) * 1.5],
+              k % 2 ? '#492012' : '#754129',
+            )
+          }
+        for (const d of [-1, 1]) {
+          const u = hoof + d * 1.9
+          poly(
+            c,
+            [u - 1.5, y - 3.8, u + 1, y - 4, u + 3.46, y - 0.6, u + 0.7, y, u - 1.45, y - 0.4],
+            far ? '#180e14' : grad(c, y - 4, 4, ['#261618', '#76473a', '#120f15']),
+            ink,
+            0.45,
+          )
+        }
+        continue
+      }
       const radius = boar ? 4.6 : 7.8
       const hide = grad(c, 1, floor, [
         boar ? '#a55d32' : '#97704a',
@@ -965,6 +1214,79 @@ function heavyStride(c: C, e: Entity, p: Pose, t: number, w: number, h: number, 
   c.drawImage(img, -50, -floor, 100, 2 * floor)
 }
 
+// A fan of broken basalt vents rises behind the titan's shoulder.
+function mantleCrown(c: C, w: number, h: number) {
+  c.save()
+  c.scale(w / 100, h / 60)
+  for (const [x, y, a, r] of [
+    [-32, -14, -0.94, 3.8],
+    [-26, -19, -0.66, 4.7],
+    [-18, -23, -0.52, 5.1],
+    [-9, -26, -0.33, 4.9],
+    [0, -27, -0.2, 3.8],
+  ]) {
+    c.save()
+    c.translate(x, y)
+    c.rotate(a)
+    const top = -r * 1.48
+    pool(c, 0, top, r * 2.7, r * 2, 'f64b12', 0.54)
+    poly(
+      c,
+      [-r * 0.92, top, -r * 0.2, top - 1.6, r, top + 1, r * 1.18, 13, -r, 13],
+      grad(c, top, 13, ['#e55920', '#593344', '#273354', '#0e101d']),
+      ink,
+      0.43,
+    )
+    poly(c, [-r * 0.92, top, -r * 0.27, top + 0.85, -r * 0.51, 9, -r, 12], '#15172b')
+    poly(c, [r * 0.42, top + 0.47, r, top + 1, r * 0.97, 9, r * 0.62, 6], '#7984a8')
+    poly(
+      c,
+      [-r * 0.91, top, -r * 0.18, top - 1.5, r * 0.95, top + 0.88, -r * 0.23, top + 1.12],
+      '#ff8730',
+      '#592526',
+      0.24,
+    )
+    // Faceted seams and splintered edges tie each vent into the back.
+    for (let j = 0; j < 5; j++) {
+      const v = top + 1.6 + j * 1.93
+      const f = sin(x * 14 + j * 3) * 0.65
+      poly(
+        c,
+        [-r, v + 0.8, -r * 0.51, v + f, -r * 0.26, v + 2.7, -r * 0.95, v + 3.1, -r * 1.13, v + 2.2],
+        grad(c, v, 2.7, ['#526081', '#2d3144', '#15152a']),
+        '#191925',
+        0.18,
+      )
+      poly(c, [-r * 0.49, v + f, r * 0.47, v + 1 - f, -r * 0.1, v + 2.2, -r * 0.45, v + 1.44], '#747d9c88')
+      poly(
+        c,
+        [r * 0.42, v + 0.55, r * 1.07, v - 0.4 + f, r * 0.96, v + 1.7, r * 0.55, v + 2.26],
+        grad(c, v, 2, ['#a7abc4', '#495778', '#232039']),
+        '#322e41',
+        0.14,
+      )
+      limb(
+        c,
+        -r * 0.53,
+        v + 1 + f,
+        0.12,
+        v + 1.5,
+        r * 0.5,
+        v + 0.5 - f,
+        0.12,
+        j === 1 ? '#ff8b38' : '#1c1c32',
+      )
+    }
+    for (let j = 0; j < 3; j++) {
+      const dx = sin(x + j * 13) * r * 0.69
+      oval(c, dx, top - 1.6 - j * 0.81, 0.095 + 0.04 * j, 0.16, '#ffb44d')
+    }
+    oval(c, 0, top, r * 0.54, 0.5, '#fff0ab')
+    limb(c, -r * 0.2, top + 0.5, 0.2, top + 2.2, -0.25, top + 3.6, 0.33, '#ffb03d')
+    c.restore()
+  }
+  c.restore()
+}
 // Layer silhouette parts over the painted atlas. Size and gait also vary by form.
 function kit(c: C, e: Entity, t: number, w: number, h: number) {
   const f = e.form
@@ -1009,12 +1331,73 @@ const strideLength: Partial<Record<Kind, number>> = {
   boar: 22,
   bird: 22,
 }
+const animalArt = new Map<Kind, { width: number; coat: typeof crabCoat }>([
+  ['crab', { width: 360, coat: crabCoat }],
+  ['boar', { width: 360, coat: boarCoat }],
+  ['rhino', { width: 412, coat: rhinoCoat }],
+  ['colossus', { width: 600, coat: colossusCoat }],
+])
+
+// Local support planes. Offsets follow the original art's feet or resting base.
+function contactShade(c: C, e: Entity) {
+  if (e.caught || e.escape || e.reaction?.hidden) return
+  const s = e.size ?? 1
+  switch (e.kind) {
+    case 'grub':
+      pool(c, 0, 1.16 * s, 3.8 * s, 0.78 * s, '040612', 0.94)
+      break
+    case 'bug':
+      pool(c, 0, 1.08 * s, 3.34 * s, 0.63 * s, '090414', 0.86)
+      break
+    case 'scorpion':
+      if (e.young && e.young.age < 0) break
+      if (e.stage !== 4 && e.stage !== 5) pool(c, 0, 10, 16 * s, 4 * s, '040612', 0.87)
+      if (e.stage === 5) pool(c, 0, 10, 25 * s, 3.2 * s, '040612', 0.94)
+      if (e.stage === 4) pool(c, 0, 10, 19 * s, 3.8 * s, '040612', 0.94)
+      break
+    case 'crab':
+      pool(c, 0, 19, 42 * s, 8 * s, '030619', 0.96)
+      pool(c, 0, 19 - 10 * s, 34 * s, 12 * s, '196879', 0.28)
+      break
+    case 'boar':
+      pool(c, 0, 14, 25 * s, 4.6 * s, '240e12', 0.95)
+      break
+    case 'goat':
+      pool(c, 0, 10 * s, 15 * s, 2.7 * s, '200e15', 0.84)
+      break
+    case 'rhino':
+      pool(c, 0, 30, 57 * s, 10 * s, '160819', 0.98)
+      pool(c, 0, 30 - 8 * s, 42 * s, 9 * s, 'ff5e19', 0.26)
+      break
+    case 'centipede':
+      pool(c, 0, 85 * s, 355 * s, 52 * s, '0a0512', 0.96)
+      break
+    case 'colossus':
+      pool(c, 0, 145 * s, 326 * s, 60 * s, '060311', 0.97)
+      pool(c, 0, 109 * s, 247 * s, 84 * s, 'ff5614', 0.28)
+      break
+    case 'rock':
+      pool(c, e.r * 0.14, e.r * 0.64, e.r * 1.36, e.r * 0.82, '020412', 0.96)
+      if (layerAt(e.y) >= 3 && sin(e.phase ?? 0) > 0)
+        pool(c, -e.r * 0.43, -e.r * 0.54, e.r * 0.87, e.r * 0.66, 'ffb95e', 0.31)
+      break
+    case 'crystal':
+      pool(c, 0, e.r * 0.94, 1.56 * e.r, 0.39 * e.r, '030311', 0.98)
+      pool(c, 0, e.r * 0.86, 1.34 * e.r, 0.18 * e.r, '37ddff', 0.63)
+      break
+    case 'cell':
+      pool(c, 0.23 * s, 0.88 * s, 1.67 * s, 1.23 * s, '120d23', 0.78)
+      break
+  }
+}
+
 export function drawEntity(
   c: C,
   e: Entity,
   t: number,
   attack?: { angle: number; brace: number },
   lamp?: { x: number; y: number },
+  spatial = false,
 ): void {
   if (e.dead) return
   if (e.escape) digging(c, e, t, false)
@@ -1032,6 +1415,7 @@ export function drawEntity(
   }
   // Mixed packs share a single walkable floor, including larger crabs.
   if (e.lane) c.translate(0, 10 - (footing[k] ?? 10))
+  if (spatial) contactShade(c, e)
   const scale = e.size ?? 1
   const crawler = k === 'grub' || k === 'bug'
   const biological = k === 'scorpion' || strideLength[k] !== undefined
@@ -1072,7 +1456,10 @@ export function drawEntity(
     }
     c.restore()
   }
-  if (drawFauna(c, e, t, pose, attack?.brace, lamp)) {
+  if (
+    (spatial && modelPass.get(c)?.(e, t, pose, attack?.brace ?? 0)) ||
+    drawFauna(c, e, t, pose, attack?.brace, lamp, spatial)
+  ) {
     if (e.job?.carrying) {
       const rock = sprite('rock', 96)
       if (rock) {
@@ -1088,7 +1475,7 @@ export function drawEntity(
     const a = phase + t * 1.8
     c.scale(scale, scale)
     c.rotate(phase + 0.36 * sin(t * 1.65 + phase))
-    microbe(c, a, e.form ?? 0)
+    microbe(c, a, e.form ?? 0, spatial)
     c.restore()
     return
   }
@@ -1110,10 +1497,12 @@ export function drawEntity(
   const spec = species(k)
   if (spec) {
     const huge = giant(k)
-    const art = sprite(
+    const profile = spatial ? animalArt.get(k) : undefined
+    const source = sprite(
       k === 'colossus' ? 'rhino' : (k as Exclude<Frontier, 'colossus'>),
-      huge ? 600 : spec.width > 80 ? 240 : 120,
+      profile?.width ?? (huge ? 600 : spec.width > 80 ? 240 : 120),
     )
+    const art = profile && source ? creatureArt(source, profile.coat) : source
     const w = huge ? anatomy(e).width : spec.width * scale,
       h = huge ? anatomy(e).height : art ? (w * art.height) / art.width : e.r * 2
     const beat = sin(t * (huge ? 2 : k === 'boar' ? 13 : 6) + phase)
@@ -1122,8 +1511,11 @@ export function drawEntity(
       c.translate(0, floor - h / 2)
       shadow(c, 0, h / 2, w * 0.46)
       if (art && pose) {
-        if (k === 'scorpion' || k === 'crab') armored(c, e, pose, t + phase, w, h, art, attack?.brace ?? 0)
-        else heavyStride(c, e, pose, t + phase, w, h, art)
+        if (spatial && k === 'crab') c.imageSmoothingQuality = 'high'
+        if (k === 'scorpion' || k === 'crab')
+          armored(c, e, pose, t + phase, w, h, art, attack?.brace ?? 0, spatial)
+        else if (spatial && k === 'rhino') rhinoStride(c, art, pose, w, h)
+        else heavyStride(c, e, pose, t + phase, w, h, art, spatial)
         c.restore()
         return
       }
@@ -1146,8 +1538,24 @@ export function drawEntity(
         c.fill()
       }
     }
+    if (spatial && k === 'colossus') mantleCrown(c, w, h)
     if (art) c.drawImage(art, -w / 2, -h / 2, w, h)
     else oval(c, 0, 0, w / 2, h / 2, '#ac6937', ink, 1)
+    if (spatial && spec.power > 0 && floor) {
+      c.save()
+      c.scale(w / 100, w / 100)
+      c.translate(-14, -3)
+      oval(c, 0, 0, 10, 10, grad(c, -10, 20, armor), ink, 1)
+      oval(c, 0, 0, 8, 8, ink)
+      c.rotate(t * 2 + phase)
+      for (let j = 0; j < 7; j++) {
+        c.rotate((2 * PI) / 7)
+        box(c, 3, -1, 4, 2, 0.4, '#abb8ba')
+      }
+      glow(c, 0, 0, 9, '#ff912a')
+      oval(c, 0, 0, 2, 2, '#ffea8b')
+      c.restore()
+    }
     kit(c, e, t, w, h)
     c.restore()
     return
@@ -1167,7 +1575,7 @@ export function drawEntity(
       c.scale(scale, scale)
       c.translate(0, -10)
       const animal = sprite('goat', 256)
-      if (animal) ibex(c, t + phase, pose!, animal)
+      if (animal) ibex(c, t + phase, pose!, spatial ? creatureArt(animal, goatCoat) : animal, spatial)
       else goat(c, t + phase, abs(v))
       if (e.form === 3) {
         oval(c, 4, -10, 5.2, 5.6, grad(c, -15, 11, [white, '#c18848', '#6a3d22']), ink, 0.4)
@@ -1178,8 +1586,8 @@ export function drawEntity(
       }
       break
     case 'bird':
-      const raptor = sprite('bird')
-      if (raptor) eagle(c, t + phase, raptor)
+      const raptor = sprite('bird', spatial ? 264 : 0)
+      if (raptor) eagle(c, t + phase, raptor, spatial)
       else bird(c, t + phase)
       if (e.form === 0 || e.form === 3)
         poly(c, [-9, 0, -20, -6, -16, 0, -21, 5], e.form ? '#3e2d2c' : '#243b4d', ink, 0.4)
@@ -1194,6 +1602,17 @@ export function drawEntity(
       if (e.form === 2) for (const a of [-4, 0]) box(c, a, -4, 1, 8, 0.5, '#ffb634')
       break
     case 'crystal':
+      if (spatial) {
+        c.save()
+        c.rotate(phase)
+        for (let i = 0; i < 5; i++) {
+          c.rotate(1.2566)
+          const r = e.r * (1.3 + 0.64 * sin(phase * 7 + i))
+          poly(c, [2, -2, r, -3, r + 4, 0, r * 0.6, 2], '#398aa899', ink, 0.45)
+          poly(c, [2, -1, r, -3, r + 4, 0], '#aff9ffaa')
+        }
+        c.restore()
+      }
       deposit(c, e, t)
       break
     case 'truck':

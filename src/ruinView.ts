@@ -253,6 +253,7 @@ export function drawRuins(
   h: number,
   reduced: boolean,
   front: boolean,
+  spatial = false,
 ) {
   for (const hall of g.world.ruins.active) {
     if (hall.x < l - 300 || hall.x > l + w + 300 || hall.floor < top - 50 || hall.floor > top + h + 170)
@@ -261,7 +262,14 @@ export function drawRuins(
     c.translate(hall.x, hall.floor)
     if (front) ray(c, hall, g.time)
     else {
-      if (chamber.width) c.drawImage(chamber, -286, -152, 572, 201)
+      // The recess sits behind the masonry, gates and guardian.
+      const recess = spatial && !reduced ? 18 * Math.tanh((l + w * 0.5 - hall.x) / 108) : 0
+      if (chamber.width) c.drawImage(chamber, -286 + recess, -152, 572, 201)
+      if (spatial) {
+        pool(c, recess, -91, 113, 68, '40243d', 0.33)
+        pool(c, 0, -1, 245, 21, '090419', 0.83)
+        for (const x of masonry) pool(c, x + 6, -21, 23, 53, '100916', 0.68)
+      }
       const t = reduced ? 0 : g.time
       c.save()
       c.globalCompositeOperation = 'lighter'

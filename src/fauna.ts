@@ -1,3 +1,12 @@
+import {
+  creatureArt,
+  centipedeCoat,
+  stingerCoat,
+  lizardCoat,
+  mouseCoat,
+  bugCoat,
+  grubCoat,
+} from './creatureArt.ts'
 import { mantle } from './volcanoView.ts'
 import { armored } from './minerals.ts'
 import { carapace } from './mineralView.ts'
@@ -18,6 +27,25 @@ const mouse = clip('mice', 40, 252, 127, 5)
 const lizard = clip('iguanas', 44, 268, 143, 3)
 const stinger = clip('stingers', 31, 237, 173, 3)
 const titan = clip('borer', 640, 254, 106, 4)
+
+const coats = new Map([
+  [titan, centipedeCoat],
+  [stinger, stingerCoat],
+  [lizard, lizardCoat],
+  [mouse, mouseCoat],
+  [beetle, bugCoat],
+  [larva, grubCoat],
+])
+
+// Relative skylight on each animation atlas, with extra bounce near the lamp.
+const edgeLight = new Map<typeof larva, (reach: number) => number>([
+  [larva, () => 0.42],
+  [beetle, () => 0.34],
+  [mouse, (r) => 0.51 + 0.13 * r],
+  [lizard, (r) => 0.55 + 0.14 * r],
+  [stinger, (r) => 0.53 + 0.15 * r],
+  [titan, () => 0.44],
+])
 
 function animation(e: Entity) {
   switch (e.kind) {
@@ -68,6 +96,7 @@ export function drawFauna(
   pose?: Pose,
   brace = 0,
   lamp?: { x: number; y: number },
+  spatial = false,
 ) {
   const a = animation(e)
   if (!a?.image.naturalWidth) return false
@@ -118,9 +147,11 @@ export function drawFauna(
     )
   }
   const lit = lamp && !e.caught && e.kind === 'scorpion' && e.y > 0 && !e.escape
-  const masks = lit ? silhouettes(a.image) : undefined
   const reach = lamp ? Math.max(0, 1 - Math.hypot(lamp.x - e.x, lamp.y - e.y) / 56) : 0
-  if (masks && lamp) {
+  const grounded = spatial && !e.caught && !e.escape
+  const rimStrength = grounded ? (edgeLight.get(a)?.(reach) ?? 0) : 0
+  const masks = lit || rimStrength ? silhouettes(a.image) : undefined
+  if (lit && masks && lamp) {
     const side = c.getTransform().a < 0 ? -1 : 1
     const cast = side * Math.tanh((e.x - lamp.x) / 16) * reach
     c.save()
@@ -129,12 +160,15 @@ export function drawFauna(
     paint(masks.shadow)
     c.restore()
   }
-  paint(a.image)
+  const coat = spatial && coats.get(a)
+  if (coat)
+    c.drawImage(creatureArt(a.image, coat, frame, cols, 24 / cols), -160, -a.foot, 320, (320 * sh) / sw)
+  else paint(a.image)
   if (e.colony?.caldera) mantle(c, t, frame)
   if (armored(e)) carapace(c, frame, t)
   if (masks) {
     c.globalCompositeOperation = 'lighter'
-    c.globalAlpha *= 0.37 + 0.24 * reach
+    c.globalAlpha *= rimStrength || 0.37 + 0.24 * reach
     paint(masks.rim)
     if (a === lizard) {
       const x = 94,
@@ -149,7 +183,7 @@ export function drawFauna(
 
 // A shell splits along a jagged seam. Both halves follow the nest floor
 // as the young animal takes its first steps.
-function hatch(c: CanvasRenderingContext2D, e: Entity, t: number) {
+export function hatch(c: CanvasRenderingContext2D, e: Entity, t: number) {
   const age = e.young!.age
   const p = Math.min(1, Math.max(0, age / 0.55))
   c.save()

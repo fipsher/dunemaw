@@ -1,3 +1,5 @@
+import { graphics } from './graphics.ts'
+import { relief } from './strata.ts'
 import { caldera } from './volcanoView.ts'
 import { mushroomLight } from './forestView.ts'
 import type { Grove } from './forest.ts'
@@ -67,6 +69,33 @@ const panels = {
   mine,
   geode,
 }
+// Cache only paths. Paint, fixture damage and occupants remain live.
+const silhouettes = new Map<string, Path2D>()
+function outline(x: number, y: number) {
+  const key = x + ',' + y
+  let path = silhouettes.get(key)
+  if (path) return path
+  const a = Math.sin(x * 7 + y * 13),
+    b = Math.sin(x * 41 - y)
+  path = new Path2D()
+  path.moveTo(-112, 3)
+  for (let i = -11; i <= 11; i++) {
+    const height =
+      -61 +
+      i * i * 0.21 +
+      Math.sin(i * 2.7 + x) * 4 +
+      Math.max(0, i * a) * 1.6 +
+      Math.max(0, b) * 10 * Math.sin(0.28 * i + x) ** 2
+    path.lineTo(i * 10, height)
+  }
+  path.lineTo(112, 3)
+  for (let i = 11; i >= -11; i--)
+    path.lineTo(i * 10, 12 + 5 * Math.cos(i * 0.59 + y) + 3 * Math.sin(i * 9 + b))
+  path.closePath()
+  if (silhouettes.size >= 256) silhouettes.delete(silhouettes.keys().next().value!)
+  silhouettes.set(key, path)
+  return path
+}
 export function drawRoom(
   c: Context,
   x: number,
@@ -78,6 +107,7 @@ export function drawRoom(
   worm: { x: number; y: number },
   damage?: Ruin,
   grove?: Grove,
+  cameraX?: number,
 ) {
   const panel = grove?.violet ? violet : panels[art]
   if (!panel.width) return false
@@ -89,8 +119,18 @@ export function drawRoom(
   const direction = grove?.direction ?? 1
   c.save()
   c.scale(direction, 1)
-  prepareRoof(panel, top, damage, reduced ? Infinity : time, direction)
-  c.drawImage(panel, -110, top, 220, 84.65)
+  const roof = prepareRoof(panel, top, damage, reduced ? Infinity : time, direction)
+  c.save()
+  // Pivot at floor height. Leave the authored damage and grove anchors fixed.
+  if (cameraX !== undefined && !reduced && !damage && !grove) {
+    const shift = direction * 8 * Math.tanh((cameraX - x) / (span * 0.46))
+    c.transform(1, 0, shift / top, 1, 0, 0)
+  }
+  if (!grove && (art === 'den' || art === 'burrow' || art === 'geode')) {
+    c.clip(outline(x, y))
+  }
+  c.drawImage(roof, -110, top, 220, 84.65)
+  c.restore()
   function glow(x: number, y: number, r: number, col: string) {
     const gr = c.createRadialGradient(x, y, 0, x, y, r)
     gr.addColorStop(0, col)
@@ -131,6 +171,11 @@ export function drawRoom(
     grove?.violet,
     direction,
   )
+  if (!grove && span > 30 && (art === 'mine' || span * graphics.current.detail > 22)) {
+    c.save()
+    relief(c, x, y, t, alarm <= time, art === 'mine')
+    c.restore()
+  }
   if (grove) mushroomLight(c, t, time - grove.release, grove.violet)
   c.restore()
   if (art === 'mine') {

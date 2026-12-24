@@ -22,10 +22,10 @@ function dust(c: Context, x: number, y: number, r: number, strength: number) {
   c.restore()
 }
 
-// Each painting has one working surface. Replace pixels in place only
-// when a section changes, leaving the feathered outline and floor untouched.
-type Strip = { active: boolean; x: number; original: ImageData; broken: ImageData }
+// Keep the feathered painting immutable. Rooms sharing it can have different damage.
+type Strip = { x: number; broken: ImageData }
 const roofs = new WeakMap<HTMLCanvasElement, Map<number, Strip>>()
+const variants = new Map<HTMLCanvasElement, { panel: HTMLCanvasElement; mask: number }>()
 function fracture(panel: HTMLCanvasElement, index: number, top: number): Strip {
   const c = panel.getContext('2d')!
   const scale = panel.width / 220
@@ -49,7 +49,7 @@ function fracture(panel: HTMLCanvasElement, index: number, top: number): Strip {
       if (shift) target[row * width + col] = source[(row + shift) * width + col]
     }
   }
-  return { active: false, x, original, broken }
+  return { x, broken }
 }
 
 export function prepareRoof(
@@ -59,25 +59,40 @@ export function prepareRoof(
   now: number,
   direction = 1,
 ) {
-  let strips = roofs.get(panel)
-  if (!strips && !room) return
-  if (!strips) {
-    strips = new Map()
-    roofs.set(panel, strips)
-  }
+  if (!room) return panel
+  let mask = 0
   for (let i = 0; i < ribs.length; i++) {
-    const start = room?.falls[direction === 1 ? i : ribs.length - 1 - i]
-    const broken = start !== undefined && start <= now
+    const start = room.falls[direction === 1 ? i : ribs.length - 1 - i]
+    if (start !== undefined && start <= now) mask |= 1 << i
+  }
+  if (!mask) return panel
+  for (const [image, key] of variants) {
+    if (key.panel === panel && key.mask === mask) {
+      variants.delete(image)
+      variants.set(image, key)
+      return image
+    }
+  }
+  // Limit to four full paintings across all biomes, reusing the oldest surface.
+  const image = variants.size >= 4 ? variants.keys().next().value! : document.createElement('canvas')
+  variants.delete(image)
+  image.width = panel.width
+  image.height = panel.height
+  const ctx = image.getContext('2d')!
+  ctx.drawImage(panel, 0, 0)
+  let strips = roofs.get(panel)
+  if (!strips) roofs.set(panel, (strips = new Map()))
+  for (let i = 0; i < ribs.length; i++) {
+    if (!(mask & (1 << i))) continue
     let strip = strips.get(i)
-    if (!strip && broken) {
+    if (!strip) {
       strip = fracture(panel, i, top)
       strips.set(i, strip)
     }
-    if (strip && strip.active !== broken) {
-      panel.getContext('2d')!.putImageData(broken ? strip.broken : strip.original, strip.x, 0)
-      strip.active = broken
-    }
+    ctx.putImageData(strip.broken, strip.x, 0)
   }
+  variants.set(image, { panel, mask })
+  return image
 }
 
 function cracks(c: Context, x: number, y: number, seed: number) {
@@ -204,6 +219,59 @@ export function drawDamage(c: Context, room: Ruin, art: RoomArt, now: number, se
       }
     }
     rubble(c, x, y, age, seed + i, room, now)
+    // The arch sheds broad plates after the fine grit, on the same
+    // gravity clock as the smaller fragments. Keep the talus on the ridge.
+    if (age >= 0) {
+      const rock = sprite('rock', 96)
+      for (const side of [-1, 1]) {
+        const id = seed + i * 37 + side
+        const t = age - 0.04 - 0.14 * noise(id)
+        if (t < 0) continue
+        const half = 4.2 + noise(id + 3) * 4.4
+        const arc = trajectory(-y - 3, side * (3 + noise(id) * 7), 0.16, t)
+        const px = x + side * 6 + arc.x
+        const pile = ridge(room, px, now)
+        const since = t - arc.fall
+        if (since >= 0 && since < 0.64) {
+          dust(c, px + side * since * 23, -since * 13, 5 + since * 26, 0.57 * (1 - since / 0.64))
+        }
+        c.save()
+        c.translate(px, arc.y - 2.2 - pile * 0.72)
+        c.rotate(
+          side * (0.09 + Math.min(t, arc.fall) * 1.18) * Math.max(0.26, 1 - Math.max(0, since) * 3) +
+            (noise(id + 5) - 0.5) * 0.51,
+        )
+        c.scale(half * side, 2.4 + noise(id + 7) * 2.1)
+        c.beginPath()
+        c.moveTo(-1, -0.28)
+        c.lineTo(-0.53, -1)
+        c.lineTo(0.8, -0.72)
+        c.lineTo(1, 0.37)
+        c.lineTo(0.51, 0.91)
+        c.lineTo(-0.84, 0.58)
+        c.closePath()
+        c.fillStyle = '#241620'
+        c.fill()
+        c.clip()
+        if (rock) c.drawImage(rock, -1, -1, 2, 2)
+        c.fillStyle = '#28181bc7'
+        c.beginPath()
+        c.moveTo(-1, -0.28)
+        c.lineTo(0.3, 0.06)
+        c.lineTo(1, -0.2)
+        c.lineTo(1, 1)
+        c.lineTo(-1, 1)
+        c.fill()
+        c.fillStyle = '#ffc37eac'
+        c.beginPath()
+        c.moveTo(-1, -0.28)
+        c.lineTo(-0.53, -1)
+        c.lineTo(0.8, -0.72)
+        c.lineTo(-0.44, -0.63)
+        c.fill()
+        c.restore()
+      }
+    }
   }
   if (room.repairs) {
     const stone = sprite('rock', 96)

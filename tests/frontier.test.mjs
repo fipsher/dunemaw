@@ -88,6 +88,6 @@ test('both starting directions lead through cells into the insect habitat', () =
     assert.ok(g.time > 15)
     g.step(1 / 60, cmd)
     assert.ok(g.world.entities.some((e) => e.kind === 'grub'))
-    assert.ok(!g.world.entities.some((e) => e.kind === 'cell' && e.id.startsWith('c')))
+    assert.ok(g.world.entities.some((e) => !e.dead && e.kind === 'cell' && e.id.startsWith('c')))
   }
 })

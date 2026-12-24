@@ -1,3 +1,4 @@
+import { artReady } from './graphics.ts'
 import { pool, beam } from './atmosphere.ts'
 import { save, type Game } from './game.ts'
 type C = CanvasRenderingContext2D
@@ -8,7 +9,8 @@ function seed(i: number) {
 }
 
 // Periodic height field. Bake raking light on the rock once, then tile in world space.
-let relief: HTMLCanvasElement | undefined
+export let rockHeights: Float32Array | undefined
+export let relief: HTMLCanvasElement | undefined
 // Generate small strips between frames so starting a run never waits for the texture.
 function* bakeStone() {
   const tile = document.createElement('canvas'),
@@ -52,7 +54,9 @@ function* bakeStone() {
     pixels.data[i * 4 + 3] = v > 0 ? v : -v * 1.6
   }
   c.putImageData(pixels, 0, 0)
+  rockHeights = heights
   relief = tile
+  artReady()
 }
 const strips = bakeStone()
 function prepare() {
@@ -125,7 +129,7 @@ export function horizon(c: C, l: number, t: number, w: number, time: number, nig
   }
   c.restore()
 }
-export function workLight(c: C, g: Game) {
+export function workLight(c: C, g: Game, shadowOnly = false) {
   const m = g.m
   c.save()
   if (m.y > 0) {
@@ -150,6 +154,10 @@ export function workLight(c: C, g: Game) {
       c.stroke()
       c.globalAlpha = 1
     }
+  }
+  if (shadowOnly) {
+    c.restore()
+    return
   }
   // The underside carries a contact shadow even as the worm changes direction.
   c.beginPath()

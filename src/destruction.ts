@@ -43,7 +43,7 @@ export function roofLoss(offset: number) {
 // Permanent changes are sparse: at most five roof timestamps and one
 // fixture per damaged room. Never keep a reference to an evicted chunk.
 function key(e: Entity) {
-  return e.colony?.slots[0] ?? e.lane ?? e.id
+  return e.colony?.slots[0] ?? e.lane?.id ?? e.lane ?? e.id
 }
 
 export class Destruction {
@@ -107,6 +107,18 @@ export class Destruction {
           }
         }
       }
+      // A lone bridge cannot hang between two voids. Wait for both
+      // neighbours to release before adding the final, delayed collapse.
+      if (direct)
+        for (let i = 1; i < ribs.length - 1; i++) {
+          const a = room.falls[i - 1],
+            b = room.falls[i + 1]
+          if (room.falls[i] !== undefined || a === undefined || b === undefined) continue
+          const failure = Math.max(a, b) + 0.46
+          room.falls[i] = failure
+          room.unsafeUntil = Math.max(room.unsafeUntil ?? 0, failure + 2.4)
+          changes++
+        }
       const prop = fixture(roomArt(e))
       if (
         room.wrecked === undefined &&

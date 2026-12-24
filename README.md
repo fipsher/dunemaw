@@ -22,6 +22,14 @@ Open the network URL printed by Vite on a phone connected to the same trusted Wi
 
 Offline caching works after a successful visit via HTTPS or localhost. Phones using plain HTTP on a LAN require the server. The save is scoped to the current browser and origin. It contains crystals, purchased upgrades, unlocked rigs and records, and migrates older `dunemaw` data on the same origin. A run ends on refresh.
 
+## Compare renderers
+
+Choose a renderer in Settings or Pause, or switch during a run with **1** (Canvas 2D), **2** (Three.js 2.5D), or **3** (Compare). Canvas is the default. Append `?renderer=compare` or `?renderer=three` to the game URL to start with that selection. Three.js requires WebGL 2 and falls back to Canvas if the context fails.
+
+Compare shows the same simulation twice, side by side in landscape and stacked in portrait. Tap **1×** to magnify both views. The two numbers are average CPU milliseconds per draw, including the painted world and texture submission in the hybrid Three.js view. FPS measures the combined display rate. These counters exclude GPU completion and do not predict either renderer's standalone FPS.
+
+Run `node tests/compare.mjs` with Chrome installed to exercise zoom, resizing, mode changes and WebGL loss. Run `node tests/profile.mjs` for a seeded Canvas baseline.
+
 ## Controls
 
 | Touch | Keyboard | Action |
