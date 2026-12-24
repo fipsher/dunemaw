@@ -1,8 +1,9 @@
+import type { Grove } from './forest.ts'
 import { grow } from './family.ts'
 import type { Entity } from './world.ts'
 import { specialize } from './roster.ts'
 
-export type Colony = { x: number; y: number; stage: number; slots: string[]; child?: string }
+export type Colony = { grove?: Grove; x: number; y: number; stage: number; slots: string[]; child?: string }
 
 type Arrival = { due: number; stage: number; roll: number; settled: boolean; birth?: number }
 

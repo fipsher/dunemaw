@@ -1,3 +1,4 @@
+import { rootX } from './forest.ts'
 import { gallerySpan, tiny } from './frontier.ts'
 import { traitsOf } from './roster.ts'
 import type { Destruction } from './destruction.ts'
@@ -8,6 +9,7 @@ export type Reaction = {
   until: number
   safeAt: number
   side: number
+  hidden?: boolean
   protecting?: boolean
   collapse?: boolean
   escaped?: boolean
@@ -223,9 +225,22 @@ export function react(
   }
   if (r.mode === 'recover' && time >= r.until) r.mode = 'guard'
   const radius = span - (small ? 5 : 17)
+  const root = den.x + ((slot === 0 ? -1 : 1) * span * rootX) / 110
+  const conceal =
+    den.grove &&
+    !wrecked &&
+    !e.young &&
+    r.mode === 'flee' &&
+    (slot === 0 || slot === den.slots.length - 1) &&
+    !r.escaped &&
+    Math.hypot(x - root, y - den.y) > 21
+  r.hidden = !!conceal && Math.abs(root - e.x) < 4
   let target = e.x
   let speed = small ? 24 : 48
-  if (e.young) {
+  if (conceal) {
+    target = root
+    speed = 62
+  } else if (e.young) {
     target = den.x - r.side * radius * 0.52
     speed = 52
   } else if (r.mode === 'flee') {
@@ -274,7 +289,7 @@ export function react(
   }
   const velocity = limit((target - e.x) * (r.mode === 'charge' ? 20 : 6), speed)
   e.vx = (e.vx ?? 0) + (velocity - (e.vx ?? 0)) * (1 - Math.exp(-dt * (r.mode === 'charge' ? 32 : 15)))
-  e.x = den.x + limit(e.x + e.vx * dt - den.x, radius)
+  e.x = den.x + limit(e.x + e.vx * dt - den.x, conceal ? Math.max(radius, span * 0.75) : radius)
   if (small) {
     const lift = r.mode === 'flee' ? (slot % 2 ? 7 : -7) : 0
     e.y += (e.base! + lift - e.y) * Math.min(1, dt * 5)

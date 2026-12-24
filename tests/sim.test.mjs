@@ -141,7 +141,7 @@ test('seeded chunks in both directions persist destroyed targets across eviction
   assert.deepEqual(w.entities, new World(515).entities)
   assert.notDeepEqual(w.entities, new World(516).entities)
   const ids = w.entities.map((e) => e.id)
-  const victim = w.entities.find((e) => e.kind === 'battery')
+  const victim = w.entities.find((e) => e.kind === 'crystal')
   w.hurt(victim)
   for (const x of [-12000, 12000, 0]) w.step(dt, x, 40, 1, 0)
   assert.deepEqual(
@@ -246,10 +246,8 @@ test('food, nine-bite frenzy, armor invulnerability and persistent crystal credi
   const g = new Game(15)
   g.mass = stageFor(6).mass
   g.energy = 0
-  g.consume(target('battery'))
-  assert.equal(g.energy, 18)
   for (let i = 0; i < 9; i++) g.consume(target('goat', 'g' + i))
-  assert.equal(g.energy, 45)
+  assert.equal(g.energy, 27)
   assert.equal(g.frenzy, 5)
   g.damage(18)
   assert.equal(g.armor, 100)

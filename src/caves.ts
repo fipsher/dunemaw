@@ -1,3 +1,5 @@
+import { mushroomLight } from './forestView.ts'
+import type { Grove } from './forest.ts'
 import { chamberLight } from './atmosphere.ts'
 import { drawDamage, prepareRoof } from './rockfall.ts'
 import type { RoomArt, Ruin } from './destruction.ts'
@@ -54,7 +56,8 @@ const den = chamber('den'),
   mine = chamber('mine'),
   burrow = chamber('burrow'),
   geode = chamber('geode')
-const panels = { den, burrow, mine, geode }
+const violet = chamber('inkcap')
+const panels = { forest: chamber('mycelium'), den, burrow, mine, geode }
 export function drawRoom(
   c: Context,
   x: number,
@@ -65,15 +68,19 @@ export function drawRoom(
   reduced: boolean,
   worm: { x: number; y: number },
   damage?: Ruin,
+  grove?: Grove,
 ) {
-  const panel = panels[art]
+  const panel = grove?.violet ? violet : panels[art]
   if (!panel.width) return false
   const t = (reduced ? 0 : time) + Math.abs(x) * 0.017
   c.save()
   c.translate(x, y)
   c.scale(span / 110, span / 110)
-  const top = panel === burrow || panel === geode ? -63 : -62
-  prepareRoof(panel, top, damage, reduced ? Infinity : time)
+  const top = grove?.violet ? -60.5 : grove ? -64 : panel === burrow || panel === geode ? -63 : -62
+  const direction = grove?.direction ?? 1
+  c.save()
+  c.scale(direction, 1)
+  prepareRoof(panel, top, damage, reduced ? Infinity : time, direction)
   c.drawImage(panel, -110, top, 220, 84.65)
   function glow(x: number, y: number, r: number, col: string) {
     const gr = c.createRadialGradient(x, y, 0, x, y, r)
@@ -108,11 +115,15 @@ export function drawRoom(
     art,
     t,
     shut,
-    ((worm.x - x) * 110) / span,
+    ((worm.x - x) * 110 * direction) / span,
     ((worm.y - y) * 110) / span,
     reduced ? Infinity : time,
     damage,
+    grove?.violet,
+    direction,
   )
+  if (grove) mushroomLight(c, t, time - grove.release, grove.violet)
+  c.restore()
   if (art === 'mine') {
     if (!shut) {
       for (const [x, y] of [

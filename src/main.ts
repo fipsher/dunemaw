@@ -1,5 +1,7 @@
+import { capX } from './forest.ts'
+import { forestLayer } from './forestView.ts'
 import { illumination } from './atmosphere.ts'
-import { species, anatomy, giant } from './frontier.ts'
+import { species, anatomy, giant, galleryFloor, gallerySpan } from './frontier.ts'
 import type { Entity } from './world.ts'
 import { stageFor, requiredSize, visibleAt, encounter, weakPoint } from './growth.ts'
 import { unlockSound, soundFrame, silence } from './sound.ts'
@@ -616,7 +618,10 @@ function hud() {
   text('points', g.score.toLocaleString() + ' pts')
   text(
     'zone',
-    (m.y >= layers[1].depth ? layers[layerAt(m.y)].name : habitat) + ' · ' + depth.toLocaleString() + ' m',
+    (g.inForest ? 'Fungal Forest' : m.y >= layers[1].depth ? layers[layerAt(m.y)].name : habitat) +
+      ' · ' +
+      depth.toLocaleString() +
+      ' m',
   )
   text('level', 'LV ' + g.level)
   text('loot', '◆ ' + g.gems)
@@ -796,6 +801,19 @@ function combatCues(visible: Entity[], px: number, left: number, top: number, w:
     c.fillText(msg, 0, 4)
     c.restore()
   }
+  for (const e of g.world.forests) {
+    const den = e.colony!,
+      bed = den.grove!
+    const age = g.time - bed.release
+    if (age < -0.78 || age > 0.42) continue
+    const scale = gallerySpan(e) / 110
+    label(
+      den.x + capX(bed.violet) * bed.direction * scale,
+      galleryFloor(e) - 36 * scale,
+      'TOXIC SPORES',
+      '#cfff66',
+    )
+  }
   for (const e of visible) {
     const stunned = (e.stunnedUntil ?? 0) > g.time
     const warning = (e.windupUntil ?? 0) > g.time
@@ -816,6 +834,7 @@ function combatCues(visible: Entity[], px: number, left: number, top: number, w:
       if (e.power && g.drillAt(e.power) < e.power) label(e.x, y, 'D ' + e.power, '#f1bb91')
       continue
     }
+    if (e.reaction?.hidden) continue
     if (e.chargeLane || (e === g.predators.actor && g.predators.danger)) continue
     if (e === g.predators.actor && g.predators.phase === 'prey') {
       label(e.x, y - 18 * px, 'HUNT · +12 ARMOR', hue)
@@ -1024,6 +1043,7 @@ function render() {
     drawEntity(c, titan, save.reduce ? 0 : g.time)
   }
   const visible: Entity[] = []
+  const pickups: Entity[] = []
   for (const e of g.world.entities) {
     if (e.dead || giant(e.kind) || !visibleAt(e, g.rank)) continue
     const margin = e.chargeLane
@@ -1032,6 +1052,10 @@ function render() {
         ? Math.max(e.r * 3, 360)
         : Math.max(8, e.r * 2.2)
     if (e.x < x - margin || e.x > x + w + margin || e.y < y - margin || e.y > y + h + margin) continue
+    if (e.kind === 'crystal' || e.kind === 'cache') {
+      pickups.push(e)
+      continue
+    }
     if (e.chargeLane && (e.stunnedUntil ?? 0) <= g.time) {
       c.save()
       c.beginPath()
@@ -1075,6 +1099,8 @@ function render() {
     if (behind) c.globalAlpha = 1
     else if (e.stage || e.boss || e.kind === 'rock' || e.kind === 'cell') visible.push(e)
   }
+  forestLayer(c, g, x, y, w, h, save.reduce, false)
+  for (const item of pickups) drawEntity(c, item, save.reduce ? 0 : g.time)
   if (titan && !titan.dead && !titan.cooldown) visible.push(titan)
   c.save()
   if (!save.reduce && g.immune > 0 && Math.sin(g.time * 32) < 0) c.globalAlpha = 0.6
@@ -1092,6 +1118,7 @@ function render() {
     save.reduce,
   )
   c.restore()
+  forestLayer(c, g, x, y, w, h, save.reduce, true)
   illumination(c, g, save.reduce)
   effects(c, g)
   const ring = g.ring

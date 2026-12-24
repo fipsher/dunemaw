@@ -49,7 +49,7 @@ test('deterministic deep chunk rewards cannot be collected again after streaming
   const w = new World(3)
   const jump = (x, y) => w.step(dt, x, y, 0, 0)
   jump(-300, 12300)
-  const loot = w.entities.filter((e) => e.kind === 'cache' || e.kind === 'crystal' || e.kind === 'battery')
+  const loot = w.entities.filter((e) => e.kind === 'cache' || e.kind === 'crystal')
   assert.ok(loot.some((e) => e.kind === 'cache'))
   assert.ok(w.entities.some((e) => e.kind === 'mine' || e.kind === 'vent'))
   for (const e of loot) assert.equal(w.hurt(e), true)
@@ -59,7 +59,7 @@ test('deterministic deep chunk rewards cannot be collected again after streaming
   for (let i = 0; i < 100; i++) {
     jump(i * 500, 15000 + i * 745)
     assert.ok(w.entities.length < 320)
-    assert.ok(w.entities.some((e) => e.kind === 'battery'))
+    assert.ok(!w.entities.some((e) => e.kind === 'battery'))
     assert.equal(new Set(w.entities.map((e) => e.id)).size, w.entities.length)
   }
 })

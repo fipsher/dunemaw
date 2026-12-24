@@ -1,3 +1,4 @@
+import { grove } from './forest.ts'
 import { care, rebuild, type Young, type Job } from './family.ts'
 import { FoodChain, type Activity } from './foodchain.ts'
 import { fitRooms, center } from './layout.ts'
@@ -13,7 +14,6 @@ export type Kind =
   | 'bird'
   | 'cell'
   | 'bug'
-  | 'battery'
   | 'crystal'
   | 'truck'
   | 'tank'
@@ -95,7 +95,6 @@ const radii: Record<Kind, number> = {
   bird: 10,
   cell: 1.3,
   bug: 2.5,
-  battery: 11,
   crystal: 9,
   truck: 19,
   tank: 20,
@@ -118,6 +117,10 @@ function rng(s: number) {
     a ^= a + Math.imul(a ^ (a >>> 7), 61 | a)
     return ((a ^ (a >>> 14)) >>> 0) / 4294967296
   }
+}
+// Preserve the seeded positions of caves and hazards after retiring pickup slots.
+function skipRolls(roll: () => number, count: number) {
+  for (let n = 0; n < count; n++) roll()
 }
 function zone(i: number) {
   const n = biomes.length
@@ -159,6 +162,7 @@ export class World {
   private feeding = false
   private cells = new Map<string, Entity[]>()
   private nextTitan = 8
+  forests: Entity[] = []
   galleries: Entity[] = []
   pockets: Entity[] = []
   threat = 1
@@ -211,14 +215,12 @@ export class World {
     // Preserve a clear exit in both directions, including after chunk eviction.
     for (const e of this.entities) {
       if (Math.abs(e.x) > spacing * 4 + e.r + 18 || Math.abs(e.y - y) > e.r + 30) continue
-      if (e.kind !== 'battery') {
-        if (footing[e.kind]) {
-          this.launchClearance.add(e.id)
-          this.layoutDirty = true
-        }
-        e.dead = true
-        this.removed.add(e.id)
+      if (footing[e.kind]) {
+        this.launchClearance.add(e.id)
+        this.layoutDirty = true
       }
+      e.dead = true
+      this.removed.add(e.id)
     }
     for (const side of [-1, 1]) {
       let lane: Entity['lane']
@@ -309,12 +311,10 @@ export class World {
       if (area === 1 || roll() < 0.45) put(area === 1 ? 'goat' : 'truck', 560)
     }
     put(area === 4 ? 'hover' : area === 2 ? 'scout' : 'bird', 345, -90 - roll() * 60)
-    if (start || i % 3 === 0)
-      put('battery', start ? (i === 0 ? 230 : 534) : 300 + roll() * 150, 72 + roll() * 18)
-    // Keep an open rail corridor at y=350 and fuel on all three hunting layers.
+    if (start || i % 3 === 0) skipRolls(roll, start ? 3 : 4)
+    // Keep an open rail corridor at y=350.
     for (let row = 0; row < 3; row++) {
-      const depth = [114, 284, 520][row] + roll() * 58
-      if (row && (((i + row) % 4) + 4) % 4 === 1) put('battery', 600 + roll() * 120, depth)
+      skipRolls(roll, row && (((i + row) % 4) + 4) % 4 === 1 ? 4 : 1)
       const ore = 45 + roll() * 490
       for (let n = 0; n <= row; n++) put('crystal', ore + n * 38, [193, 410, 675][row] + roll() * 10)
     }
@@ -336,7 +336,7 @@ export class World {
       for (let j = 0; j < 4; j++) {
         const cx = 84 + j * 187,
           cy = j % 2 ? 421 : 170
-        put('battery', cx, cy)
+        skipRolls(roll, 2)
         put('mine', cx + 68, cy - 36)
         put('crystal', cx + 36, cy + 21)
       }
@@ -359,7 +359,7 @@ export class World {
       for (let n = 0; n < count; n++) {
         const cx = spacing * (n + 0.5 + (roll() - 0.5) * 0.19)
         const cy = top + roll() * (bottom - top)
-        const colony: Colony = { x: left + cx, y: cy, stage, slots: [] }
+        const colony: Colony = { x: left + cx, y: cy, stage, slots: [], grove: grove(left + cx, stage, cy) }
         const side = roll() < 0.5 ? -1 : 1
         const members = roll() < 0.6 ? 3 : 2
         for (let k = 0; k < members; k++) {
@@ -398,7 +398,7 @@ export class World {
     return this.restoreChunk(list)
   }
 
-  // Every deep chunk contains a winding line of ore, food, a fuel pocket,
+  // Every deep chunk contains a winding line of ore, food,
   // and a heavier seam hiding more valuable salvage.
   private deepChunk(col: number, row: number) {
     const roll = rng(this.seed ^ Math.imul(col, 0x9e3779b1) ^ Math.imul(row, 0x85ebca6b))
@@ -416,7 +416,7 @@ export class World {
         vein = 60 + roll() * 435,
         h = offset + 42 + roll() * 40
       for (let j = 0; j < (pocket === 5 ? 5 : 3); j++) put('crystal', vein + 34 * j, h + 13 * Math.sin(j + n))
-      put('battery', n % 2 ? 54 + roll() * 220 : 510 + roll() * 200, offset + 160)
+      skipRolls(roll, 3)
       const rock = put('rock', n % 2 ? 520 + roll() * 190 : 55 + roll() * 130, offset + 175)
       rock.r = 24 + roll() * 20
       const hazard = put(pocket === 6 || roll() < 0.24 ? 'vent' : 'mine', 350 + roll() * 90, offset + 180)
@@ -507,6 +507,7 @@ export class World {
     }
     if (this.layoutDirty) {
       fitRooms(this.galleries)
+      this.forests = this.galleries.filter((e) => e.colony?.grove && e.colony.slots[0] === e.id)
       this.layoutDirty = false
     }
   }
@@ -923,7 +924,7 @@ export class World {
         const t = time * traits.pace + phase
         const target = e.young
           ? e.home! + Math.min(17, e.young.age * 6) * Math.sin(t * 2.35)
-          : e.home! + reach * 0.32 * Math.sin(t)
+          : e.home! + (e.colony.grove ? Math.sign(e.colony.x - e.home!) * 8 : 0) + reach * 0.32 * Math.sin(t)
         const speed = reach * 1.35 * traits.pace
         e.vx = clamp((target - e.x) * 2.8, -speed, speed)
         e.x += e.vx * dt

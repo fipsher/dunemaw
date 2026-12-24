@@ -76,18 +76,15 @@ test('boost costs energy independently of hunger, efficient engines spend less',
     near(g.hunger, 100 - 0.75)
   }
 })
-test('feeding and batteries replenish different resources', () => {
+test('feeding replenishes both hunger and energy', () => {
   const g = arena()
   g.mass = stageFor(6).mass
   g.hunger = 20
   g.energy = 20
   const target = { x: 0, y: 40, r: 9, tier: 1, hp: 1, dead: false }
-  g.consume({ ...target, kind: 'battery', id: 'battery' })
-  near(g.hunger, 20)
-  near(g.energy, 38)
   g.consume({ ...target, kind: 'goat', id: 'goat' })
   near(g.hunger, 30)
-  near(g.energy, 41)
+  near(g.energy, 23)
 })
 test('a deep checkpoint can sustain an active hunt without automatic pressure death', () => {
   save.station = 8

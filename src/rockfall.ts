@@ -52,7 +52,13 @@ function fracture(panel: HTMLCanvasElement, index: number, top: number): Strip {
   return { active: false, x, original, broken }
 }
 
-export function prepareRoof(panel: HTMLCanvasElement, top: number, room: Ruin | undefined, now: number) {
+export function prepareRoof(
+  panel: HTMLCanvasElement,
+  top: number,
+  room: Ruin | undefined,
+  now: number,
+  direction = 1,
+) {
   let strips = roofs.get(panel)
   if (!strips && !room) return
   if (!strips) {
@@ -60,7 +66,7 @@ export function prepareRoof(panel: HTMLCanvasElement, top: number, room: Ruin | 
     roofs.set(panel, strips)
   }
   for (let i = 0; i < ribs.length; i++) {
-    const start = room?.falls[i]
+    const start = room?.falls[direction === 1 ? i : ribs.length - 1 - i]
     const broken = start !== undefined && start <= now
     let strip = strips.get(i)
     if (!strip && broken) {

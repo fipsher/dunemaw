@@ -86,7 +86,7 @@ const engineering: Entry[][] = [
     ['Efficient Combustion', 5, (n) => `Reduce boost energy cost by ${5 * n}%.`],
     ['Reinforced Systems', 5, (n) => `Take ${5 * n}% less damage while above 50% armor.`],
     null,
-    ['Power Recovery', 5, (n) => `Batteries restore ${15 * n}% more energy when below 30% energy.`],
+    ['Power Recovery', 5, (n) => `Living prey restore ${15 * n}% more energy when below 30% energy.`],
   ],
   [
     ['Recycling Unit', 3, (n) => `Mechanical kills restore ${2 * n} energy.`],
@@ -95,7 +95,7 @@ const engineering: Entry[][] = [
     null,
   ],
   [
-    ['Emergency Battery', 1, () => 'Restore 35% energy when empty, once per run.', 'E4'],
+    ['Emergency Reserve', 1, () => 'Restore 35% energy when empty, once per run.', 'E4'],
     ['Self Repair', 5, (n) => `Above 75% energy, repair ${num(0.6 * n)}% armor every 5s.`],
     null,
     [
@@ -120,11 +120,11 @@ const engineering: Entry[][] = [
     [
       'Magnetic Field',
       3,
-      (n) => `Increase pickup range by ${n * 5}m.${n === 3 ? ' At max rank, also collect batteries.' : ''}`,
+      (n) => `Increase pickup range by ${n * 5}m.`,
     ],
   ],
   [
-    ['Coolant Injection', 5, (n) => `Batteries reduce non-ultimate cooldowns by ${9 * n}%.`],
+    ['Coolant Injection', 5, (n) => `Living prey reduce non-ultimate cooldowns by ${0.5 * n}% per point of base meal energy.`],
     [
       'Failsafe Protocol',
       2,
@@ -166,7 +166,7 @@ const excavation: Entry[][] = [
   ],
   [
     ['Diamond Coating', 3, (n) => `Gain +${10 * n}% drilling power against hard materials.`],
-    ['Deep Reserves', 5, (n) => `Batteries restore ${10 * n}% more energy below 100m.`],
+    ['Deep Reserves', 5, (n) => `Living prey restore ${10 * n}% more energy below 100m.`],
     null,
     ['Ore Refiner', 3, (n) => `Gain a ${5 * n}% chance to double crystal pickups.`],
   ],

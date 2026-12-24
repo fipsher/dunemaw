@@ -68,6 +68,17 @@ export function beam(
 
 type Palette = { tint: string; sun: string; shafts: number[]; sources: number[][] }
 const palette: Record<RoomArt, Palette> = {
+  forest: {
+    tint: '19eceb',
+    sun: '80ffe8',
+    shafts: [-26],
+    sources: [
+      [-60, -34],
+      [-81, -24],
+      [-53, -16],
+      [-6, -27],
+    ],
+  },
   den: {
     tint: '19ffd2',
     sun: '80ffe8',
@@ -116,6 +127,16 @@ const palette: Record<RoomArt, Palette> = {
 }
 
 // Coordinates are anchored to the painted caps, crystals and lamps.
+const inkcap: Palette = {
+  tint: 'ad50ff',
+  sun: 'e0aaff',
+  shafts: [-42],
+  sources: [
+    [-69, -40],
+    [-43, -30],
+    [-82, -24],
+  ],
+}
 export function chamberLight(
   c: C,
   art: RoomArt,
@@ -125,8 +146,10 @@ export function chamberLight(
   localY: number,
   now: number,
   damage?: Ruin,
+  violet = false,
+  direction = 1,
 ) {
-  const { tint, sun, shafts, sources } = palette[art]
+  const { tint, sun, shafts, sources } = violet ? inkcap : palette[art]
   const mine = art === 'mine'
   const proximity = clamp(1 - Math.hypot(localX, localY) / 125)
   c.save()
@@ -208,7 +231,7 @@ export function chamberLight(
   if (damage)
     for (const [i, start] of damage.falls.entries()) {
       if (start === undefined || start > now) continue
-      const x = (i - 2) * 34
+      const x = (i - 2) * 34 * direction
       pool(c, x, -42, 17, 11, tint, 0.32)
       pool(c, x, -2, 16, 6, tint, 0.23)
     }

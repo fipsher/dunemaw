@@ -191,7 +191,7 @@ test('named forms have distinct scales and preserve hazard and guardian defaults
   }
   assert.equal(names.size, 100)
   assert.equal(requiredSize({ kind: 'mole', guardian: 5 }), 8)
-  for (const kind of ['mine', 'battery', 'rock', 'cache', 'shot', 'vent', 'crystal']) {
+  for (const kind of ['mine', 'rock', 'cache', 'shot', 'vent', 'crystal']) {
     assert.equal(defaultStage(kind), undefined)
     assert.equal(requiredSize({ kind }), 1)
     assert.ok(visibleAt({ kind }, 100))

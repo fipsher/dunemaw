@@ -92,6 +92,7 @@ export function drawFauna(
   }
   const breath = t && pose ? (1 - pose.effort) * 0.023 * Math.sin(t * 3 + (e.phase ?? 0)) : 0
   const mode = e.reaction?.mode
+  if (e.reaction?.hidden) brace = 1.5
   if (e.job?.work) brace = 0.8 + 0.6 * Math.sin(t * 19)
   if (e.young && e.young.age < 0.44) brace = 4 * (1 - e.young.age / 0.44)
   if (e.activity === 'Clash' || e.activity === 'Hunting') brace = 0.9

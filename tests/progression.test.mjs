@@ -12,7 +12,7 @@ test('worm XP carries over and grants repeating loot at the level cap', () => {
   assert.deepEqual([save.level, save.xp, drops], [50, 13, 2])
   for (let i = 1; i < 100; i++) assert.ok(runGoal(i + 1) > runGoal(i))
 })
-test('opening feeding lane takes about 30s and starter battery routes cannot sustain hunger', () => {
+test('opening feeding lane takes about 30s and starter routes cannot sustain hunger', () => {
   for (const y of [88, -4]) {
     Object.assign(save, load())
     const g = new Game(20),

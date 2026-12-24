@@ -462,12 +462,6 @@ function barrel(c: C) {
   for (const y of [-10, -5, 5, 9]) box(c, -9, y, 18, 2, 0.5, grad(c, y, 2, armor), ink)
   poly(c, [0, -3, 4, 1, 0, 5, -4, 1], '#ffde5d', ink)
 }
-function cell(c: C) {
-  box(c, -4, -12, 8, 4, 1, white, ink)
-  box(c, -8, -9, 16, 20, 2, grad(c, -9, 20, armor), ink)
-  box(c, -6, -7, 12, 16, 1, grad(c, -7, 16, ['#83ff99', '#11c86a', '#088651']), ink)
-  poly(c, [2, -7, -5, 2, -1, 2, -2, 9, 5, -1, 1, -1], white, ink, 0.55)
-}
 function gem(c: C) {
   poly(c, [-10, -3, -5, -9, 5, -9, 10, -3, 0, 10], '#24efe4', '#064060', 1.2)
   poly(c, [-10, -3, 10, -3, 0, 10], grad(c, -3, 13, ['#0177b6', '#03c2ee', '#baeaff']))
@@ -1060,8 +1054,9 @@ export function drawEntity(
     c.translate(-e.r * attack.brace * 0.18, 0)
   } else if (pose) {
     const r = e.reaction
-    const facing =
-      r && (r.mode === 'alert' || r.mode === 'guard' || r.mode === 'brace' || r.mode === 'charge')
+    const facing = r?.hidden
+      ? Math.sign(e.colony!.x - e.x)
+      : r && (r.mode === 'alert' || r.mode === 'guard' || r.mode === 'brace' || r.mode === 'charge')
         ? r.side
         : t
           ? pose.facing
@@ -1206,20 +1201,18 @@ export function drawEntity(
       if (e.form === 0) oval(c, -10, 0, 6, 4, '#973a15', ink)
       if (e.form === 2) for (const a of [-4, 0]) box(c, a, -4, 1, 8, 0.5, '#ffb634')
       break
-    case 'battery':
-    case 'crystal':
+    case 'crystal': {
       c.translate(0, 1.6 * sin(t * 3 + phase))
-      glow(c, 0, 0, 18 + sin(t * 4 + phase) * 3, k === 'battery' ? '#38e777' : '#16dcff')
-      stamp(c, k, k === 'battery' ? cell : gem)
-      if (k === 'crystal') {
-        const glint = Math.max(0, cos(t * 3 + phase)) ** 12
-        if (glint > 0.02) {
-          c.translate(-4, -5)
-          c.scale(glint, glint)
-          poly(c, [0, -6, 1, -1, 6, 0, 1, 1, 0, 6, -1, 1, -6, 0, -1, -1], white)
-        }
+      glow(c, 0, 0, 18 + sin(t * 4 + phase) * 3, '#16dcff')
+      stamp(c, k, gem)
+      const glint = Math.max(0, cos(t * 3 + phase)) ** 12
+      if (glint > 0.02) {
+        c.translate(-4, -5)
+        c.scale(glint, glint)
+        poly(c, [0, -6, 1, -1, 6, 0, 1, 1, 0, 6, -1, 1, -6, 0, -1, -1], white)
       }
       break
+    }
     case 'truck':
       stamp(c, k, truck)
       glow(c, 19, 4, 7, '#ffecac')

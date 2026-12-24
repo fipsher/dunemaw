@@ -13,7 +13,7 @@ test('food, not time or pickups, grows the worm', () => {
   g.world.step = () => {}
   g.world.entities = []
   for (let n = 0; n < 60 * 30; n++) g.step(dt, straight)
-  for (const kind of ['battery', 'crystal', 'rock', 'barrel']) g.consume(target(kind))
+  for (const kind of ['crystal', 'rock', 'barrel']) g.consume(target(kind))
   assert.equal(g.mass, 0)
   for (let n = 0; n < 15; n++) g.consume(target('cell'))
   assert.equal(g.progress, 0.5)

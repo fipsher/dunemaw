@@ -117,7 +117,7 @@ test('Shield has a separate cooldown and resistance stacks only against repeated
   g.damage(20, 'shot')
   near(g.armor, 58)
 })
-test('Emergency Battery and Failsafe Protocol work once each, then death ends the run', () => {
+test('Emergency Reserve and Failsafe Protocol work once each, then death ends the run', () => {
   const g = arena({ E7: 1, E14: 2 })
   g.energy = 0
   advance(g, 1)
@@ -148,15 +148,15 @@ test('Overclock temporarily multiplies output and doubles energy cost', () => {
   near(g.crush, 10)
   near(g.drill, 10)
 })
-test('battery bonuses stack, coolant skips ultimates, excess energy converts to armor', () => {
+test('meal bonuses stack, coolant skips ultimates, excess energy converts to armor', () => {
   const g = arena({ E3: 5, X5: 5, E13: 5, E16: 1, X18: 1 })
   g.energy = 35
   g.activate('pulse')
   g.activate('X18')
   near(g.energy, 15)
-  g.consume(target('battery', 0, 120))
-  near(g.energy, 15 + 18 * 1.75 * 1.5)
-  near(g.cooldowns.pulse, 5.5)
+  g.consume(target('cell', 0, 120))
+  near(g.energy, 15 + 3 * 1.75 * 1.5)
+  near(g.cooldowns.pulse, 9.25)
   near(g.cooldowns.X18, 120)
   g.energy = 98
   g.armor = 80

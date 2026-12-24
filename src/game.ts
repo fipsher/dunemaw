@@ -1,3 +1,4 @@
+import { spores, clearSpores } from './forest.ts'
 import { giant, tiny, species, anatomy } from './frontier.ts'
 import { Predators } from './predators.ts'
 import { meal, portion } from './metabolism.ts'
@@ -80,7 +81,7 @@ const machines = new Set<Kind>([
   'saw',
   'excavator',
 ])
-const pickups = new Set<Kind>(['battery', 'cache', 'crystal'])
+const pickups = new Set<Kind>(['cache', 'crystal'])
 const distance = (a: { x: number; y: number }, b: { x: number; y: number }) =>
   Math.hypot(a.x - b.x, a.y - b.y)
 export const abilities: Record<string, string> = {
@@ -119,6 +120,7 @@ export class Game {
   }
   maxArmor = this.stats.armor
   armor = this.maxArmor
+  inForest = false
   score = 0
   kills = 0
   gems = 0
@@ -158,7 +160,7 @@ export class Game {
   private armorStacks = 0
   private lastDamage = ''
   private resistUntil = 0
-  private usedBattery = false
+  private usedReserve = false
   private usedFailsafe = false
   private boostExtra = 0
   private stackUntil = 0
@@ -240,7 +242,16 @@ export class Game {
       reward.energy *= share
     }
     this.hunger = Math.min(100, this.hunger + reward.food * (o.latePack ? 1.5 : 1))
-    this.fuel(reward.energy * (machine ? 1 : 1 + this.mods[4] * 0.3))
+    if (!machine && reward.energy > 0) {
+      // Scale cooldown recovery with meal size so a swarm of tiny prey
+      // cannot refresh abilities faster than an equivalent large meal.
+      const coolant = this.t('E13')
+      if (coolant) this.resetCD(1 - 0.005 * coolant * reward.energy)
+      if (this.energy < this.stats.energy * 0.3) reward.energy *= 1 + 0.15 * this.t('E3')
+      if (o.y > 100) reward.energy *= 1 + 0.1 * this.t('X5')
+      reward.energy *= 1 + this.mods[4] * 0.3
+    }
+    this.fuel(reward.energy)
     // A matched hunt offsets about six seconds of pressure at this depth.
     if (!machine && this.layerIndex >= 2 && requiredSize(o) >= rank) this.repair(0.25 * (this.layerIndex - 1))
     this.mass += reward.mass * 100
@@ -537,16 +548,6 @@ export class Game {
       this.earn(20, 8)
       return
     }
-    if (o.kind === 'battery') {
-      const n =
-        18 *
-        (this.energy < this.stats.energy * 0.3 ? 1 + 0.15 * this.t('E3') : 1) *
-        (o.y > 100 ? 1 + 0.1 * this.t('X5') : 1)
-      this.fuel(n)
-      this.resetCD(1 - 0.09 * this.t('E13'))
-      this.msg('+' + Math.round(n) + ' energy')
-      return
-    }
     // Free meals in the station shelter support growth but restarting for them
     // must not produce permanent credits, XP or equipment.
     if (o.starter) {
@@ -728,6 +729,7 @@ export class Game {
   private area(x: number, y: number, r: number, power: number, gen: number, drilling = false) {
     this.shake = 6
     this.world.damage.impact(this.world.galleries, x, y, r, this.time)
+    clearSpores(this.world.forests, x, y, r, this.time)
     this.ring = { x, y, r, t: 0 }
     for (const o of this.world.entities)
       if (!o.dead && distance(o, { x, y }) <= r + o.r && o.kind !== 'vent') {
@@ -1143,10 +1145,10 @@ export class Game {
     const cost = Math.min(this.energy, dt * rate * drain)
     if (boost) this.spentBoost += cost
     this.energy -= cost
-    if (this.energy === 0 && this.t('E7') && !this.usedBattery) {
+    if (this.energy === 0 && this.t('E7') && !this.usedReserve) {
       this.fuel(0.35 * this.stats.energy)
-      this.usedBattery = true
-      this.msg('Emergency battery')
+      this.usedReserve = true
+      this.msg('Emergency reserve')
     } else if (!drain) {
       // Passive recharge cannot trigger Cold Fusion's excess fuel repair.
       this.energy = Math.min(this.stats.energy, this.energy + dt * (perfect ? 12 : 6))
@@ -1258,10 +1260,7 @@ export class Game {
               this.mods[9] * 100,
               tiny(o.kind) ? (this.micro ? 2 : this.rank === 3 ? 5.5 : 4) : 0,
             )
-      const magnet =
-        o.kind === 'battery' && this.t('E10') < 3
-          ? 0
-          : this.stats.pickup + 35 * this.mods[3] + 5 * this.t('E10')
+      const magnet = this.stats.pickup + 35 * this.mods[3] + 5 * this.t('E10')
       if (
         this.rank >= requiredSize(o) &&
         (pickup || isOrganic(o) || (this.pull > this.time && machines.has(o.kind) && !o.boss)) &&
@@ -1386,6 +1385,7 @@ export class Game {
       this.m.boosting ? 1 : Math.min(0.7, this.m.speed / 200),
     )
     this.move(dt, input)
+    spores(this)
     this.predators.step(this, dt)
     if (this.rank >= 2 && this.rank <= 5 && this.m.y < 600 && this.world.entities.length) {
       this.tremor = undefined

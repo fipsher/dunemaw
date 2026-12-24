@@ -394,7 +394,8 @@ function mineGalleries(c: Context, g: Game, l: number, t: number, w: number, b: 
         : footing[e.kind]! * 2 * (e.size ?? 1) + 16
     if (x + span < l || x - span > l + w || y < t - span * 0.22 || y - Math.max(h, span * 0.57) > b) continue
     const industrial = species(e.kind)!.power > 0
-    if (drawRoom(c, x, y, span, roomArt(e), g.time, save.reduce, g.m, g.world.damage.get(e))) continue
+    if (drawRoom(c, x, y, span, roomArt(e), g.time, save.reduce, g.m, g.world.damage.get(e), e.colony?.grove))
+      continue
     c.save()
     c.translate(x, y)
     c.beginPath()
