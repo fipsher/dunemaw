@@ -166,7 +166,8 @@ export function workLight(c: C, g: Game) {
     c.stroke()
   }
   c.translate(m.x, m.y)
-  c.rotate(m.angle)
+  const neck = m.points[1]
+  c.rotate(neck ? Math.atan2(m.y - neck.y, m.x - neck.x) : m.angle)
   c.scale(g.size, g.size)
   c.globalCompositeOperation = 'lighter'
   const power = g.drive.pressure

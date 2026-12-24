@@ -1,4 +1,5 @@
-import { covers, type Shelf } from './chasm.ts'
+import { Body } from './body.ts'
+import { covers, span, halfDepth, type Shelf, type Chasm } from './chasm.ts'
 export type Point = { x: number; y: number }
 type Input = Point & { boost: boolean }
 type Tuning = {
@@ -13,6 +14,8 @@ type Tuning = {
   cooling?: number
   deep?: boolean
   restrained?: boolean
+  gap?: Chasm
+  time?: number
   shelves?: Shelf[]
   caveFloor?: number
 }
@@ -37,6 +40,8 @@ export class Motion {
   camera = { x: 0, y: 0, zoom: 1 }
   points: Point[] = [{ x: 0, y: 40 }]
 
+  private body = new Body()
+  private guide: Point[] = [{ x: 0, y: 40 }]
   private freeImpulse = false
   private thrust = 0
   private recovery = 0
@@ -56,6 +61,7 @@ export class Motion {
     this.collided = false
     this.boosting = false
     this.path = [{ x, y }]
+    this.body.reset()
     this.points = [{ x, y }]
   }
 
@@ -152,6 +158,7 @@ export class Motion {
       this.speed = this.vx = this.vy = 0
     }
     // Sweep in short steps so a fast re-entry cannot skip thin obstacles.
+    let impact = 0
     const limit = opts.deep ? Infinity : 720
     const n = Math.max(1, Math.ceil((this.speed * dt) / 2))
     for (let i = 0; i < n; i++) {
@@ -163,13 +170,17 @@ export class Motion {
         )
       }
       if (this.support || (inCave && !dive && this.vy >= 0 && y >= contact)) {
-        if (this.vy > 30) this.landed = true
+        if (this.vy > 30) {
+          this.landed = true
+          impact = this.vy
+        }
         y = this.support ? this.support.y - 15 * opts.size : contact
         this.vy = 0
         this.speed = Math.abs(this.vx)
         this.angle = this.vx < 0 ? Math.PI : 0
       }
       if (y >= limit || (y >= 0 && blocked(x, y, this.boosting))) {
+        impact = this.speed
         this.collided = true
         const wall = y < limit && blocked(x, this.y, this.boosting)
         const floor = y >= limit || blocked(this.x, y, this.boosting)
@@ -192,10 +203,28 @@ export class Motion {
           this.angle = Math.atan2(this.vy, this.vx)
         }
       }
+      if (this.y < 0 && y >= 0) impact = this.vy
+      if (
+        opts.gap &&
+        this.y < opts.gap.y + halfDepth &&
+        y >= opts.gap.y + halfDepth &&
+        Math.abs(x - opts.gap.x) < span
+      )
+        impact = this.vy
       this.x = x
       this.y = y
     }
     this.spine(opts.segments, 13 * opts.size)
+    this.body.solve(
+      dt,
+      this.guide,
+      this.points,
+      opts.size,
+      impact,
+      dive ? undefined : floor,
+      opts.gap,
+      opts.time,
+    )
     const cam = this.camera
     cam.x = follow(cam.x, this.x + clamp(this.vx * 0.56, -145, 145), 8, dt)
     const depth = this.y + clamp(this.vy * 0.28, -120, 120)
@@ -211,8 +240,8 @@ export class Motion {
       path.unshift({ x: this.x, y: this.y })
       if (path.length > Math.max(512, (count * spacing) / 2 + 2)) path.pop()
     }
-    this.points.length = count + 1
-    let a = this.points[0]
+    this.guide.length = count + 1
+    let a = this.guide[0]
     a.x = this.x
     a.y = this.y
     let along = 0,
@@ -221,7 +250,7 @@ export class Motion {
       const length = Math.hypot(b.x - a.x, b.y - a.y)
       while (index <= count && along + length >= index * spacing) {
         const f = (index * spacing - along) / length
-        const p = (this.points[index] ??= { x: 0, y: 0 })
+        const p = (this.guide[index] ??= { x: 0, y: 0 })
         p.x = a.x + f * (b.x - a.x)
         p.y = a.y + f * (b.y - a.y)
         index++
@@ -231,7 +260,7 @@ export class Motion {
       a = b
     }
     for (; index <= count; index++) {
-      const p = (this.points[index] ??= { x: 0, y: 0 })
+      const p = (this.guide[index] ??= { x: 0, y: 0 })
       p.x = a.x - (index * spacing - along)
       p.y = a.y
     }

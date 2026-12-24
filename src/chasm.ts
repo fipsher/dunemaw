@@ -5,6 +5,7 @@ export function chasmSite(col: number, row: number, seed: number) {
 export type Shelf = { root: number; side: number; length: number; y: number; breakAt: number }
 export type Chasm = { x: number; y: number; shelves: Shelf[] }
 export const span = 242
+export const halfDepth = 310
 export const cliffHomes = (side: number) => (side < 0 ? [271, 401, 600] : [180, 402, 504])
 export function covers(s: Shelf, x: number) {
   const d = (x - s.root) * s.side
@@ -39,7 +40,7 @@ export class Chasms {
       }
   }
   near(x: number, y: number, pad = 0) {
-    return this.active.find((a) => Math.abs(a.x - x) < span + pad && Math.abs(a.y - y) < 310 + pad)
+    return this.active.find((a) => Math.abs(a.x - x) < span + pad && Math.abs(a.y - y) < halfDepth + pad)
   }
   crack(a: Chasm, s: Shelf, time: number) {
     if (time >= s.breakAt) return

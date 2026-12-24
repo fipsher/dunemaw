@@ -1022,6 +1022,8 @@ export class Game {
       {
         size: this.size,
         restrained: this.world.abyss.feeders.some((f) => f.gripped),
+        gap: gap ?? this.world.chasms.near(m.x, m.y, 13 * this.size * this.segments),
+        time: this.time,
         shelves: gap?.shelves.filter((s) => s.breakAt > this.time),
         caveFloor: gap ? undefined : this.world.caveFloor(m.x, m.y, this.size),
         segments: this.segments,
