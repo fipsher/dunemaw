@@ -1,5 +1,6 @@
+import { landmark } from './depth.ts'
 export function chasmSite(col: number, row: number, seed: number) {
-  return row >= 23 && row % 3 === 2 && (col + Math.floor(row / 3) + seed) % 3 === 0
+  return row >= 23 && row % 3 === 2 && landmark(col, row, seed, 3)
 }
 
 export type Shelf = { root: number; side: number; length: number; y: number; breakAt: number }

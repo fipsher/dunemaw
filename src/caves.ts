@@ -1,3 +1,4 @@
+import type { Chamber } from './chambers.ts'
 import { graphics } from './graphics.ts'
 import { relief } from './strata.ts'
 import { caldera } from './volcanoView.ts'
@@ -10,16 +11,27 @@ import { sheet } from './atlas.ts'
 
 type Context = CanvasRenderingContext2D
 // Feather once at load time. The images share a ground line at 73% height.
-function chamber(name: string) {
-  const image = sheet(name)
+function chamber(name: string, cell?: number) {
+  const image = cell === undefined ? sheet(name) : atlases[Math.floor(cell / 6)]
   const tile = document.createElement('canvas')
   tile.width = 0
-  image.onload = () => {
-    tile.width = image.naturalWidth
-    tile.height = image.naturalHeight
+  const raster = () => {
+    tile.width = cell === undefined ? image.naturalWidth : 768
+    tile.height = cell === undefined ? image.naturalHeight : 296
     const c = tile.getContext('2d')!
     c.scale(tile.width / 2022, tile.height / 778)
-    c.drawImage(image, 0, 0, 2022, 778)
+    if (cell === undefined) c.drawImage(image, 0, 0, 2022, 778)
+    else {
+      const w = image.naturalWidth / 2,
+        h = image.naturalHeight / 3
+      const x = (cell % 2) * w,
+        y = Math.floor((cell % 6) / 2) * h
+      // Align the painted ledge with local y=0. Extend the foot into
+      // the feathered border without sampling an adjacent atlas cell.
+      const floor = cell < 6 ? 0.81 : 0.77
+      c.drawImage(image, x + 5, y + 5, w - 10, h * floor - 5, 0, 0, 2022, 570)
+      c.drawImage(image, x + 5, y + h * floor, w - 10, h * (1 - floor) - 6, 0, 570, 2022, 208)
+    }
     c.globalCompositeOperation = 'destination-in'
     c.filter = 'blur(14px)'
     c.beginPath()
@@ -53,8 +65,12 @@ function chamber(name: string) {
       c.fillRect(0, 0, 2022, 778)
     }
   }
+  if (image.naturalWidth) raster()
+  else image.addEventListener('load', raster, { once: true })
   return tile
 }
+const atlases = Array.from({ length: 4 }, (_, i) => sheet('vaults' + i))
+const scenes = Array.from({ length: 24 }, (_, i) => chamber('', i))
 const den = chamber('den'),
   mine = chamber('mine'),
   burrow = chamber('burrow'),
@@ -108,14 +124,25 @@ export function drawRoom(
   damage?: Ruin,
   grove?: Grove,
   cameraX?: number,
+  plan?: Chamber,
 ) {
-  const panel = grove?.violet ? violet : panels[art]
+  const painted = plan && scenes[plan.scene]
+  const panel = painted?.width ? painted : grove?.violet ? violet : panels[art]
+  const height = plan?.height ?? 1
   if (!panel.width) return false
   const t = (reduced ? 0 : time) + Math.abs(x) * 0.017
   c.save()
   c.translate(x, y)
-  c.scale(span / 110, span / 110)
-  const top = grove?.violet ? -60.5 : grove ? -64 : panel === burrow || panel === geode ? -63 : -62
+  c.scale(span / 110, (height * span) / 110)
+  const top = painted
+    ? -62
+    : grove?.violet
+      ? -60.5
+      : grove
+        ? -64
+        : panel === burrow || panel === geode
+          ? -63
+          : -62
   const direction = grove?.direction ?? 1
   c.save()
   c.scale(direction, 1)
@@ -159,18 +186,25 @@ export function drawRoom(
     c.fillRect(-122, -177, 244, 244)
     c.restore()
   }
-  chamberLight(
-    c,
-    art,
-    t,
-    shut,
-    ((worm.x - x) * 110 * direction) / span,
-    ((worm.y - y) * 110) / span,
-    reduced ? Infinity : time,
-    damage,
-    grove?.violet,
-    direction,
-  )
+  if (painted) {
+    // Let the individual painting provide its own light sources.
+    const light = Math.max(0, 1 - Math.abs(worm.x - x) / span)
+    glow(0, -16, 75, 'rgba(255,215,146,' + (0.04 + 0.07 * light) + ')')
+    c.fillStyle = '#06132b42'
+    c.fillRect(-94, -1, 188, 1.3)
+  } else
+    chamberLight(
+      c,
+      art,
+      t,
+      shut,
+      ((worm.x - x) * 110 * direction) / span,
+      ((worm.y - y) * 110) / (span * height),
+      reduced ? Infinity : time,
+      damage,
+      grove?.violet,
+      direction,
+    )
   if (!grove && span > 30 && (art === 'mine' || span * graphics.current.detail > 22)) {
     c.save()
     relief(c, x, y, t, alarm <= time, art === 'mine')
@@ -178,7 +212,7 @@ export function drawRoom(
   }
   if (grove) mushroomLight(c, t, time - grove.release, grove.violet)
   c.restore()
-  if (art === 'mine') {
+  if (!painted && art === 'mine') {
     if (!shut) {
       for (const [x, y] of [
         [-55, -32],

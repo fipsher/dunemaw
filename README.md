@@ -62,6 +62,20 @@ From Size 2, hunger drains 50% faster. Below the opening habitats or from Size 6
 
 Drilling through fresh ground and hunting disturb the local guardian. Watch for scattering prey and the warning meter. Evade charges and move outside the red circle before a shockwave. Turn across long fissures and move off the dashed firing line when a deep mine locks on. Survive a 30-second pursuit to earn a recovery period. Only a victory unlocks the station.
 
+## Exploring caves
+
+Rooms come in clusters, with low crawls, tall shafts and branching passages. Some are too narrow for a fully grown worm. Watch for rockfall circles and turn out of them before they close. Returning to a room in the same run preserves broken roofs, defeated Wardens and collected rewards.
+
+| Cave marker | Action and reward |
+|---|---|
+| Pink cross | Touch the spring when injured to recover one heart. |
+| Cyan diamond | Boost through the seam for three crystals. |
+| Gold chest | Pulse nearby or boost through the cache for scrap and credits. |
+| Gold battery | Salvage an abandoned rig for energy, scrap and a plate repair. |
+| Red fangs | Dodge the bite or boost through the nest for food and crystals. |
+| Red exclamation mark | Leave the cave-in circle or interrupt it with Pulse. |
+| Mechanical eye | Dodge the Vault Warden’s marked blasts. Boost through the eye on three separate passes to earn equipment and six crystals. |
+
 ## Progression
 
 - Each run banks worm XP and credits on death or when ended from Pause. Worm levels 1 through 50 each grant a talent point. Additional XP at level 50 earns equipment choices.

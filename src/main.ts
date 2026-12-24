@@ -1,3 +1,4 @@
+import { discoveries } from './discoveryView.ts'
 import type { Quarry } from './quarry3d.ts'
 import { artRevision, graphics, intersects } from './graphics.ts'
 import { fissure, rubble, fractureScars } from './materialView.ts'
@@ -324,6 +325,7 @@ function guide() {
     'Field guide',
     `<p>Drag the left side to steer or use <b>WASD</b>. Steer up to breach. Boost with Space. Skills use E and Q, and F activates your ultimate or charged Frenzy.</p>
     <p><b>One life.</b> A red attack costs a heart. Smaller impacts cost half. Blue plates break first. Find pink crosses on prey to heal, or beat a boss for one heart and full plates. Each 50 repair scrap patches half a plate.</p>
+    <p><b>Cave finds.</b> Pink springs heal one heart. Boost into marked seams for crystals or break a brood nest for food. Touch abandoned rigs for energy and repairs. Pulse or boost to open buried caches. Evade red circles and make three boost passes through the Vault Warden’s eye for gear.</p>
     <p><b>Food</b> prevents starvation. Eat organic prey for food and growth. Machines yield scrap and energy. Energy recharges. Boost requires at least 20 energy. Skills cost 10.</p>
     <p>Double green chevrons mark the richest prey in a colony. Hunt larvae in the roots and insects in the fungi. A green ripple points toward distant prey. Cross red paths sideways. Pulse during a guardian warning to interrupt it, then boost at the marked core. Grow and eat the hunter to repair a plate. Boost through the gold core or steer clear of the charge. Frenzy increases speed and power but you can still take hits.</p>
     <p><b>Hunt</b> the green chevrons. For targets one size above you, boost into the gold weak point three times. Dodge during the counterattack. Against larger threats, boost on contact to repel them and escape.</p>
@@ -788,6 +790,7 @@ function hud() {
   if (!alert || (g.predators.danger && !g.pursuit)) alert = g.predators.alert
   if (g.tremor && !g.pursuit)
     alert = g.tremor.length > g.tremor.r ? 'Fissure · Turn sideways!' : 'Ground rupture · Turn or boost!'
+  if (g.discoveries.strike) alert = g.discoveries.hint
   const abyss = g.world.abyss.near(m.x, m.y)
   const pulseReady = g.build.slots.includes('pulse') && !g.cooldowns.pulse && g.energy >= 10
   const dangerCue =
@@ -806,6 +809,8 @@ function hud() {
   let hint = ''
   if (!active) hint = 'Drag left side to steer'
   else if (g.pursuit > 0) hint = 'Keep moving · Escape'
+  else if (g.discoveries.hint && !g.discoveries.strike && !g.predators.danger && !g.tremor)
+    hint = g.discoveries.hint
   else if (!boss?.chargeLane && !g.predators.danger && !g.tremor && mealTarget) {
     const dx = mealTarget.x - m.x,
       dy = mealTarget.y - m.y
@@ -1399,8 +1404,8 @@ function paint(c: CanvasRenderingContext2D, three?: Quarry) {
           }
         : undefined
     const rise =
-      e.colony && !e.refuge && !e.escape
-        ? g.world.damage.rise(e, e.x, save.reduce && !e.colony.caldera ? Infinity : g.time)
+      (e.colony || e.chamber) && !e.refuge && !e.escape
+        ? g.world.damage.rise(e, e.x, save.reduce && !e.colony?.caldera ? Infinity : g.time)
         : 0
     if (rise) {
       c.save()
@@ -1529,6 +1534,7 @@ function paint(c: CanvasRenderingContext2D, three?: Quarry) {
     c.restore()
   }
   finishFrame(c, g)
+  discoveries(c, g, px, x, y, w, h, save.reduce)
   drawPredators(c, g, px)
   combatCues(c, visible, px, x, y, w, h)
   localMeal = visible.some(

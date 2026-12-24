@@ -363,6 +363,12 @@ function rockFace(c: Context, k: number, l: number, t: number, w: number, b: num
   for (let row = floor(t / tile); row * tile < b; row++)
     for (let col = floor(l / tile); col * tile < l + w; col++)
       c.drawImage(img, 0, 0, 512, 512, col * tile, row * tile, tile, tile)
+  // A second seamless period breaks up the repeating rock faces.
+  const second = tile * 1.63
+  c.globalAlpha = k === 0 ? 0.13 : 0.29
+  for (let row = floor(t / second); row * second < b; row++)
+    for (let col = floor(l / second); col * second < l + w; col++)
+      c.drawImage(img, 0, 0, 512, 512, col * second, row * second, second, second)
   if (k >= 3) {
     c.globalAlpha = 1
     rect(
@@ -390,6 +396,7 @@ function mineGalleries(c: Context, g: Game, l: number, t: number, w: number, b: 
     const x = room?.x ?? e.home!,
       y = galleryFloor(e),
       span = gallerySpan(e),
+      height = e.chamber?.height ?? 1,
       h = e.colony
         ? e.colony.stage === 4
           ? 23
@@ -397,7 +404,13 @@ function mineGalleries(c: Context, g: Game, l: number, t: number, w: number, b: 
             ? 42
             : 29
         : footing[e.kind]! * 2 * (e.size ?? 1) + 16
-    if (x + span < l || x - span > l + w || y < t - span * 0.22 || y - Math.max(h, span * 0.57) > b) continue
+    if (
+      x + span < l ||
+      x - span > l + w ||
+      y < t - span * 0.22 * height ||
+      y - Math.max(h, span * 0.57 * height) > b
+    )
+      continue
     const industrial = species(e.kind)!.power > 0
     if (
       drawRoom(
@@ -412,6 +425,7 @@ function mineGalleries(c: Context, g: Game, l: number, t: number, w: number, b: 
         g.world.damage.get(e),
         e.colony?.grove,
         spatial ? l + w * 0.5 : undefined,
+        e.chamber,
       )
     )
       continue
@@ -920,6 +934,27 @@ export function drawGalleries(
     )
       continue
     passage(c, e, g.time)
+  }
+  for (const { x, y, dx, dy, r } of g.world.links) {
+    if (x > left + w || x + dx < left || Math.min(y, y + dy) > b + r || Math.max(y, y + dy) < top - r)
+      continue
+    // Shear the section so the vertical clearance matches linkFloor.
+    c.save()
+    c.transform(1, dy / dx, 0, 1, x, y)
+    const lining = c.createLinearGradient(0, -r, 0, r)
+    lining.addColorStop(0, '#342431')
+    lining.addColorStop(0.13, '#0c0a19')
+    lining.addColorStop(0.66, '#151931')
+    lining.addColorStop(0.94, '#423544')
+    lining.addColorStop(1, '#ad7958')
+    c.fillStyle = lining
+    c.fillRect(0, -r, dx, 2 * r)
+    for (let i = 0; i < dx; i += 4) {
+      const size = r * (0.05 + 0.28 * hash(i + x))
+      poly(c, '#211927', i, -r, i + 3, -r + size, i + 8, -r)
+      poly(c, '#735444', i, r, i + 2, r - size * 0.46, i + 6, r)
+    }
+    c.restore()
   }
   mineGalleries(c, g, left, top, w, b, spatial)
   for (const e of g.world.galleries)

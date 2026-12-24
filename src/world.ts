@@ -1,3 +1,4 @@
+import { assignChambers, linkFloor, networks, type Chamber, type Link } from './chambers.ts'
 import { Chasms, chasmSite, cliffHomes, span } from './chasm.ts'
 import { feedingSite } from './feeding.ts'
 import { Abyss, lairSite } from './abyss.ts'
@@ -74,6 +75,7 @@ export type Entity = {
   exposed?: boolean
   colony?: Colony
   arriving?: boolean
+  chamber?: Chamber
   roomSpan?: number
   facing?: number
   activity?: Activity
@@ -181,12 +183,14 @@ export class World {
   outcrops: Entity[] = []
   forests: Entity[] = []
   galleries: Entity[] = []
+  rooms: Entity[] = []
+  links: Link[] = []
   pockets: Entity[] = []
   threat = 1
   biome = biomes[0]
   event = ''
   goal: { x: number; y: number } | null = null
-  private seed: number
+  readonly seed: number
   private chunks = new Map<string, Entity[]>()
   activeGuardian?: Entity
   private center = NaN
@@ -263,6 +267,10 @@ export class World {
         e.phase = roll() * Math.PI * 2
       }
     }
+    assignChambers(
+      this.actors.filter((e) => e.starter),
+      this.seed ^ 0x8c73047b,
+    )
   }
 
   // Stream microorganism colonies separately. A phone at stage 1 sees only a
@@ -308,6 +316,7 @@ export class World {
 
   // Keep the original floor anchors even for empty rooms and spent mines.
   private restoreChunk(list: Entity[]) {
+    assignChambers(list, this.seed)
     for (const e of list) {
       e.colony?.slots.push(e.id)
       if (this.removed.has(e.id)) e.dead = true
@@ -387,13 +396,28 @@ export class World {
     if (!start) put('crystal', 95 + roll() * 125, 48)
     // Root pockets, insect chambers, rodent galleries and lizard dens.
     // Keep each nest's world position independent of worm growth and kills.
+    const strata = rng(this.seed ^ Math.imul(i + 37, 0x3784a97b))
+    const damp = i === 0 ? 510 : 45 + strata() * 560
     const band = (stage: number, count: number, top: number, bottom: number) => {
+      const wild = i !== 0 && stage >= 4
+      if (wild) count -= Math.floor(strata() * 2.7)
       const spacing = width / count
+      let forest = false
+      const gap = Math.floor(strata() * (count - 1))
+      const weight = wild ? 0.3 + strata() * 0.43 : 0
       const spread = [0, 0, 16, 22, 32, 41][stage]
       for (let n = 0; n < count; n++) {
-        const cx = spacing * (n + 0.5 + (roll() - 0.5) * 0.19)
+        const cx =
+          spacing * (n + 0.5 + (roll() - 0.5) * 0.19 + weight * ((n > gap ? 1 : 0) - (n + 0.5) / count))
         const cy = top + roll() * (bottom - top)
-        const colony: Colony = { x: left + cx, y: cy, stage, slots: [], grove: grove(left + cx, stage, cy) }
+        const colony: Colony = {
+          x: left + cx,
+          y: cy,
+          stage,
+          slots: [],
+          grove: forest && wild ? undefined : grove(left + cx, stage, cy, damp),
+        }
+        if (colony.grove) forest = true
         const side = roll() < 0.5 ? -1 : 1
         const members = roll() < 0.6 ? 3 : 2
         for (let k = 0; k < members; k++) {
@@ -411,7 +435,7 @@ export class World {
     band(5, 5, 556, 587)
     // Shallow burrows sit above the gaps in the first rock shelf. A
     // recently grown worm can feed here before making the crossing.
-    for (const x of [30, 277, 506]) {
+    for (const x of [30, 277, 506].map((v) => v + (strata() - 0.5) * 38)) {
       const colony: Colony = { x: left + x, y: 212 + roll() * 6, stage: 4, slots: [] }
       for (const offset of [-16, 16]) put('scorpion', x + offset, colony.y).colony = colony
     }
@@ -483,19 +507,27 @@ export class World {
       const pitch = fault() * 110 - 55,
         crest = fault() * 6.28
       const spacing = Array.from({ length: 6 }, () => 0.5 + fault())
+      // Reserve a stretch of solid rock between clusters without removing meals.
+      const shelf = geology()
+      spacing[Math.floor(shelf * 6)] += shelf > 0.38 ? 1.65 : 0
       const scale = width / spacing.reduce((a, b) => a + b)
       let edge = 0
       for (let n = 0; n < 6; n++) {
         const step = spacing[n] * scale
         const x = edge + step * (0.39 + roll() * 0.22)
         edge += step
-        const drift = pitch * (x / width - 0.5) + 39 * Math.sin(crest + n * 1.35) + 38 * (roll() - 0.5)
+        const drift =
+          (shelf < 0.38 ? (n % 2 ? 52 : -52) : 0) +
+          pitch * (x / width - 0.5) +
+          39 * Math.sin(crest + n * 1.35) +
+          38 * (roll() - 0.5)
         // Keep a pair of feeding opportunities near the safe route.
         const route = layerAt(row * 720 + offset + 6)
         const landing = row * 720 + offset + 6 - layers[route].depth < 290
         const limit = (landing && n !== 3 && n !== 5) || n === 1 || n === 4 ? 10 : 55
         const rise = lane === 1 && (pocket === 5 || pocket === 6) ? 0 : -limit
-        const y = offset + 6 + (rise === 0 && x > 370 ? 15 : clamp(drift, rise, limit))
+        const ceiling = pocket === 6 && lane === 0 ? Math.min(7, limit) : limit
+        const y = offset + 6 + (rise === 0 && x > 370 ? 15 : clamp(drift, rise, ceiling))
         const local = arrivalAt(row * 720 + y)
         const stage = local + [-1, 0, -1, 1, 0, roll() < 0.5 ? 0 : 1][n]
         const entrance = lane === 1 && pocket === 6 && Math.abs(x - 555) < 64
@@ -504,7 +536,7 @@ export class World {
         if (
           (n === 1 || n === 4) &&
           rise !== 0 &&
-          fault() < 0.52 &&
+          fault() < (shelf < 0.38 ? 0.25 : 0.78) &&
           footing[resident.kind] &&
           footing[prev.kind] &&
           arrivalAt(prev.y) === local
@@ -636,6 +668,13 @@ export class World {
     }
     if (this.layoutDirty) {
       fitRooms(this.galleries)
+      const unique = new Set<Chamber>()
+      this.rooms = this.galleries.filter((e) => {
+        if (!e.chamber || unique.has(e.chamber)) return false
+        unique.add(e.chamber)
+        return true
+      })
+      this.links = networks(this.rooms)
       this.calderas = this.galleries.filter((e) => e.colony?.caldera && e.colony.slots[0] === e.id)
       this.outcrops = []
       for (const chunk of this.chunks.values())
@@ -649,7 +688,10 @@ export class World {
           for (const site of this.galleries) {
             if (Math.abs(ore.x - center(site)) > gallerySpan(site)) continue
             const floor = galleryFloor(site)
-            if (ore.base! <= floor && ore.base! >= floor - gallerySpan(site) * 0.46) {
+            if (
+              ore.base! <= floor &&
+              ore.base! >= floor - gallerySpan(site) * (site.chamber?.height ?? 1) * 0.46
+            ) {
               ore.y = floor - ore.r
               break
             }
@@ -662,6 +704,10 @@ export class World {
 
   caveFloor(x: number, y: number, size: number) {
     let floor = Infinity
+    for (const link of this.links) {
+      const bottom = linkFloor(link, x, y, size)
+      if (bottom !== undefined) floor = Math.min(floor, bottom)
+    }
     for (const f of this.abyss.feeders) if (f.inside(x, y)) floor = f.floor
     for (const a of this.abyss.active) if (a.inside(x, y)) floor = a.floor
     for (const hall of this.ruins.active) if (hall.inside(x, y)) floor = hall.floor
@@ -673,7 +719,7 @@ export class World {
       if (Math.abs(u) > 0.94) continue
       // The vault narrows at the entrances. Large rigs still bore through
       // the surrounding rock when the opening cannot fit their diameter.
-      const height = span * (roofHeight(u) + this.damage.breach(e, u, this.clock))
+      const height = span * (e.chamber?.height ?? 1) * (roofHeight(u) + this.damage.breach(e, u, this.clock))
       const rise = this.damage.rise(e, x, this.clock)
       if (height - rise >= 32 * size && bottom - y < height) floor = bottom - rise
     }
@@ -803,6 +849,10 @@ export class World {
       e.life = 45
       this.packStage = this.rank
     }
+    assignChambers(
+      this.actors.filter((e) => e.lane === room),
+      this.seed ^ this.rank,
+    )
   }
 
   private track() {

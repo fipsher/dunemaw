@@ -1,10 +1,11 @@
+import { landmark } from './depth.ts'
 import type { Game } from './game.ts'
 
 // Hall coordinates are relative to the centre of its walkable floor.
 export const masonry = [-224, -113, 113, 224]
 export const isGate = (i: number) => i === 0 || i === 3
 export function templeSite(col: number, row: number, seed: number) {
-  return row >= 12 && row <= 20 && (col + row + seed) % 4 === 0
+  return row >= 12 && row <= 20 && landmark(col, row, seed, 4)
 }
 export type Shot = { start: number; x: number; y: number; target: number; endY?: number; hit: boolean }
 

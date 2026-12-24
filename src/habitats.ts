@@ -144,7 +144,7 @@ function ribs(c: C, seed: number) {
 const scenes = [roots, fungi, fossil, ribs]
 const cache = new Map<number, HTMLCanvasElement>()
 function stamp(c: C, kind: number, key: number, x: number, y: number, scale: number) {
-  const seed = kind * 3 + floor(hash(key) * 3)
+  const seed = kind * 7 + floor(hash(key) * 7)
   let tile = cache.get(seed)
   if (!tile) {
     tile = document.createElement('canvas')
@@ -203,7 +203,7 @@ export function habitats(c: C, g: Game, l: number, t: number, w: number, b: numb
   ]) {
     if (t > y + h + jitter || b < y) continue
     for (let i = floor(l / spacing) - 1; i * spacing < l + w + spacing; i++) {
-      const k = i + y * 18
+      const k = i + y * 18 + (g.world.seed & 65535)
       stamp(
         c,
         kind,

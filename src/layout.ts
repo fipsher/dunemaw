@@ -18,8 +18,15 @@ export function fitRooms(galleries: Entity[]) {
   }
   const rooms = Array.from(groups.values(), (members) => {
     const e = members[0],
-      span = gallerySpan(e)
-    return { members, x: center(e), floor: galleryFloor(e), span, fit: span }
+      span = Math.min(179, gallerySpan(e) * (e.chamber?.width ?? 1))
+    return {
+      members,
+      x: center(e),
+      floor: galleryFloor(e),
+      span,
+      height: Math.max(1, e.chamber?.height ?? 1),
+      fit: span,
+    }
   }).sort((a, b) => a.x - b.x)
   for (let i = 0; i < rooms.length; i++) {
     const a = rooms[i]
@@ -29,7 +36,9 @@ export function fitRooms(galleries: Entity[]) {
       if (dx > 360) break
       const [upper, lower] = a.floor < b.floor ? [a, b] : [b, a]
       const horizontal = (dx - 4) / (a.span + b.span)
-      const vertical = (lower.floor - upper.floor - 3) / (0.21 * upper.span + 0.58 * lower.span)
+      const vertical =
+        (lower.floor - upper.floor - 3) /
+        (0.21 * upper.span * upper.height + 0.58 * lower.span * lower.height)
       const scale = Math.max(vertical, horizontal)
       if (scale >= 1) continue
       a.fit = Math.min(a.fit, a.span * scale)

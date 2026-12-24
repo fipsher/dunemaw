@@ -26,3 +26,14 @@ export function arrivalAt(y: number) {
   const index = layerAt(y)
   return arrivalStage(index) + Math.max(0, Math.floor((y - layers.at(-1)!.depth) / abyssBand))
 }
+
+// One landmark per group, with an independent offset for each row.
+// Keep the initial approach to each region clear of neighbouring landmarks.
+export function landmark(col: number, row: number, seed: number, period: number) {
+  const group = Math.floor((col + 1) / period)
+  const base = period === 4 ? row : Math.floor(row / 3)
+  let code = Math.imul(group, 0x85157af5) ^ Math.imul(row, 0x632be5ab) ^ seed
+  code = Math.imul(code ^ (code >>> 16), 0x846ca68b)
+  const shift = group === 0 && (period === 4 ? row === 12 : row < 24) ? 0 : (code >>> 0) % period
+  return (col + base + seed + shift) % period === 0
+}

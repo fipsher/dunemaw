@@ -1,3 +1,4 @@
+import { Discoveries } from './discoveries.ts'
 import { Materials } from './materials.ts'
 import { lavaStep } from './volcano.ts'
 import { advanceSeams, armored, fracture, type Fracture } from './minerals.ts'
@@ -108,6 +109,7 @@ const cds: Record<string, number> = { pulse: 10, D12: 18, E12: 30, X7: 30, X10: 
 export class Game {
   m = new Motion()
   world: World
+  readonly discoveries = new Discoveries()
   predators: Predators
   stats = machineStats()
   gear = this.stats.gear
@@ -491,7 +493,7 @@ export class Game {
     this.armor = Math.min(this.maxArmor, this.armor + restored)
     this.repairScrap = this.armor === this.maxArmor ? 0 : this.repairScrap % 50
   }
-  private heal() {
+  heal() {
     if (this.health <= 0 || this.health >= this.maxHealth) return
     this.health = Math.min(this.maxHealth, this.health + 1)
     this.msg('Heart restored')
@@ -819,6 +821,7 @@ export class Game {
   private area(x: number, y: number, r: number, power: number, gen: number, drilling = false, pulse = false) {
     this.shake = 6
     this.world.damage.impact(this.world.galleries, x, y, r, this.time)
+    if (pulse) this.discoveries.pulse(this, r)
     for (const hall of this.world.ruins.active) {
       if (hall.disable(x, y, r, this.time)) {
         this.msg('Guardian disabled')
@@ -1291,6 +1294,7 @@ export class Game {
     }
     if (
       this.rank < 2 ||
+      this.discoveries.strike ||
       m.y < 12 ||
       this.pursuit ||
       this.world.abyss.feeders.some((f) => f.near(m.x, m.y)) ||
@@ -1620,6 +1624,7 @@ export class Game {
     this.survival(dt)
     advanceSeams(this)
     this.contacts(dt)
+    if (this.health > 0) this.discoveries.step(this)
     for (const p of this.popups) {
       p.life -= dt
       p.y -= dt * 45

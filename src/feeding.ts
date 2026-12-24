@@ -1,8 +1,9 @@
+import { landmark } from './depth.ts'
 import type { Game } from './game.ts'
 import type { Entity } from './world.ts'
 
 export function feedingSite(col: number, row: number, seed: number) {
-  return row >= 22 && row % 3 === 1 && (col + Math.floor(row / 3) + seed) % 3 === 0
+  return row >= 22 && row % 3 === 1 && landmark(col, row, seed, 3)
 }
 
 export const ease = (v: number) => {

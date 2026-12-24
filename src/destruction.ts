@@ -17,6 +17,9 @@ export function roomArt(e: Entity): RoomArt {
   if (e.colony?.caldera) return 'caldera'
   if (e.colony?.prism) return 'prism'
   if (e.colony?.grove) return 'forest'
+  if (e.chamber?.scene === 24) return 'den'
+  if (e.chamber?.scene === 25) return 'burrow'
+  if (e.chamber?.scene === 26) return 'geode'
   if (species(e.kind)!.power) return 'mine'
   const stage = e.colony?.stage ?? e.stage
   const x = (e.colony ?? e.lane)?.x ?? e.home!
@@ -50,7 +53,7 @@ export class Destruction {
   private rooms = new Map<ReturnType<typeof key>, Ruin>()
 
   get(e: Entity) {
-    return this.rooms.get(key(e))
+    return this.rooms.get(key(e)) ?? e.chamber?.ruins
   }
 
   rupture(e: Entity, time: number) {
@@ -68,14 +71,15 @@ export class Destruction {
       const span = gallerySpan(e)
       if (Math.abs(x - center) > span + radius) continue
       const floor = galleryFloor(e)
-      if (y > floor + radius || y < floor - span * 0.55 - radius) continue
+      const height = e.chamber?.height ?? 1
+      if (y > floor + radius || y < floor - span * height * 0.55 - radius) continue
       const scale = span / 110
       const px = (x - center) / scale,
         py = (y - floor) / scale,
         reach = radius / scale
       const id = key(e)
       if (e.colony?.caldera && Math.hypot(px, py + 6) <= reach + 12 && this.rupture(e, time)) changes++
-      const room: Ruin = this.rooms.get(id) ?? { falls: [] }
+      const room: Ruin = this.get(e) ?? { falls: [] }
       const roofReach = Math.min(reach, Math.max(40, reach * 0.56)) + (drilling ? 5 : 0)
       const before = changes
       let direct = 0
@@ -83,7 +87,7 @@ export class Destruction {
         const col = ribs[i]
         if (room.falls[i] !== undefined) continue
         const dx = Math.max(0, Math.abs(px - col) - 13)
-        const distance = Math.hypot(dx, py + roofHeight(col / 110) * 110)
+        const distance = Math.hypot(dx, py + roofHeight(col / 110) * 110 * height)
         if (distance > roofReach) continue
         direct |= 1 << i
         room.falls[i] = time + 0.21 + distance / 350
@@ -122,7 +126,7 @@ export class Destruction {
       const prop = fixture(roomArt(e))
       if (
         room.wrecked === undefined &&
-        Math.hypot(Math.max(0, Math.abs(px - prop) - 9), py + 4) <= reach + 4
+        Math.hypot(Math.max(0, Math.abs(px - prop) - 9), py + 4 * height) <= reach + 4
       ) {
         room.repairs = 0
         room.wrecked = time
@@ -149,7 +153,7 @@ export class Destruction {
     const scale = gallerySpan(e) / 110
     const local = (x - ((e.colony ?? e.lane)?.x ?? e.home!)) / scale
     const crust = room.lava ? room.lava.height(local) * cooling(time - room.lava.opened) : 0
-    return scale * (ridge(room, local, time) + crust)
+    return scale * (ridge(room, local, time) * (e.chamber?.height ?? 1) + crust)
   }
 
   // A missing section extends the open air above the old vault.

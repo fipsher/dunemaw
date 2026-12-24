@@ -1,9 +1,10 @@
+import { landmark } from './depth.ts'
 import { Feeder, feedingSite } from './feeding.ts'
 import type { Game } from './game.ts'
 
 // A lair replaces the middle shelf in one of every three columns per depth band.
 export function lairSite(col: number, row: number, seed: number) {
-  return row >= 21 && row % 3 === 0 && (col + row / 3 + seed) % 3 === 0
+  return row >= 21 && row % 3 === 0 && landmark(col, row, seed, 3)
 }
 export const echoRange = 2.15
 export const hinge = 270

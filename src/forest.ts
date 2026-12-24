@@ -5,11 +5,11 @@ import type { Game } from './game.ts'
 
 // Forest pockets span the rodent and lizard galleries on the damp side
 // of each chunk. Mirror adjacent rooms, including the toxic cap.
-export function grove(x: number, stage: number, depth: number) {
+export function grove(x: number, stage: number, depth: number, damp = 510) {
   const local = ((x % 800) + 800) % 800
-  if (depth < 285 || depth > 450 || local < 510 || (stage !== 4 && stage !== 5)) return
+  if (depth < 285 || depth > 450 || local < damp || local > damp + 295 || (stage !== 4 && stage !== 5)) return
   const violet = stage === 5
-  const east = local >= 665
+  const east = local >= damp + 155
   return {
     violet,
     direction: east === violet ? 1 : -1,

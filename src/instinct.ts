@@ -157,7 +157,7 @@ export function react(
   const small = tiny(e.kind)
   const span = small ? (den.stage === 2 ? 34 : 43) : gallerySpan(e)
   const dx = x - den.x
-  const height = small ? 19 : 31
+  const height = small ? 19 : 31 * Math.sqrt(e.chamber?.height ?? 1)
   const range = span * (1.22 + vibration * 0.62)
   const sensed = Math.hypot(dx / range, (y - den.y) / (height * (1 + vibration * 0.5))) < 1
   let r = e.reaction
