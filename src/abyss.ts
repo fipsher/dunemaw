@@ -1,3 +1,4 @@
+import { Feeder, feedingSite } from './feeding.ts'
 import type { Game } from './game.ts'
 
 // A lair replaces the middle shelf in one of every three columns per depth band.
@@ -159,17 +160,25 @@ export class Leviathan {
 }
 
 export class Abyss {
+  feeders: Feeder[] = []
   active: Leviathan[] = []
   load(first: number, last: number, center: number, seed: number) {
+    const rooms: Feeder[] = []
     const next: Leviathan[] = []
     for (let row = first; row <= last; row++)
       for (let col = center - 1; col <= center + 1; col++) {
+        if (feedingSite(col, row, seed))
+          rooms.push(
+            this.feeders.find((f) => f.x === col * 800 + 400 && f.floor === row * 720 + 395) ??
+              new Feeder(col, row),
+          )
         if (!lairSite(col, row, seed)) continue
         next.push(
           this.active.find((a) => a.x === col * 800 + 400 && a.floor === row * 720 + 395) ??
             new Leviathan(col, row),
         )
       }
+    this.feeders = rooms
     this.active = next
   }
   near(x: number, y: number) {

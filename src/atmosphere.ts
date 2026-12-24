@@ -66,12 +66,11 @@ export function beam(
   c.restore()
 }
 
-type Palette = { tint: string; sun: string; shafts: number[]; sources: number[][] }
+type Palette = { tint: string; accent: string; sources: number[][] }
 const palette: Record<RoomArt, Palette> = {
   caldera: {
     tint: 'ff4209',
-    sun: 'ffaa53',
-    shafts: [-42, 50],
+    accent: 'ffaa53',
     sources: [
       [-65, -6],
       [0, -4],
@@ -80,8 +79,7 @@ const palette: Record<RoomArt, Palette> = {
   },
   prism: {
     tint: '359cff',
-    sun: '80dfff',
-    shafts: [-42, 24, 64],
+    accent: '80dfff',
     sources: [
       [-80, -25],
       [-63, -9],
@@ -92,8 +90,7 @@ const palette: Record<RoomArt, Palette> = {
   },
   forest: {
     tint: '19eceb',
-    sun: '80ffe8',
-    shafts: [-26],
+    accent: '80ffe8',
     sources: [
       [-60, -34],
       [-81, -24],
@@ -103,8 +100,7 @@ const palette: Record<RoomArt, Palette> = {
   },
   den: {
     tint: '19ffd2',
-    sun: '80ffe8',
-    shafts: [-19, 41],
+    accent: '80ffe8',
     sources: [
       [-91, -13],
       [-43, -34],
@@ -116,8 +112,7 @@ const palette: Record<RoomArt, Palette> = {
   },
   burrow: {
     tint: '32baff',
-    sun: 'ffda83',
-    shafts: [22],
+    accent: 'ffda83',
     sources: [
       [-65, -8],
       [-47, -12],
@@ -126,8 +121,7 @@ const palette: Record<RoomArt, Palette> = {
   },
   geode: {
     tint: 'c36bff',
-    sun: 'd3adff',
-    shafts: [8],
+    accent: 'd3adff',
     sources: [
       [-95, -13],
       [-47, -40],
@@ -138,8 +132,7 @@ const palette: Record<RoomArt, Palette> = {
   },
   mine: {
     tint: '239cff',
-    sun: 'ffac42',
-    shafts: [-55, 17, 63],
+    accent: 'ffac42',
     sources: [
       [-99, -18],
       [-86, -25],
@@ -151,8 +144,7 @@ const palette: Record<RoomArt, Palette> = {
 // Coordinates are anchored to the painted caps, crystals and lamps.
 const inkcap: Palette = {
   tint: 'ad50ff',
-  sun: 'e0aaff',
-  shafts: [-42],
+  accent: 'e0aaff',
   sources: [
     [-69, -40],
     [-43, -30],
@@ -171,7 +163,7 @@ export function chamberLight(
   violet = false,
   direction = 1,
 ) {
-  const { tint, sun, shafts, sources } = violet ? inkcap : palette[art]
+  const { tint, accent, sources } = violet ? inkcap : palette[art]
   const mine = art === 'mine'
   const proximity = clamp(1 - Math.hypot(localX, localY) / 125)
   c.save()
@@ -183,29 +175,17 @@ export function chamberLight(
     pool(c, x, y, 2.7, 1.3, 'caffff', f * 0.68)
     pool(c, x, -0.4, 22, 3, tint, f * 0.28)
   }
-  if (!shut)
-    for (const x of shafts) {
-      const y = mine ? (x < 0 ? -32 : x === 17 ? -36 : -28) : art === 'burrow' ? -49 : -45
-      const angle = (mine ? 0 : art === 'burrow' ? 0.49 : 0.38) + sin(t * 0.38 + x) * 0.02
-      const strength = (mine ? 0.66 : 0.43) + 0.065 * sin(t * 0.9 + x)
-      const length = -y / cos(angle)
-      const foot = x + y * Math.tan(angle)
-      pool(c, x, y + 2, 18, 14, sun, strength)
-      beam(c, x, y, 34, length + 7, angle, sun, strength)
-      for (let j = 0; j < 4; j++)
-        beam(
-          c,
-          x + j * 3.5 - 6,
-          y + 1,
-          3 + j * 1.35,
-          length + 2,
-          angle + (j - 2) * 0.049,
-          sun,
-          strength * 0.29,
-        )
-      pool(c, foot, -1, 28, 5, sun, 0.46)
-      pool(c, foot, -5, 50, 12, sun, 0.16)
+  if (mine && !shut) {
+    for (const [x, y] of [
+      [-55, -32],
+      [17, -36],
+      [63, -28],
+    ]) {
+      pool(c, x, y, 15, 12, accent, 0.64)
+      beam(c, x, y, 22, -y, 0, accent, 0.48)
+      pool(c, x, 0, 24, 5, accent, 0.38)
     }
+  }
   // The fine root tips move most at their free ends.
   if (art === 'den') {
     c.save()
@@ -232,14 +212,10 @@ export function chamberLight(
     const y = -(1 - fall) * (38 - 16 * (x / 86) ** 4)
     const motion = clamp(1 - Math.hypot(x - localX, localY) / 47)
     const px = x + sin(t + i) * 1.5 + motion * sin(t * 3 + i) * 3
-    const light = shut
-      ? 0.2
-      : shafts.some((s) => Math.abs(s - x - (mine ? 0 : (y + 42) * 0.42)) < 12)
-        ? 0.95
-        : 0.45
+    const light = shut ? 0.2 : sources.some(([sx, sy]) => Math.hypot(sx - x, sy - y) < 14) ? 0.85 : 0.36
     const a = sin(fall * PI) * light * (0.68 + 0.27 * sin(t * 3 + i))
     const r = 0.1 + 0.18 * hash(i + 37)
-    pool(c, px, y, r * 5, r * 5, sun, a * 0.52)
+    pool(c, px, y, r * 5, r * 5, accent, a * 0.52)
     c.globalAlpha = a
     c.fillStyle = '#fff3c9'
     c.fillRect(px, y, r * 1.45, r * (1 + motion * 3))
@@ -248,7 +224,7 @@ export function chamberLight(
   for (let i = 0; i < 7; i++) {
     const x = 75 * sin(i * 8.15) + sin(t * 0.6 + i) * 7
     const wake = clamp(1 - Math.hypot(x - localX, localY) / 54)
-    pool(c, x, -3 - sin(t + i) * 1.5 - wake * 4, 32, 5 + wake * 7, shut ? tint : sun, 0.045 + wake * 0.15)
+    pool(c, x, -3 - sin(t + i) * 1.5 - wake * 4, 32, 5 + wake * 7, shut ? tint : accent, 0.045 + wake * 0.15)
   }
   if (damage)
     for (const [i, start] of damage.falls.entries()) {

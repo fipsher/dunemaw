@@ -87,7 +87,7 @@ export function drawFauna(
   const unit = w / a.body
   c.save()
   c.translate(a === mouse || a === lizard ? -4 * size : 0, floor)
-  if (e.kind === 'scorpion') {
+  if (e.kind === 'scorpion' && !e.caught) {
     c.fillStyle = '#140d0bb0'
     c.beginPath()
     c.ellipse(0, 0, w * 0.35, w * 0.024, 0, 0, Math.PI * 2)
@@ -117,7 +117,7 @@ export function drawFauna(
       (320 * sh) / sw,
     )
   }
-  const lit = lamp && e.kind === 'scorpion' && e.y > 0 && !e.escape
+  const lit = lamp && !e.caught && e.kind === 'scorpion' && e.y > 0 && !e.escape
   const masks = lit ? silhouettes(a.image) : undefined
   const reach = lamp ? Math.max(0, 1 - Math.hypot(lamp.x - e.x, lamp.y - e.y) / 56) : 0
   if (masks && lamp) {

@@ -266,7 +266,6 @@ export function drawRuins(
       c.save()
       c.globalCompositeOperation = 'lighter'
       for (const side of [-1, 1]) {
-        beam(c, side * 152, -144, 36, 151, side * 0.37, 'ffcb87', 0.24)
         pool(c, side * 143, -24, 36, 42, 'ffa230', 0.52 + 0.1 * sin(t * 12))
       }
       for (let i = 0; i < 150; i++) {

@@ -1,3 +1,4 @@
+import { feeders } from './feedingView.ts'
 import { night, drawAbyss, fangs } from './abyssView.ts'
 import { drawRuins } from './ruinView.ts'
 import { splinters, sockets } from './mineralView.ts'
@@ -625,17 +626,19 @@ function hud() {
   text('points', g.score.toLocaleString() + ' pts')
   text(
     'zone',
-    (layerAt(m.y) === 7
-      ? 'Ancient Ruins'
-      : layerAt(m.y) === 6
-        ? 'Volcanic Depths'
-        : cavern
-          ? 'Crystal Caverns'
-          : g.inForest
-            ? 'Fungal Forest'
-            : m.y >= layers[1].depth
-              ? layers[layerAt(m.y)].name
-              : habitat) +
+    (g.world.abyss.feeders.some((f) => f.inside(m.x, m.y))
+      ? 'Living Abyss'
+      : layerAt(m.y) === 7
+        ? 'Ancient Ruins'
+        : layerAt(m.y) === 6
+          ? 'Volcanic Depths'
+          : cavern
+            ? 'Crystal Caverns'
+            : g.inForest
+              ? 'Fungal Forest'
+              : m.y >= layers[1].depth
+                ? layers[layerAt(m.y)].name
+                : habitat) +
       ' · ' +
       depth.toLocaleString() +
       ' m',
@@ -731,7 +734,7 @@ function hud() {
     abyss && (abyss.phase === 'coil' || abyss.phase === 'snap') && !pulseReady
       ? 'Dive below the floor!'
       : abyss?.cue
-  text('titan', dangerCue || alert)
+  text('titan', g.world.abyss.feeders.find((f) => f.near(m.x, m.y))?.cue || dangerCue || alert)
   let hint = ''
   if (!active) hint = 'Drag left side to steer'
   else if (g.pursuit > 0) hint = 'Keep moving · Escape'
@@ -1078,6 +1081,7 @@ function render() {
   drawTerrain(c, g, x, y, w, h)
   night(c, g, x, y, w, h)
   drawAbyss(c, g, x, y, w, h, save.reduce)
+  feeders(c, g, x, y, w, h, save.reduce)
   drawRuins(c, g, x, y, w, h, save.reduce, false)
   workLight(c, g)
   sockets(c, g.world.outcrops)
@@ -1136,7 +1140,7 @@ function render() {
       c.restore()
     }
     warning(c, e, g)
-    const dim = m.y >= 15000 && !e.boss && !e.guardian && e.kind !== 'shot' && !e.chargeLane
+    const dim = !e.forager && m.y >= 15000 && !e.boss && !e.guardian && e.kind !== 'shot' && !e.chargeLane
     if (dim)
       c.globalAlpha = 0.14 + 0.86 * Math.min(1, Math.max(0, (348 - Math.hypot(m.x - e.x, m.y - e.y)) / 172))
     const behind =
@@ -1164,11 +1168,20 @@ function render() {
       c.save()
       c.translate(0, -rise)
     }
+    if (e.caught) {
+      c.save()
+      c.translate(e.x, e.y)
+      c.rotate(save.reduce ? 0 : 0.23 * Math.sin(g.time * 16))
+      const scale = Math.min(1, Math.max(0.08, (e.y - e.base! + 147) / 32))
+      c.scale(scale, scale)
+      c.translate(-e.x, -e.y)
+    }
     drawEntity(c, e, save.reduce || (e.stunnedUntil ?? 0) > g.time ? 0 : g.time, attack, m)
+    if (e.caught) c.restore()
     if (rise) c.restore()
     if (dim) c.globalAlpha = 1
     if (behind) c.globalAlpha = 1
-    else if (e.stage || e.boss || e.kind === 'rock' || e.kind === 'cell') visible.push(e)
+    else if (!e.caught && (e.stage || e.boss || e.kind === 'rock' || e.kind === 'cell')) visible.push(e)
   }
   forestLayer(c, g, x, y, w, h, save.reduce, false)
   for (const item of pickups) drawEntity(c, item, save.reduce ? 0 : g.time)
@@ -1190,6 +1203,7 @@ function render() {
   )
   c.restore()
   fangs(c, g, save.reduce)
+  feeders(c, g, x, y, w, h, save.reduce, true)
   if (!save.reduce) splinters(c, g.fragments, g.time)
   forestLayer(c, g, x, y, w, h, save.reduce, true)
   illumination(c, g, save.reduce)

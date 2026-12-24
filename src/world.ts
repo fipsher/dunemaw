@@ -1,3 +1,4 @@
+import { feedingSite } from './feeding.ts'
 import { Abyss, lairSite } from './abyss.ts'
 import { Ruins, templeSite } from './ruins.ts'
 import { seekRim } from './volcano.ts'
@@ -32,6 +33,8 @@ export type Kind =
   | 'cache'
   | 'vent'
 export type Entity = {
+  forager?: boolean
+  caught?: boolean
   id: string
   kind: Kind
   x: number
@@ -486,11 +489,18 @@ export class World {
     }
     // Reserve the entire middle lane after generating the chunk, so IDs,
     // rolls and the surrounding wildlife are identical outside the hall.
-    if (lairSite(col, row, this.seed))
+    const feeding = feedingSite(col, row, this.seed)
+    if (feeding)
+      for (const side of [-1, 1]) {
+        const e = put('scorpion', 400 + side * 148, 385, arrivalAt(row * 720 + 385) - 1)
+        e.forager = true
+        e.variant = 'Abyss stinger'
+      }
+    if (feeding || lairSite(col, row, this.seed))
       return this.restoreChunk(
         list.filter((e) => {
           const y = e.y - row * 720
-          return y < 155 || y > 545
+          return e.forager || y < 155 || y > 545
         }),
       )
     if (temple)
@@ -532,7 +542,8 @@ export class World {
       for (const e of chunk) {
         if (e.young?.birth === Infinity && !e.dead && Math.abs(e.x - x) < 310 && Math.abs(e.y - y) < 190)
           this.ecology.incubate(e, this.clock)
-        if (e.base! > 0 && footing[e.kind] && !this.launchClearance.has(e.id)) this.galleries.push(e)
+        if (!e.forager && e.base! > 0 && footing[e.kind] && !this.launchClearance.has(e.id))
+          this.galleries.push(e)
         if (e.colony && tiny(e.kind)) this.pockets.push(e)
         if (
           e.dead &&
@@ -595,6 +606,7 @@ export class World {
 
   caveFloor(x: number, y: number, size: number) {
     let floor = Infinity
+    for (const f of this.abyss.feeders) if (f.inside(x, y)) floor = f.floor
     for (const a of this.abyss.active) if (a.inside(x, y)) floor = a.floor
     for (const hall of this.ruins.active) if (hall.inside(x, y)) floor = hall.floor
     for (const e of this.galleries) {
@@ -831,7 +843,7 @@ export class World {
       this.titan = undefined
       this.nextTitan = this.clock + (t.hp <= 0 ? 42 : 16)
     }
-    if (this.abyss.near(x, y)) return
+    if (this.abyss.near(x, y) || this.abyss.feeders.some((f) => f.near(x, y))) return
     if (this.titan || this.clock < this.nextTitan || y < 1300) return
     const borer = !volcanic
     const e = this.spawn(
@@ -916,6 +928,20 @@ export class World {
       }
       if (e.young && e.young.age < 0) {
         e.vx = 0
+        continue
+      }
+      if (e.forager) {
+        if (!e.caught) {
+          if (e.y < e.base!) {
+            e.vy = (e.vy ?? 0) + 325 * dt
+            e.y = Math.min(e.base!, e.y + e.vy * dt)
+          } else {
+            e.y = e.base!
+            e.vy = 0
+            e.vx = (e.home! + 32 * Math.sin(time * 2.1 + phase) - e.x) * 3.2
+            e.x += e.vx * dt
+          }
+        }
         continue
       }
       if (e.colony?.caldera && !e.escape && !e.refuge && seekRim(e, this.damage.get(e), time, dt)) continue
@@ -1149,6 +1175,15 @@ export class World {
           }
           e.x += (e.vx ?? 0) * dt * (e.kind === 'truck' ? traits.pace : 1)
           e.y += (e.vy ?? 0) * dt
+          // The organism's outer wall intercepts missiles fired through the rock.
+          if (
+            e.kind === 'shot' &&
+            this.abyss.feeders.some(
+              (f) =>
+                f.near(e.x, e.y) && Math.abs(e.x - f.x) < 360 && e.y >= f.floor - 180 && e.y <= f.floor + 26,
+            )
+          )
+            e.dead = true
           break
       }
     }

@@ -1,6 +1,6 @@
 import { galleryFloor, gallerySpan } from './frontier.ts'
 import { sheet } from './atlas.ts'
-import { pool, beam } from './atmosphere.ts'
+import { pool } from './atmosphere.ts'
 import { echoRange, hinge, type Leviathan } from './abyss.ts'
 import type { Game } from './game.ts'
 type C = CanvasRenderingContext2D
@@ -276,7 +276,6 @@ export function drawAbyss(c: C, g: Game, x: number, y: number, w: number, h: num
     c.clip()
     c.save()
     c.globalCompositeOperation = 'lighter'
-    beam(c, -292, -195, 78, 228, -0.65, '45afff', 0.15)
     pool(c, 76, -2, 196, 21, '226ca1', 0.36)
     c.restore()
     beast(c, a, g, t)

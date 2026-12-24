@@ -11,6 +11,7 @@ type Tuning = {
   accel?: number
   cooling?: number
   deep?: boolean
+  restrained?: boolean
   caveFloor?: number
 }
 type Blocked = (x: number, y: number, boosting: boolean) => boolean
@@ -126,6 +127,9 @@ export class Motion {
       this.angle = Math.atan2(this.vy, this.vx)
     }
 
+    if (opts.restrained && !this.boosting) {
+      this.speed = this.vx = this.vy = 0
+    }
     // Sweep in short steps so a fast re-entry cannot skip thin obstacles.
     const limit = opts.deep ? Infinity : 720
     const n = Math.max(1, Math.ceil((this.speed * dt) / 2))
