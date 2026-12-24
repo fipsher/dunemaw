@@ -1,3 +1,4 @@
+import { Chasms, chasmSite, cliffHomes, span } from './chasm.ts'
 import { feedingSite } from './feeding.ts'
 import { Abyss, lairSite } from './abyss.ts'
 import { Ruins, templeSite } from './ruins.ts'
@@ -33,6 +34,7 @@ export type Kind =
   | 'cache'
   | 'vent'
 export type Entity = {
+  cliff?: number
   forager?: boolean
   caught?: boolean
   id: string
@@ -187,6 +189,7 @@ export class World {
   private center = NaN
   private first = NaN
   private last = NaN
+  readonly chasms = new Chasms()
   readonly abyss = new Abyss()
   readonly ruins = new Ruins()
   readonly damage = new Destruction()
@@ -439,6 +442,15 @@ export class World {
       list.push(e)
       return e
     }
+    if (chasmSite(col, row, this.seed)) {
+      for (const side of [-1, 1])
+        for (const h of cliffHomes(side)) {
+          const e = put('scorpion', 400 + side * span, h, arrivalAt(row * 720 + h) - 1)
+          e.cliff = side
+          e.variant = 'Cliff stinger'
+        }
+      return this.restoreChunk(list)
+    }
     const temple = templeSite(col, row, this.seed)
     const pocket = layerAt(row * 720 + 360)
     const seam: Entity[] = []
@@ -519,6 +531,7 @@ export class World {
     const first = Math.max(0, Math.floor((y - 680) / 720)),
       last = Math.max(0, Math.floor((y + 680) / 720))
     if (i !== this.center || first !== this.first || last !== this.last) {
+      this.chasms.load(first, last, i, this.seed)
       this.abyss.load(first, last, i, this.seed)
       this.ruins.load(first, last, i, this.seed)
       this.layoutDirty = true
@@ -542,7 +555,7 @@ export class World {
       for (const e of chunk) {
         if (e.young?.birth === Infinity && !e.dead && Math.abs(e.x - x) < 310 && Math.abs(e.y - y) < 190)
           this.ecology.incubate(e, this.clock)
-        if (!e.forager && e.base! > 0 && footing[e.kind] && !this.launchClearance.has(e.id))
+        if (!e.cliff && !e.forager && e.base! > 0 && footing[e.kind] && !this.launchClearance.has(e.id))
           this.galleries.push(e)
         if (e.colony && tiny(e.kind)) this.pockets.push(e)
         if (
@@ -843,7 +856,8 @@ export class World {
       this.titan = undefined
       this.nextTitan = this.clock + (t.hp <= 0 ? 42 : 16)
     }
-    if (this.abyss.near(x, y) || this.abyss.feeders.some((f) => f.near(x, y))) return
+    if (this.chasms.near(x, y, 120) || this.abyss.near(x, y) || this.abyss.feeders.some((f) => f.near(x, y)))
+      return
     if (this.titan || this.clock < this.nextTitan || y < 1300) return
     const borer = !volcanic
     const e = this.spawn(
@@ -928,6 +942,24 @@ export class World {
       }
       if (e.young && e.young.age < 0) {
         e.vx = 0
+        continue
+      }
+      if (e.cliff) {
+        const side = e.cliff
+        const danger = this.chasms
+          .near(e.x, e.y, 12)
+          ?.shelves.some((s) => s.side === -side && s.y < e.base! && Math.abs(s.breakAt - time) < 1.25)
+        const offset = danger
+          ? -42
+          : dist < 135
+            ? y > e.base!
+              ? -42
+              : 42
+            : 32 * Math.sin(time * 1.6 + phase)
+        const speed = (e.base! + offset - e.y) * 3
+        e.x = e.home!
+        e.y += speed * dt
+        e.vy = speed
         continue
       }
       if (e.forager) {

@@ -760,6 +760,7 @@ export class Game {
       }
       hall.impact(x, y, r, this.time)
     }
+    this.world.chasms.pulse(x, y, r, this.time)
     for (const a of this.world.abyss.active) if (a.repel(x, y, r, this.time)) this.msg('Leviathan stunned')
     for (const f of this.world.abyss.feeders) f.repel(x, y, r, this.time)
     clearSpores(this.world.forests, x, y, r, this.time)
@@ -951,7 +952,7 @@ export class Game {
   private carve() {
     const { x, y } = this.m
     if (Math.hypot(x - this.lastX, y - this.lastY) < Math.min(5, 8 * this.size)) return
-    if (y > -24 * this.size) {
+    if (y > -24 * this.size && !this.world.chasms.near(x, y)) {
       const key = Math.floor(x / 512)
       let list = this.trails.get(key)
       if (!list) {
@@ -1012,6 +1013,7 @@ export class Game {
       this.layerIndex > this.startLayer && !this.inTunnel && this.drill < layers[this.layerIndex].power
         ? 0.75
         : 1
+    const gap = this.world.chasms.near(m.x, m.y)
     const beforeAngle = m.angle,
       beforeSpeed = m.speed
     m.step(
@@ -1020,7 +1022,8 @@ export class Game {
       {
         size: this.size,
         restrained: this.world.abyss.feeders.some((f) => f.gripped),
-        caveFloor: this.world.caveFloor(m.x, m.y, this.size),
+        shelves: gap?.shelves.filter((s) => s.breakAt > this.time),
+        caveFloor: gap ? undefined : this.world.caveFloor(m.x, m.y, this.size),
         segments: this.segments,
         turn:
           (this.stats.turn + 0.2 * (this.mods[1] + this.mods[11])) * Math.min(1, Math.sqrt(this.size) * 1.6),
@@ -1061,6 +1064,19 @@ export class Game {
         this.drive.strike(0.7, m.angle)
         this.shake = Math.max(3, this.shake)
       }
+    }
+    if (gap && !this.world.chasms.near(m.x, m.y) && beforeSpeed > 190) {
+      this.drive.strike(Math.min(1.7, beforeSpeed / 210), beforeAngle)
+      this.shake = Math.max(this.shake, beforeSpeed * 0.016)
+      if (!save.reduce) this.burst(m.x, m.y, '#77c5cb', 22)
+    }
+    if (gap && m.support) {
+      this.world.chasms.crack(
+        gap,
+        m.support,
+        this.time + (m.boosting ? 0.06 : Math.max(0.15, 0.55 - beforeSpeed * 0.0008)),
+      )
+      if (m.landed) this.shake = Math.max(this.shake, Math.min(6, beforeSpeed * 0.016))
     }
     if (m.landed && !save.reduce) this.burst(m.x, m.y + 15 * this.size, '#ce9051', 5)
     if (m.collided) this.drive.strike(beforeSpeed / 185, beforeAngle)
@@ -1146,6 +1162,7 @@ export class Game {
       m.y < 12 ||
       this.pursuit ||
       this.world.abyss.feeders.some((f) => f.near(m.x, m.y)) ||
+      this.world.chasms.near(m.x, m.y, 90) ||
       this.world.abyss.near(m.x, m.y) ||
       this.world.activeGuardian ||
       this.world.entities.some((e) => e.chargeLane && !e.dead)
@@ -1303,6 +1320,7 @@ export class Game {
         continue
       }
       if (
+        !o.cliff &&
         this.rank >= requiredSize(o) &&
         (pickup || isOrganic(o) || (this.pull > this.time && machines.has(o.kind) && !o.boss)) &&
         dist < hit + (pickup ? magnet : 0) + range
@@ -1418,6 +1436,7 @@ export class Game {
     this.abyssFocus += (focus - this.abyssFocus) * (1 - Math.exp(-3.7 * dt))
     this.encounterView +=
       ((this.world.titan ||
+      this.world.chasms.near(this.m.x, this.m.y, 90) ||
       atTemple ||
       lair ||
       this.world.abyss.feeders.some((f) => f.near(this.m.x, this.m.y))

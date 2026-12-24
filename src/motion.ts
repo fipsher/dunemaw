@@ -1,3 +1,4 @@
+import { covers, type Shelf } from './chasm.ts'
 export type Point = { x: number; y: number }
 type Input = Point & { boost: boolean }
 type Tuning = {
@@ -12,6 +13,7 @@ type Tuning = {
   cooling?: number
   deep?: boolean
   restrained?: boolean
+  shelves?: Shelf[]
   caveFloor?: number
 }
 type Blocked = (x: number, y: number, boosting: boolean) => boolean
@@ -27,6 +29,7 @@ export class Motion {
   speed = 155
   vx = 155
   vy = 0
+  support?: Shelf
   landed = false
   collided = false
   boosting = false
@@ -34,6 +37,7 @@ export class Motion {
   camera = { x: 0, y: 0, zoom: 1 }
   points: Point[] = [{ x: 0, y: 40 }]
 
+  private freeImpulse = false
   private thrust = 0
   private recovery = 0
   private ascent = 0
@@ -42,10 +46,12 @@ export class Motion {
   private path: Point[] = [{ x: 0, y: 40 }]
 
   teleport(x: number, y: number) {
+    this.freeImpulse = false
     this.x = this.camera.x = x
     this.y = this.camera.y = y
     this.angle = this.vy = this.thrust = this.cooldown = this.ascent = this.recovery = 0
     this.speed = this.vx = 155
+    this.support = undefined
     this.landed = false
     this.collided = false
     this.boosting = false
@@ -59,6 +65,7 @@ export class Motion {
   }
 
   step(dt: number, input: Input, opts: Tuning, blocked: Blocked): void {
+    this.support = undefined
     this.landed = false
     this.collided = false
     this.cooldown = Math.max(0, this.cooldown - dt)
@@ -84,7 +91,21 @@ export class Motion {
     const dive = steering && input.y > stick * 0.25
     const jump = steering && input.y < -stick * 0.25
     const inCave = floor !== undefined && this.y >= 0
-    if (inCave && !dive && (!grounded || jump)) {
+    if (!opts.shelves || !opts.free) this.freeImpulse = false
+    if (opts.shelves) {
+      // A single vector impulse preserves entry momentum. Air steering has
+      // limited lateral authority and cannot arrest a fall.
+      if (opts.free ? input.boost && !this.freeImpulse : ignition) {
+        this.freeImpulse = opts.free
+        const impulse = 305 * (opts.boostPower ?? 1)
+        this.vx = clamp(this.vx + impulse * Math.cos(heading), -400, 400)
+        this.vy = Math.max(-345, this.vy + impulse * Math.sin(heading))
+      }
+      if (steering) this.vx = follow(this.vx, input.x * 155 * opts.speed, 0.68, dt)
+      this.vy = Math.min(420, this.vy + 340 * dt)
+      this.speed = Math.hypot(this.vx, this.vy)
+      this.angle = Math.atan2(this.vy, this.vx)
+    } else if (inCave && !dive && (!grounded || jump)) {
       // Carry momentum from the bore. Steering can bias the arc, but only
       // pushing off a floor or igniting the booster supplies upward thrust.
       if (grounded || ignition) {
@@ -136,9 +157,14 @@ export class Motion {
     for (let i = 0; i < n; i++) {
       const x = this.x + (this.vx * dt) / n
       let y = this.y + (this.vy * dt) / n
-      if (inCave && !dive && this.vy >= 0 && y >= contact) {
+      if (opts.shelves && this.vy >= 0) {
+        this.support = opts.shelves.find(
+          (s) => covers(s, x) && this.y <= s.y - 15 * opts.size + 0.1 && y >= s.y - 15 * opts.size,
+        )
+      }
+      if (this.support || (inCave && !dive && this.vy >= 0 && y >= contact)) {
         if (this.vy > 30) this.landed = true
-        y = contact
+        y = this.support ? this.support.y - 15 * opts.size : contact
         this.vy = 0
         this.speed = Math.abs(this.vx)
         this.angle = this.vx < 0 ? Math.PI : 0

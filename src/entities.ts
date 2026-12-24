@@ -1023,6 +1023,7 @@ export function drawEntity(
     phase = e.phase ?? 0
   c.save()
   c.translate(e.x, e.y)
+  if (e.cliff) c.rotate((-e.cliff * Math.PI) / 2)
   c.lineJoin = 'round'
   if (k === 'tank' || k === 'train' || k === 'heli' || k === 'factory') {
     const scale = e.r / { tank: 20, train: 21, heli: 19, factory: 38 }[k]

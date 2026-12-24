@@ -33,7 +33,7 @@ export function gait(e: Entity, time: number, stride: number, climbing = false) 
     return p
   }
   if (!dt) return p
-  const dx = e.x - p.x,
+  const dx = e.cliff ? -e.cliff * (e.y - p.y) : e.x - p.x,
     dy = e.y - p.y
   const travel = climbing ? Math.hypot(dx, dy) : Math.abs(dx)
   const cycles = travel / (stride * (e.size ?? 1))

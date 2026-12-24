@@ -1,3 +1,4 @@
+import { drawChasms } from './chasmView.ts'
 import { feeders } from './feedingView.ts'
 import { night, drawAbyss, fangs } from './abyssView.ts'
 import { drawRuins } from './ruinView.ts'
@@ -734,7 +735,15 @@ function hud() {
     abyss && (abyss.phase === 'coil' || abyss.phase === 'snap') && !pulseReady
       ? 'Dive below the floor!'
       : abyss?.cue
-  text('titan', g.world.abyss.feeders.find((f) => f.near(m.x, m.y))?.cue || dangerCue || alert)
+  const gap = g.world.chasms.near(m.x, m.y)
+  const cue =
+    gap &&
+    (m.support
+      ? 'Ledge cracking!'
+      : !m.boosting && m.cooldown <= 0 && g.energy >= 20
+        ? 'Aim + Boost to cross'
+        : '')
+  text('titan', cue || g.world.abyss.feeders.find((f) => f.near(m.x, m.y))?.cue || dangerCue || alert)
   let hint = ''
   if (!active) hint = 'Drag left side to steer'
   else if (g.pursuit > 0) hint = 'Keep moving · Escape'
@@ -1083,6 +1092,7 @@ function render() {
   drawAbyss(c, g, x, y, w, h, save.reduce)
   feeders(c, g, x, y, w, h, save.reduce)
   drawRuins(c, g, x, y, w, h, save.reduce, false)
+  drawChasms(c, g, save.reduce)
   workLight(c, g)
   sockets(c, g.world.outcrops)
   if (titan && !titan.dead) {
@@ -1140,7 +1150,8 @@ function render() {
       c.restore()
     }
     warning(c, e, g)
-    const dim = !e.forager && m.y >= 15000 && !e.boss && !e.guardian && e.kind !== 'shot' && !e.chargeLane
+    const dim =
+      !e.cliff && !e.forager && m.y >= 15000 && !e.boss && !e.guardian && e.kind !== 'shot' && !e.chargeLane
     if (dim)
       c.globalAlpha = 0.14 + 0.86 * Math.min(1, Math.max(0, (348 - Math.hypot(m.x - e.x, m.y - e.y)) / 172))
     const behind =

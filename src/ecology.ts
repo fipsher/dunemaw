@@ -139,6 +139,7 @@ export class Ecology {
     e.r /= e.size ?? 1
     specialize(e, a.roll, a.stage)
     if (e.colony?.caldera) e.variant = 'Ember stinger'
+    if (e.cliff) e.variant = 'Cliff stinger'
     if (e.forager) e.variant = 'Abyss stinger'
   }
 }
