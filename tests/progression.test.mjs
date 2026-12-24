@@ -18,7 +18,7 @@ test('opening feeding lane takes about 30s and starter routes cannot sustain hun
     const g = new Game(20),
       times = []
     let nextStage = 0
-    for (let i = 0; i < 120 * 150 && g.armor > 0; i++) {
+    for (let i = 0; i < 120 * 150 && g.health > 0; i++) {
       // Follow the opening feeding lane before choosing a hunting route.
       g.step(1 / 120, {
         x: 1,
@@ -31,10 +31,10 @@ test('opening feeding lane takes about 30s and starter routes cannot sustain hun
         g.choose(g.draft[0])
       }
     }
-    assert.equal(g.armor, 0)
+    assert.equal(g.health, 0)
     assert.ok(save.credits >= 10)
     assert.ok(nextStage >= 20 && nextStage <= 40)
-    assert.ok(g.time > 60 && g.time < 130)
+    assert.ok(g.time > nextStage + 10 && g.time < 130)
     assert.ok(times.every((time) => time >= 60))
   }
 })

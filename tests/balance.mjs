@@ -5,7 +5,7 @@ for (let seed = 1; seed <= 20; seed++) {
   Object.assign(save, load())
   const g = new Game(seed)
   const data = { seed }
-  for (let i = 0; i < 60 * 180 && g.armor > 0; i++) {
+  for (let i = 0; i < 60 * 180 && g.health > 0; i++) {
     const mass = g.mass,
       rank = g.rank
     g.step(1 / 60, { x: 1, y: 0, boost: false })

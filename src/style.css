@@ -1199,3 +1199,51 @@ button:focus-visible { outline:3px solid #85fff0;outline-offset:-5px }
 @media (max-width:380px){#pct{display:none}}
 @media (pointer:coarse){.bay .baySub button{min-height:40px;min-width:44px}}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+
+#life {
+  display: flex;
+  height: 17px;
+  align-items: center;
+  gap: 2px;
+}
+#life i {
+  width: 16px;
+  aspect-ratio: 1;
+  background: #526074;
+  clip-path: polygon(0 19%, 15% 5%, 35% 5%, 50% 20%, 65% 5%, 85% 5%, 100% 19%, 100% 46%, 50% 96%, 0 46%);
+  --fill: #ff5269;
+}
+#life .plate {
+  --fill: #56dbff;
+  clip-path: polygon(8% 17%, 50% 3%, 92% 17%, 88% 63%, 72% 82%, 50% 98%, 28% 82%, 12% 63%);
+}
+#life .heart + .plate {
+  margin-left: 5px;
+}
+#life i.full,
+#life i.half {
+  background:
+    linear-gradient(90deg, transparent 50%, var(--rest, transparent) 50%),
+    linear-gradient(#fff9, transparent 39%, #30032733), var(--fill);
+}
+#life i.half {
+  --rest: #526074;
+}
+#life.critical {
+  filter: drop-shadow(0 0 4px #ff274a);
+}
+.hud[data-reduce='false'] #life.critical .heart:not(.empty) {
+  animation: heartbeat 1.05s infinite;
+}
+@keyframes heartbeat {
+  12%,
+  32% {
+    transform: scale(1.24);
+  }
+  0%,
+  23%,
+  45%,
+  100% {
+    transform: scale(1);
+  }
+}

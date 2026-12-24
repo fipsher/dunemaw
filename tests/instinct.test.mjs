@@ -64,7 +64,7 @@ test('a signaled charge bites once, and boosting through the warning counters it
       g.step(1 / 120, { x: 0.12, y: 0, boost: boost && warning > 28 })
     }
     assert.ok(warning > 28)
-    assert.equal(g.armor, boost ? 100 : 94)
+    assert.equal(g.health, boost ? 3 : 2.5)
   }
 })
 

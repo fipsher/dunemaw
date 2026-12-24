@@ -21,11 +21,11 @@ test('predator locks its lane before lunging and cannot track a sidestep', () =>
     const p = g.predators
     const lane = [p.fromX, p.fromY, p.toX, p.toY]
     assert.ok(p.until - g.time >= 1)
-    assert.equal(g.armor, 100)
+    assert.equal(g.health, 3)
     for (let i = 0; i < 100; i++) g.step(1 / 60, dodge ? { ...coast, x: 0, y: 1 } : coast)
     assert.deepEqual([p.fromX, p.fromY, p.toX, p.toY], lane)
     assert.equal(p.phase, 'recover')
-    assert.equal(g.armor, dodge ? 100 : 82)
+    assert.equal(g.health, dodge ? 3 : 2)
   }
 })
 
@@ -36,7 +36,7 @@ test('pulse interrupts the lunge without eating a larger hunter', () => {
   assert.ok(e.stunnedUntil > g.time)
   for (let i = 0; i < 100; i++) g.step(1 / 60, coast)
   assert.equal(e.dead, false)
-  assert.equal(g.armor, 100)
+  assert.equal(g.health, 3)
 })
 
 test('growth reverses the hunt against the same individual at every opening size', () => {
@@ -50,12 +50,12 @@ test('growth reverses the hunt against the same individual at every opening size
     assert.equal(g.predators.actor, e)
     assert.equal(encounter(e, g.rank), 'hunt')
     assert.equal(g.predators.danger, false)
-    g.armor = 55
+    g.maxArmor = 1
     const before = g.mass
     g.m.teleport(e.x, e.y)
     g.step(1 / 60, coast)
     assert.ok(e.dead && g.mass > before)
-    assert.equal(g.armor, 67)
+    assert.equal(g.armor, 1)
   }
 })
 
@@ -73,7 +73,7 @@ test('the first Iron Mole locks one lane and gives a smaller worm time to escape
   assert.ok(lane.start > 226 && lane.x < 0)
   g.time = 225.5
   g.hit(e, 100)
-  assert.equal(g.armor, 100)
+  assert.equal(g.health, 3)
   for (let i = 1; i <= 128; i++) {
     w.step(1 / 60, 0, 370, 225.1 + i / 60, 0)
     if (i === 60) assert.deepEqual(e.chargeLane, lane)
@@ -97,7 +97,7 @@ function secondStrike() {
   assert.match(p.alert, /Second strike/)
   assert.deepEqual([p.fromX, p.fromY], first)
   assert.ok(p.until - g.time >= 0.8)
-  assert.equal(g.armor, 100)
+  assert.equal(g.health, 3)
   return g
 }
 
@@ -109,14 +109,14 @@ test('a missed iguana pounce locks a second dodgeable lane', () => {
     for (let i = 0; i < 90; i++) g.step(1 / 60, dodge ? { ...coast, x: -1 } : dive)
     assert.deepEqual([p.toX, p.toY], target)
     assert.equal(p.phase, 'recover')
-    assert.equal(g.armor, dodge ? 100 : 82)
+    assert.equal(g.health, dodge ? 3 : 2)
   }
 })
 
 test('a successful iguana pounce ends the attack', () => {
   const g = approach(4)
   for (let i = 0; i < 90; i++) g.step(1 / 60, coast)
-  assert.equal(g.armor, 82)
+  assert.equal(g.health, 2)
   assert.equal(g.predators.phase, 'recover')
 })
 
@@ -134,12 +134,12 @@ test('growth and an in-range Pulse can interrupt the second strike', () => {
   assert.ok(e.stunnedUntil > h.time)
   for (let i = 0; i < 30; i++) h.step(1 / 60, dive)
   assert.equal(h.predators.phase, 'recover')
-  assert.equal(h.armor, 100)
+  assert.equal(h.health, 3)
 })
 
 test('escaping beyond the iguana’s reach prevents a second pounce', () => {
   const g = approach(4)
   for (let i = 0; i < 90; i++) g.step(1 / 60, { ...dive, y: -1 })
-  assert.equal(g.armor, 100)
+  assert.equal(g.health, 3)
   assert.equal(g.predators.phase, 'recover')
 })

@@ -17,7 +17,7 @@ for (const mode of ['coast', 'hunt', 'evade']) {
       hits = 0,
       loss = 0
     const times = [0]
-    for (let i = 0; i < 60 * 300 && g.armor > 0; i++) {
+    for (let i = 0; i < 60 * 300 && g.health > 0; i++) {
       if (g.draft.length) g.choose(g.draft[0])
       if (i % 6 === 0) {
         target = huntTarget(g, target)
@@ -42,13 +42,13 @@ for (const mode of ['coast', 'hunt', 'evade']) {
           boost = g.m.cooldown <= 0
         }
       }
-      const hp = g.armor,
+      const hp = g.health + g.armor,
         phase = g.predators.phase
       g.step(1 / 60, { x: Math.cos(a), y: Math.sin(a), boost })
       if (phase !== 'aim' && g.predators.phase === 'aim') attacks++
-      if (hp > g.armor) {
-        loss += hp - g.armor
-        if (hp - g.armor > 1 && g.lastDamage === 'ambush') hits++
+      if (hp > g.health + g.armor) {
+        loss += hp - (g.health + g.armor)
+        if (hp - (g.health + g.armor) >= 1 && g.lastDamage === 'ambush') hits++
       }
       times[g.rank - 1] ??= Math.round(g.time)
     }
@@ -59,7 +59,7 @@ for (const mode of ['coast', 'hunt', 'evade']) {
       arrivals: times.join('/'),
       attacks,
       hits,
-      damage: Math.round(loss),
+      damage: loss,
       food: Math.round(g.hunger),
       depth: Math.round(g.deep),
     })

@@ -130,7 +130,7 @@ export class Temple {
       shot.endY = shot.y + dy * stop
     }
     const u = Math.min(stop, Math.max(0, ((x - shot.x) * dx + (y - shot.y) * dy) / (dx * dx + dy * dy)))
-    if (inside && Math.hypot(x - shot.x - u * dx, y - shot.y - u * dy) < radius + 6) g.damage(19, 'sun beam')
+    if (inside && Math.hypot(x - shot.x - u * dx, y - shot.y - u * dy) < radius + 6) g.damage(1, 'sun beam')
   }
 }
 

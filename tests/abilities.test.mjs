@@ -44,15 +44,15 @@ test('Hydraulic Ram requires an equipped slot, expires, and cannot be recast dur
   const normal = g.crush
   g.activate('D12')
   near(g.crush, normal * 3)
-  g.damage(35)
-  assert.equal(g.armor, g.maxArmor)
+  g.damage(1)
+  assert.equal(g.health, 3)
   advance(g, 100)
   near(g.crush, normal)
   g.activate('D12')
   assert.equal(g.on('D12'), false)
   near(g.cooldowns.D12, 18 - 100 / 120)
-  g.damage(35)
-  near(g.armor, g.maxArmor - 35)
+  g.damage(1)
+  near(g.health, 2)
 })
 test('World Eater runs outside the two slots and keeps its ultimate cooldown through a Frenzy reset', () => {
   const g = arena({ D18: 1, E17: 1 })
@@ -102,20 +102,22 @@ test('Steel Crusher changes machine thresholds and scrap fragments fire when a m
   assert.equal(g.shards.length, 6)
   near(g.energy, 46 + meal(8, 8, true).energy + 6 / 120)
 })
-test('Shield has a separate cooldown and resistance stacks only against repeated damage types', () => {
+test('Shield has a separate cooldown and only repeated damage grants repair scrap', () => {
   const g = arena({ E11: 2, E5: 5, E2: 5 })
-  g.damage(20, 'mine')
+  g.damage(1, 'mine')
   near(g.energy, 90)
-  near(g.armor, 100)
+  near(g.health, 3)
   advance(g, 61)
-  g.damage(20, 'mine')
-  near(g.armor, 85)
+  g.damage(1, 'mine')
+  near(g.armor, 1)
   advance(g, 121)
-  g.damage(20, 'mine')
-  near(g.armor, 73)
+  g.damage(1, 'mine')
+  near(g.armor, 0)
+  near(g.repairScrap, 25)
   advance(g, 121)
-  g.damage(20, 'shot')
-  near(g.armor, 58)
+  g.damage(1, 'shot')
+  near(g.health, 2)
+  near(g.repairScrap, 25)
 })
 test('Emergency Reserve and Failsafe Protocol work once each, then death ends the run', () => {
   const g = arena({ E7: 1, E14: 2 })
@@ -125,15 +127,15 @@ test('Emergency Reserve and Failsafe Protocol work once each, then death ends th
   g.energy = 0
   advance(g, 1)
   near(g.energy, 6 / 120)
-  near(g.armor, 100)
+  near(g.health, 3)
   g.energy = 80
-  g.damage(200)
+  g.damage(3)
   advance(g, 1)
-  near(g.armor, 30)
+  near(g.health, 1)
   near(g.immune, 4)
   assert.equal(save.runs, 0)
   advance(g, 481)
-  g.damage(200)
+  g.damage(3)
   advance(g, 1)
   assert.equal(save.runs, 1)
 })
@@ -159,18 +161,20 @@ test('meal bonuses stack, coolant skips ultimates, excess energy converts to arm
   near(g.cooldowns.pulse, 9.25)
   near(g.cooldowns.X18, 120)
   g.energy = 98
-  g.armor = 80
+  g.maxArmor = 1
+  g.repairScrap = 48
   g.fuel(6)
-  near(g.armor, 80)
+  near(g.armor, 0)
   g.fuel(1)
-  near(g.armor, 82)
+  near(g.armor, 0.5)
 })
 test('Repair Drones scale per rank and restore armor independently of Self Repair', () => {
   const g = arena({ E15: 5 })
   assert.equal(g.drones.length, 5)
-  g.armor = 50
+  g.maxArmor = 1
+  g.repairScrap = 35
   advance(g, 1201)
-  near(g.armor, 55)
+  near(g.armor, 0.5)
 })
 test('Perfect Efficiency suspends hunger drain and accelerates skill recovery', () => {
   const g = arena({ E18: 1 })
@@ -212,7 +216,7 @@ test('Earth Breaker crosses otherwise inaccessible strata and has a 120s cooldow
   assert.equal(g.cooldowns.X18, 120)
   advance(g, 240, { x: 0, y: 1, boost: false })
   assert.ok(g.deep > 600)
-  near(g.armor, 100)
+  near(g.health, 3)
 })
 test('Mineral Yield and Crystal Resonance affect crystals, then the temporary drill bonus expires', () => {
   const g = arena({ X9: 3, X13: 5 })

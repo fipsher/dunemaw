@@ -59,12 +59,12 @@ test('a grip restricts movement, damages once then releases the worm', () => {
   const x = g.m.x
   advance(g, 5.1)
   assert.equal(g.m.x, x)
-  assert.ok(g.armor > 98)
+  assert.ok(g.health === 3)
   advance(g, 6)
   assert.ok(!f.gripped)
   assert.ok(g.m.x > x + 25)
   assert.equal(g.lastDamage, 'tendril')
-  assert.ok(g.armor > 76 && g.armor < 79)
+  assert.ok(g.health === 2)
 })
 test('Pulse and Boost both free the worm before the squeeze, from either entrance', () => {
   for (const side of [1, -1]) {
@@ -76,7 +76,7 @@ test('Pulse and Boost both free the worm before the squeeze, from either entranc
     advance(g, 4.35, side === 1, side)
     assert.ok(!f.gripped)
     advance(g, 5.7, false, side)
-    assert.ok(g.armor > 98)
+    assert.ok(g.health === 3)
   }
 })
 test('interrupting a lift drops the stinger back onto the ledge', () => {

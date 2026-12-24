@@ -15,7 +15,7 @@ test('after cells, the first edible larva is visible and requires steering', () 
     assert.ok(meal.y > g.m.y + 8)
     for (let i = 0; i < 60 * 15; i++) g.step(1 / 60, { ...coast, x })
     assert.equal(g.rank, 2)
-    assert.ok(g.armor < 100)
+    assert.ok(g.health < 3)
   }
 })
 test('guidance ignores locked layers, machines, dead prey and hostile or outgrown targets', () => {
@@ -47,6 +47,6 @@ test('the rupture locks onto a heading and a perpendicular dodge avoids damage',
     const pos = [f.x, f.y]
     while (g.time < f.until) g.step(1 / 60, dodge ? { ...coast, x: 0, y: 1 } : coast)
     assert.deepEqual([f.x, f.y], pos)
-    assert.equal(g.armor, dodge ? 100 : 80)
+    assert.equal(g.health, dodge ? 3 : 2)
   }
 })

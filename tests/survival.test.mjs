@@ -45,27 +45,27 @@ test('a starving rig dies with full energy and cannot grow from waiting', () => 
   tick(g, 60)
   near(g.mass, 0)
   near(g.hunger, 10)
-  near(g.armor, 100)
+  near(g.health, 3)
   near(g.energy, 100)
   tick(g, 10)
   near(g.hunger, 0)
-  assert.ok(g.armor > 80 && g.armor < 85)
+  near(g.health, 2.5)
   tick(g, 20)
-  near(g.armor, 0)
+  near(g.health, 0)
   assert.ok(g.time > 85 && g.time < 88)
 })
 test('automatic recharge never triggers Cold Fusion, even at capacity', () => {
   save.builds[0].ranks.E16 = 1
   const g = arena()
   g.energy = 0
-  g.armor = 50
+  g.maxArmor = 1
   tick(g, 1)
   near(g.energy, 6)
   tick(g, 20)
   near(g.energy, 100)
-  near(g.armor, 50)
+  near(g.repairScrap, 0)
   g.fuel(5)
-  near(g.armor, 52)
+  near(g.repairScrap, 2)
 })
 test('boost costs energy independently of hunger, efficient engines spend less', () => {
   for (const rank of [0, 5]) {
@@ -98,7 +98,7 @@ test('a deep checkpoint can sustain an active hunt without automatic pressure de
     g.hunger = Math.min(100, g.hunger + meal(g.rank, g.rank, false).food)
   }
   near(g.time, 120)
-  near(g.armor, g.maxArmor)
+  near(g.health, g.maxHealth)
   near(g.hunger, 100)
 })
 

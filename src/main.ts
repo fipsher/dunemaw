@@ -27,7 +27,7 @@ import { layers, layerAt } from './depth.ts'
 import { huntingView } from './view.ts'
 import { drawPredators } from './predators.ts'
 import { huntTarget, foodName, searchHint } from './hunt.ts'
-import { abilities, isOrganic } from './game.ts'
+import { abilities, isOrganic, isRemedy } from './game.ts'
 import './workshop.css'
 import { Game, save, persist, parts, buy, cards, blueprints } from './game.ts'
 import { drawWorm } from './worm.ts'
@@ -169,7 +169,8 @@ function garage() {
    ['Drill', stats.drill],
    ['Intake', stats.intake],
    ['Energy', stats.energy],
-   ['Armor', stats.armor],
+   ['Hearts', stats.health],
+   ['Plates', stats.armor],
  ]
    .map(([k, v]) => `<div><b>${+Number(v).toFixed(2)}</b>${k}</div>`)
    .join('')}</div></div></section>
@@ -201,12 +202,14 @@ function upgrades(scroll = 0) {
   change(
     'upgrades',
     `<main class="screen workshop bay">${header('Upgrades', 'toGarage')}
- <div class="baySub"><span>${parts.filter((_, i) => quote(i, 1).cost <= save.credits).length} / ${parts.length} affordable</span><div class="row">${[1, 10, Infinity].map((n) => `<button data-qty="${n}" class="${qty === n ? 'chosen' : ''}">${n === Infinity ? 'Max' : '×' + n}</button>`).join('')}</div></div>
+ <div class="baySub"><span>${parts.filter((_, i) => quote(i, 1).n && quote(i, 1).cost <= save.credits).length} / ${parts.length} affordable</span><div class="row">${[1, 10, Infinity].map((n) => `<button data-qty="${n}" class="${qty === n ? 'chosen' : ''}">${n === Infinity ? 'Max' : '×' + n}</button>`).join('')}</div></div>
  <div class="catalog" id="catalog">${parts
    .map(([name, desc, key], i) => {
      const { cost, n } = quote(i, qty)
+     if (i === 0 && !quote(i, 1).n)
+       return `<button class="purchase" disabled>${icon(key)}<span>Shell <em>MAX</em><small>5 hearts · 3 plates</small></span></button>`
      return `<button data-part="${i}" class="purchase" ${!n || cost > save.credits ? 'disabled' : ''}>
- ${icon(key)}<span>${name} <em>R${save.levels[i]} → ${save.levels[i] + (n || 1)}</em><small>${desc} / rank</small></span><b>₵ ${(n ? cost : quote(i, 1).cost).toLocaleString()}${qty === Infinity && n ? '<small>×' + n + '</small>' : ''}</b></button>`
+ ${icon(key)}<span>${name} <em>R${save.levels[i]} → ${save.levels[i] + (n || 1)}</em><small>${desc} / rank${i === 0 ? ' · ' + machineStats().rating + ' now · Plates at 3/12/36 · Hearts at 24/48' : ''}</small></span><b>₵ ${(n ? cost : quote(i, 1).cost).toLocaleString()}${qty === Infinity && n ? '<small>×' + n + '</small>' : ''}</b></button>`
    })
    .join('')}</div></main>`,
   )
@@ -320,8 +323,9 @@ function guide() {
     'guide',
     'Field guide',
     `<p>Drag the left side to steer or use <b>WASD</b>. Steer up to breach. Boost with Space. Skills use E and Q, and F activates your ultimate or charged Frenzy.</p>
-    <p><b>Food</b> keeps your armor intact. Eat organic prey for food and growth. Machines yield scrap and energy. Energy recharges. Boost requires at least 20 energy. Skills cost 10.</p>
-    <p>Double green chevrons mark the richest prey in a colony. Hunt larvae in the roots and insects in the fungi. A green ripple points toward distant prey. Cross red paths sideways. Pulse during a guardian warning to interrupt it, then boost at the marked core. Grow and eat the hunter to repair armor.</p>
+    <p><b>One life.</b> A red attack costs a heart. Smaller impacts cost half. Blue plates break first. Find pink crosses on prey to heal, or beat a boss for one heart and full plates. Each 50 repair scrap patches half a plate.</p>
+    <p><b>Food</b> prevents starvation. Eat organic prey for food and growth. Machines yield scrap and energy. Energy recharges. Boost requires at least 20 energy. Skills cost 10.</p>
+    <p>Double green chevrons mark the richest prey in a colony. Hunt larvae in the roots and insects in the fungi. A green ripple points toward distant prey. Cross red paths sideways. Pulse during a guardian warning to interrupt it, then boost at the marked core. Grow and eat the hunter to repair a plate. Boost through the gold core or steer clear of the charge. Frenzy increases speed and power but you can still take hits.</p>
     <p><b>Hunt</b> the green chevrons. For targets one size above you, boost into the gold weak point three times. Dodge during the counterattack. Against larger threats, boost on contact to repel them and escape.</p>
     <p>Food packs migrate in during the late phase of each size. Eat to advance through twelve sizes and beyond. Larger worms drill harder material. Improve the drill in the garage to reach deeper layers sooner.</p>
     <p>Drilling and kills disturb each layer. When the meter fills, its guardian wakes. Outrun a stronger guardian for 30s to escape. Only defeating the guardian unlocks its station. Avoid the striped lane before a giant crosses.</p>
@@ -341,7 +345,8 @@ function play() {
     'game',
     `<div class="hud" data-reduce="${save.reduce}">
  <div class="instruments"><section class="vitals">
- ${['meal', 'bolt', 'shield'].map((k, i) => `<label class="meter-${k}">${icon(k)}<span class="meterName">${['Food', 'Energy', 'Armor'][i]}</span><span class="track"><i id="bar${i}"></i></span><b id="num${i}"></b></label>`).join('')}
+ <div id="life" role="img"></div>
+ ${['meal', 'bolt'].map((k, i) => `<label class="meter-${k}">${icon(k)}<span class="meterName">${['Food', 'Energy'][i]}</span><span class="track"><i id="bar${i}"></i></span><b id="num${i}"></b></label>`).join('')}
  </section>
  <section class="status">
  <div class="stepName"><b id="size"></b><small id="pct"></small><span id="phase"></span></div>
@@ -390,7 +395,7 @@ function over() {
   change(
     'over',
     `<section class="screen overlay"><div class="results">
- <div class="report"><div class="eyebrow">Run complete · ${maturity(g.rank)} · ${g.segments} segments</div><h2>${g.score.toLocaleString()} pts</h2><p>${clock(g.time)} · Size ${g.rank} · ${g.kills} crushed · ${g.deep} m deep</p>
+ <div class="report"><div class="eyebrow">Run complete · ${maturity(g.rank)} · ${g.segments} segments${g.health <= 0 && g.lastHarm ? ' · Lost to ' + g.lastHarm : ''}</div><h2>${g.score.toLocaleString()} pts</h2><p>${clock(g.time)} · Size ${g.rank} · ${g.kills} crushed · ${g.deep} m deep</p>
  ${xpBar()}<h3 class="gold">+${g.wormXP} XP ${save.level > g.startLevel ? '· +' + (save.level - g.startLevel) + ' talent points' : ''}</h3>
  <p>+${g.credits} credits · +${g.gems} crystals · +${g.salvaged} salvage</p>
  ${g.rewards
@@ -678,8 +683,20 @@ function hud() {
   )
   text('level', 'LV ' + g.level)
   text('loot', '◆ ' + g.gems)
-  for (const [i, n] of [g.hunger, g.energy, g.armor].entries()) {
-    const fraction = Math.max(0, Math.min(1, n / [100, g.stats.energy, g.maxArmor][i]))
+  const life = $('life')
+  const description = g.health + '/' + g.maxHealth + ' hearts, ' + g.armor + '/' + g.maxArmor + ' plates'
+  if (life.getAttribute('aria-label') !== description) {
+    life.setAttribute('aria-label', description)
+    const row = (type: string, value: number, max: number) =>
+      Array.from(
+        { length: max },
+        (_, i) => `<i class="${type} ${value >= i + 1 ? 'full' : value > i ? 'half' : 'empty'}"></i>`,
+      ).join('')
+    life.innerHTML = row('heart', g.health, g.maxHealth) + row('plate', g.armor, g.maxArmor)
+    life.classList.toggle('critical', g.health <= 1 && !g.armor)
+  }
+  for (const [i, n] of [g.hunger, g.energy].entries()) {
+    const fraction = Math.max(0, Math.min(1, n / [100, g.stats.energy][i]))
     $('bar' + i).style.transform = 'scaleX(' + fraction + ')'
     $('bar' + i)
       .closest('label')!
@@ -730,7 +747,12 @@ function hud() {
   const boss =
     g.world.entities.find((e) => e.guardian && !e.dead) ??
     (g.world.titan && !g.world.titan.dead ? g.world.titan : threat)
-  const dodge = boss?.guardian && boss.vx === 0 && boss.vy === 0 ? 'Shockwave!' : 'Dodge!'
+  const dodge =
+    boss?.guardian && boss.vx === 0 && boss.vy === 0
+      ? boss.heavy
+        ? 'Heavy shockwave · 2 hearts!'
+        : 'Shockwave!'
+      : 'Dodge!'
   let alert = ''
   if (boss) {
     const type = encounter(boss, g.rank)
@@ -764,7 +786,8 @@ function hud() {
       response
   }
   if (!alert || (g.predators.danger && !g.pursuit)) alert = g.predators.alert
-  if (g.tremor && !g.pursuit) alert = 'Ground rupture · Turn or boost!'
+  if (g.tremor && !g.pursuit)
+    alert = g.tremor.length > g.tremor.r ? 'Fissure · Turn sideways!' : 'Ground rupture · Turn or boost!'
   const abyss = g.world.abyss.near(m.x, m.y)
   const pulseReady = g.build.slots.includes('pulse') && !g.cooldowns.pulse && g.energy >= 10
   const dangerCue =
@@ -929,7 +952,31 @@ function combatCues(
       if (e.power && g.drillAt(e.power) < e.power) label(e.x, y, 'D ' + e.power, '#f1bb91')
       continue
     }
-    if (e.reaction?.hidden) continue
+    if (e.reaction?.hidden && !warning) continue
+    if (e.kind === 'mine' || e.kind === 'shot' || e.kind === 'vent') {
+      c.save()
+      c.strokeStyle = '#ff7256'
+      c.lineWidth = 1.6 * px
+      c.setLineDash([4 * px, 3 * px])
+      c.beginPath()
+      c.arc(e.x, e.y, e.r + (e.kind === 'vent' ? 15 : 21 * g.size), 0, Math.PI * 2)
+      c.stroke()
+      c.restore()
+      continue
+    }
+    if (type === 'hunt' && isRemedy(e) && g.health < g.maxHealth) {
+      c.save()
+      c.translate(e.x, y - 12 * px)
+      c.scale(px, px)
+      c.fillStyle = '#45172e'
+      c.beginPath()
+      c.arc(0, 0, 8, 0, 2 * Math.PI)
+      c.fill()
+      c.fillStyle = '#ff98b1'
+      c.fillRect(-5, -1.7, 10, 3.4)
+      c.fillRect(-1.7, -5, 3.4, 10)
+      c.restore()
+    }
     if (
       e.colony?.caldera &&
       !e.escape &&
@@ -944,6 +991,7 @@ function combatCues(
       continue
     }
     if (
+      !warning &&
       armored(e) &&
       !duel &&
       !danger &&
@@ -958,10 +1006,10 @@ function combatCues(
     }
     if (e.chargeLane || (e === g.predators.actor && g.predators.danger)) continue
     if (e === g.predators.actor && g.predators.phase === 'prey') {
-      label(e.x, y - 18 * px, 'HUNT · +12 ARMOR', hue)
+      label(e.x, y - 18 * px, g.armor < g.maxArmor ? 'HUNT · +1 PLATE' : 'HUNT', hue)
     }
-    if (!duel && !danger && (e.x < left || e.x > left + w || y < top || y > top + h)) continue
-    if (!danger && !duel && !stunned && !e.escape) {
+    if (!warning && !duel && !danger && (e.x < left || e.x > left + w || y < top || y > top + h)) continue
+    if (!warning && !danger && !duel && !stunned && !e.escape) {
       const protecting = e.reaction?.protecting || (e.colony?.child && e.activity === 'Defending')
       const stage = e.young
         ? e.young.age < 0
@@ -988,7 +1036,7 @@ function combatCues(
         continue
       }
     }
-    if (e.activity && e.activity !== 'Returning' && !duel && !danger && !stunned) {
+    if (!warning && e.activity && e.activity !== 'Returning' && !duel && !danger && !stunned) {
       if (
         e.activity !== 'Fleeing' &&
         e.activity !== 'Defending' &&
@@ -998,8 +1046,8 @@ function combatCues(
         label(e.x, y - 16 * px, e.activity.toUpperCase(), e.activity === 'Claimed' ? '#ffdc72' : '#ffb478')
       continue
     }
-    if (g.rank <= 6 && !duel && !danger && e.stage && e.stage < g.rank && g.hunger >= 25) continue
-    if (!duel && !danger && hunt++ >= 5) continue
+    if (!warning && g.rank <= 6 && !duel && !danger && e.stage && e.stage < g.rank && g.hunger >= 25) continue
+    if (!warning && !duel && !danger && hunt++ >= 5) continue
     c.save()
     c.translate(e.x, y)
     c.scale(px, px)
@@ -1048,7 +1096,7 @@ function combatCues(
       if (e.guardian && e.vx === 0 && e.vy === 0) {
         const radius = e.r * 2.7
         c.arc(e.x, e.y, radius, 0, Math.PI * 2)
-        c.fillStyle = '#ff402639'
+        c.fillStyle = e.heavy ? '#ff204566' : '#ff402639'
         c.fill()
         c.stroke()
         c.beginPath()
@@ -1057,13 +1105,14 @@ function combatCues(
         c.arc(
           e.x,
           e.y,
-          radius * (save.reduce ? 0.92 : Math.max(0.05, 1 - (e.windupUntil! - g.time) / 0.85)),
+          radius *
+            (save.reduce ? 0.92 : Math.max(0.05, 1 - (e.windupUntil! - g.time) / (e.heavy ? 1.4 : 0.85))),
           0,
           Math.PI * 2,
         )
       } else if (e.guardian) {
         c.lineCap = 'round'
-        c.lineWidth = e.r * 2
+        c.lineWidth = (e.r + 21 * g.size) * 2
         c.strokeStyle = '#ff452027'
         c.moveTo(e.x, e.y)
         c.lineTo(e.x + (e.vx ?? 0) * 0.85, e.y + (e.vy ?? 0) * 0.85)
@@ -1075,8 +1124,8 @@ function combatCues(
         c.moveTo(e.x, e.y)
         c.lineTo(e.x + (e.vx ?? 0) * 0.85, e.y + (e.vy ?? 0) * 0.85)
       } else {
-        const p = weakPoint(e)
-        c.arc(p.x, p.y, Math.max(16, e.r * 1.6), 0, 2 * Math.PI)
+        const p = e.counter ?? weakPoint(e)
+        c.arc(p.x, p.y, e.counter?.r ?? Math.max(16, e.r * 1.6), 0, 2 * Math.PI)
         c.fillStyle = '#ff5a4729'
         c.fill()
       }
@@ -1297,11 +1346,17 @@ function paint(c: CanvasRenderingContext2D, three?: Quarry) {
   const pickups: Entity[] = []
   for (const e of g.world.entities) {
     if (e.dead || giant(e.kind) || !visibleAt(e, g.rank)) continue
-    const margin = e.chargeLane
-      ? 240
-      : e.guardian && (e.windupUntil ?? 0) > g.time
-        ? Math.max(e.r * 3, 360)
-        : Math.max(8, e.r * 2.2)
+    const margin = e.counter
+      ? Math.max(e.counter.r + Math.hypot(e.counter.x - e.x, e.counter.y - e.y), e.r * 2.2)
+      : e.aim
+        ? 288
+        : e.kind === 'vent'
+          ? 230
+          : e.chargeLane
+            ? 240
+            : e.guardian && (e.windupUntil ?? 0) > g.time
+              ? Math.max(e.r * 3, 360)
+              : Math.max(8, e.r * 2.2)
     if (e.x < x - margin || e.x > x + w + margin || e.y < y - margin || e.y > y + h + margin) continue
     if (e.kind === 'crystal' || e.kind === 'cache') {
       pickups.push(e)
@@ -1365,7 +1420,17 @@ function paint(c: CanvasRenderingContext2D, three?: Quarry) {
     if (rise) c.restore()
     if (dim) c.globalAlpha = 1
     if (behind) c.globalAlpha = 1
-    else if (!e.caught && (e.stage || e.boss || e.kind === 'rock' || e.kind === 'cell')) visible.push(e)
+    else if (
+      !e.caught &&
+      (e.stage ||
+        e.boss ||
+        e.kind === 'rock' ||
+        e.kind === 'cell' ||
+        e.kind === 'mine' ||
+        e.kind === 'vent' ||
+        e.kind === 'shot')
+    )
+      visible.push(e)
   }
   forestLayer(c, g, x, y, w, h, save.reduce, false)
   for (const item of pickups) drawEntity(c, item, save.reduce ? 0 : g.time, undefined, m, !!three)
@@ -1492,17 +1557,19 @@ function paint(c: CanvasRenderingContext2D, three?: Quarry) {
     const f = g.tremor
     c.save()
     c.translate(f.x, f.y)
+    c.rotate(f.angle)
     c.fillStyle = '#ff331437'
     c.strokeStyle = '#ff6249'
     c.lineWidth = 2 * px
     c.beginPath()
-    c.arc(0, 0, f.r, 0, Math.PI * 2)
+    c.ellipse(0, 0, f.length, f.r, 0, 0, Math.PI * 2)
     c.fill()
     c.stroke()
     c.setLineDash([5 * px, 4 * px])
     c.strokeStyle = '#ffe897'
     c.beginPath()
-    c.arc(0, 0, f.r * Math.min(1, Math.max(0, f.until - g.time)), 0, Math.PI * 2)
+    const remaining = Math.min(1, Math.max(0, (f.until - g.time) / f.lead))
+    c.ellipse(0, 0, f.length * remaining, f.r * remaining, 0, 0, Math.PI * 2)
     c.stroke()
     c.restore()
   }
@@ -1604,7 +1671,7 @@ function loop(now: number) {
       render()
       lastPaint = now
     }
-    if (g.armor <= 0) over()
+    if (g.health <= 0) over()
     else if (g.draft.length) draft()
     else if (now > stamp) {
       hud()

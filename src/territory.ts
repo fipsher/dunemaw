@@ -111,16 +111,20 @@ export class Territory {
     // Lock the attack vector during the warning so lateral steering can evade it.
     if (time >= this.nextCharge) {
       e.windupUntil = time + 0.85
-      this.dashUntil = e.windupUntil + 0.85
+
       this.nextCharge = time + (this.pursuit && this.pursuit < 5 ? 2.5 : 4 - phase * 0.45)
       // At close range, alternate a directional rush and a stationary pulse.
       const shock = (++this.charges % 2 === 0 || (phase === 1 && d < r * 2)) && d < r * 3.4
+      e.heavy = shock && phase === 2
+      if (e.heavy) e.windupUntil += 0.55
+      this.dashUntil = e.windupUntil + 0.85
       const speed = shock ? 0 : Math.min(420, Math.max(120, d * (1.5 + phase * 0.18)))
       e.vx = (speed * dx) / d
       e.vy = (speed * dy) / d
     }
     if (time >= (e.windupUntil ?? 0)) {
       if (time >= this.dashUntil) {
+        e.windupUntil = undefined
         const speed = Math.min(210, 30 + stage * 10 + d * 0.16)
         e.vx = (dx * speed) / d
         e.vy = (dy * speed) / d

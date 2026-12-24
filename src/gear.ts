@@ -36,7 +36,7 @@ export const labels: Record<Stat, string> = {
   energy: 'Energy capacity',
   intake: 'Intake',
   crit: 'Critical chance',
-  armor: 'Armor',
+  armor: 'Shell rating',
   reach: 'Bite radius',
   magnet: 'Pickup range',
   pulse: 'Pulse radius',
@@ -46,7 +46,7 @@ export const labels: Record<Stat, string> = {
   luck: 'Loot luck',
   cooldown: 'Pulse recovery',
   yield: 'Scrap gain',
-  repair: 'Armor per machine',
+  repair: 'Repair scrap per machine',
   frenzy: 'Frenzy duration',
 }
 export const sets: {

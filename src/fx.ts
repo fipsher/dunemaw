@@ -7,8 +7,15 @@ export function warning(c: C, o: Entity, g: Game) {
   c.save()
   c.globalAlpha = 0.35 + o.warn * 0.6
   c.beginPath()
-  c.moveTo(o.x, o.y)
-  c.lineTo(o.kind === 'vent' ? o.x : g.m.x, o.kind === 'vent' ? o.y - 145 : g.m.y)
+  if (o.kind === 'vent') {
+    for (const vx of [-44, 0, 44]) {
+      c.moveTo(o.x, o.y - 16)
+      c.lineTo(o.x + vx, o.y - 226)
+    }
+  } else {
+    c.moveTo(o.x, o.y)
+    c.lineTo(o.aim ? o.x + o.aim.x * 288 : g.m.x, o.aim ? o.y + o.aim.y * 288 : g.m.y)
+  }
   c.strokeStyle = '#ff3832'
   c.lineWidth = 1 + o.warn
   c.setLineDash([6, 6])

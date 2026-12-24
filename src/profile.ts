@@ -13,7 +13,7 @@ export const blueprints = [
 ]
 export const rigInfo = [
   'Balanced starting machine',
-  '+25 armor',
+  '+12 shell rating',
   '+30% steering',
   '6s Pulse cooldown',
   '+35% drilling',
@@ -32,7 +32,7 @@ export const locks = [
   'Discover ancient machinery',
 ]
 export const parts = [
-  ['Armor', '+3 armor', 'shield'],
+  ['Shell', '+3 shell rating', 'shield'],
   ['Energy', '+3 boost & ability capacity', 'bolt'],
   ['Crushing power', '+0.5 power', 'gear'],
   ['Drilling power', '+0.5 power', 'tool'],
@@ -210,7 +210,7 @@ export function quote(i: number, qty: number) {
   let cost = 0,
     n = 0
   if (!Number.isInteger(save.levels[i])) return { cost, n }
-  while (n < qty) {
+  while (n < qty && (i !== 0 || save.levels[i] + n < 16)) {
     const rank = save.levels[i] + n
     const next = Math.round(10 + 3 * rank + 0.6 * rank ** 2)
     if (qty === Infinity && cost + next > save.credits) break
@@ -235,9 +235,12 @@ export function machineStats() {
     b = bonuses(save.gear)
   const gear = new Proxy(b, { get: (obj, key: string) => obj[key] ?? 0 })
   const diminish = (n: number) => n / (100 + n)
+  const rating = 3 * u[0] + gear.armor + (rig === 1 ? 12 : 0) + 3 * (save.builds[save.active].ranks.E2 ?? 0)
   return {
     gear,
-    armor: 100 + 3 * u[0] + gear.armor + (rig === 1 ? 25 : 0),
+    rating,
+    health: 3 + Number(rating >= 24) + Number(rating >= 48),
+    armor: Number(rating >= 3) + Number(rating >= 12) + Number(rating >= 36),
     energy: 100 + u[1] * 3 + gear.energy,
     crush: 10 + u[2] * 0.5 + gear.crush,
     drill: (10 + u[3] * 0.5 + gear.drill) * (rig === 4 ? 1.35 : 1),

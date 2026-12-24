@@ -43,7 +43,8 @@ try {
         pulse = bounds('#pulse')
       return {
         separate: stick.right < Math.min(boost.left, pulse.left),
-        bars: [0, 1, 2].map((n) => bounds('#bar' + n).width),
+        hearts: document.querySelectorAll('#life .heart.full').length,
+        bars: [0, 1].map((n) => bounds('#bar' + n).width),
         status: bounds('.status').width,
         inside: [stick, boost, pulse, bounds('#pause'), bounds('.telemetry')].every(
           (b) => b.left >= 0 && b.top >= 0 && b.bottom <= innerHeight + 1 && b.right <= innerWidth + 1,
@@ -51,13 +52,34 @@ try {
       }
     })
     assert.ok(
-      layout.inside && layout.separate && layout.status > 80 && layout.bars.every((n) => n > 20),
+      layout.hearts === 3 &&
+        layout.inside &&
+        layout.separate &&
+        layout.status > 80 &&
+        layout.bars.every((n) => n > 20),
       JSON.stringify(layout),
     )
   }
   await page.setViewportSize({ width: 390, height: 844 })
   assert.equal(await page.locator('#size').innerText(), 'SIZE 1')
   assert.equal(await page.locator('#phase').innerText(), 'EARLY')
+  await page.evaluate(() => {
+    const g = window.currentRun()
+    g.maxHealth = 5
+    g.health = 0.5
+    g.maxArmor = 3
+    g.armor = 1.5
+    window.refreshRun()
+  })
+  assert.equal(await page.locator('#life .heart.half').count(), 1)
+  assert.equal(await page.locator('#life .plate.half').count(), 1)
+  await page.screenshot({ path: '/tmp/dune-plates.png' })
+  await page.evaluate(() => {
+    const g = window.currentRun()
+    g.maxHealth = g.health = 3
+    g.armor = g.maxArmor = 0
+    window.refreshRun()
+  })
   await page.evaluate(() => {
     const g = window.currentRun()
     for (let i = 0; i < 320; i++) g.step(1 / 120, { x: 1, y: 0, boost: false })
@@ -198,7 +220,7 @@ try {
   await page.locator('#start').tap()
   await page.evaluate(() => {
     const g = window.currentRun()
-    while (g.rank === 1 && g.time < 42 && g.armor > 0 && !g.draft.length)
+    while (g.rank === 1 && g.time < 42 && g.health > 0 && !g.draft.length)
       g.step(1 / 120, { x: 1, y: 0, boost: false })
     if (!g.world.event) throw new Error('Crystal event missing at growth')
   })

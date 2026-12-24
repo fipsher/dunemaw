@@ -1092,7 +1092,7 @@ export function machine(scene: T.Scene) {
     const stage = maturity(g.rank)
     const adult = stage === 'adult'
     const hot = m.boosting || g.heat
-    const damage = 1 - T.MathUtils.clamp(g.armor / Math.max(1, g.maxArmor), 0, 1)
+    const damage = 1 - T.MathUtils.clamp((g.health + g.armor) / (g.maxHealth + g.maxArmor), 0, 1)
     const temp = g.heat ? 1 : drive.pressure * 0.72
     condition.value.set(damage, temp)
     heat.color.setRGB(1 + 0.85 * temp, 1 + 0.42 * temp, 1)

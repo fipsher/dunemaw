@@ -78,7 +78,7 @@ export function lavaStep(g: Game, dt: number) {
     const height = lava.height(x)
     const jet = Math.abs(x) < 7 + radius && -y <= pressure(age) * 37 + radius && pressure(age) > 0
     if (jet || (height > 0.35 && -y <= height + ridge(room, x, time) + radius))
-      g.damage(jet ? 18 : 11 * (1 - cooling(age)), 'lava')
+      g.damage(jet ? 1 : 0.5, 'lava')
   }
 }
 

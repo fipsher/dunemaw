@@ -151,6 +151,6 @@ test('a warning precedes a counterattack and leaving its radius avoids damage', 
     if (escape) g.m.teleport(45, 40)
     g.time = e.windupUntil + 0.01
     g.contacts(dt)
-    assert.equal(g.armor, escape ? 100 : 88)
+    assert.equal(g.health, escape ? 3 : 2.5)
   }
 })

@@ -136,7 +136,7 @@ export class Tendril {
         this.x = m.x
         this.y = m.y
         if (m.boosting || age > 1.65 || !room.inside(m.x, m.y)) {
-          if (!m.boosting && age > 1.65) g.damage(21, 'tendril')
+          if (!m.boosting && age > 1.65) g.damage(1, 'tendril')
           room.safeUntil = t + 2.25
           this.release(t)
         }

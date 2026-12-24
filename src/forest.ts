@@ -54,9 +54,7 @@ export function spores(g: Game) {
     if (!puff || puff.intensity < 0.24 || bed.hit || y > 0 || y < -110 * roofHeight(x / 110)) continue
     if (Math.hypot((x - puff.x) / puff.rx, (y - puff.y) / puff.ry) > 1) continue
     bed.hit = true
-    const armor = g.armor
-    g.damage(7, 'spores')
-    if (g.armor < armor) {
+    if (g.damage(0.5, 'spores')) {
       g.burst(m.x, m.y, '#c6f554', 16)
       g.msg('Toxic spores')
     }

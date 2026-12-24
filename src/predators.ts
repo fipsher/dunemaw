@@ -41,7 +41,9 @@ export class Predators {
     return ''
   }
   contact() {
-    if (this.strike === 'first') this.strike = 'single'
+    this.strike = 'single'
+    this.phase = 'recover'
+    this.until += 1.8
   }
   private aim(g: Game, e: Entity, followUp: boolean) {
     this.phase = 'aim'

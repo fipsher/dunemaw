@@ -48,6 +48,8 @@ export type Entity = {
   vx?: number
   vy?: number
   warn?: number
+  aim?: { x: number; y: number }
+  counter?: { x: number; y: number; r: number }
   home?: number
   base?: number
   cooldown?: number
@@ -85,6 +87,7 @@ export type Entity = {
   size?: number
   stunnedUntil?: number
   strikes?: number
+  heavy?: boolean
   windupUntil?: number
 }
 const width = 800
@@ -1186,13 +1189,23 @@ export class World {
           if (e.y >= 1000 && dist < 235) {
             e.cooldown = (e.cooldown ?? 3) - dt
             e.warn = clamp(1 - e.cooldown, 0, 1)
-            if (e.cooldown <= 0) {
+            if (e.warn > 0 && !e.aim) {
+              const length = Math.max(1, dist)
+              e.aim = { x: dx / length, y: dy / length }
+            }
+            if (e.cooldown <= 0 && e.aim) {
               const shot = this.spawn('shot', e.x, e.y)
-              shot.vx = (dx * 180) / Math.max(1, dist)
-              shot.vy = (dy * 180) / Math.max(1, dist)
+              shot.vx = e.aim.x * 180
+              shot.vy = e.aim.y * 180
+              e.warn = 0
+              e.aim = undefined
               shot.life = 1.6
               e.cooldown = 4
             }
+          } else if (e.aim) {
+            e.warn = 0
+            e.aim = undefined
+            e.cooldown = 3
           }
           break
         case 'vent':

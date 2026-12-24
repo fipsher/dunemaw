@@ -84,19 +84,19 @@ const destruction: Entry[][] = [
 const engineering: Entry[][] = [
   [
     ['Efficient Combustion', 5, (n) => `Reduce boost energy cost by ${5 * n}%.`],
-    ['Reinforced Systems', 5, (n) => `Take ${5 * n}% less damage while above 50% armor.`],
+    ['Reinforced Systems', 5, (n) => `Gain +${3 * n} shell rating.`],
     null,
     ['Power Recovery', 5, (n) => `Living prey restore ${15 * n}% more energy when below 30% energy.`],
   ],
   [
     ['Recycling Unit', 3, (n) => `Mechanical kills restore ${2 * n} energy.`],
-    ['Adaptive Armor', 5, (n) => `Taking damage grants +${3 * n}% resistance for 5s. Stacks 3 times.`],
+    ['Adaptive Armor', 5, (n) => `Repeated hits of the same type within 5s give ${5 * n} repair scrap.`],
     ['Turbo Efficiency', 3, (n) => `Eating refunds ${10 * n}% of boost cost.`],
     null,
   ],
   [
     ['Emergency Reserve', 1, () => 'Restore 35% energy when empty, once per run.', 'E4'],
-    ['Self Repair', 5, (n) => `Above 75% energy, repair ${num(0.6 * n)}% armor every 5s.`],
+    ['Self Repair', 5, (n) => `Above 75% energy, gain ${2 * n} repair scrap every 5s.`],
     null,
     [
       'Kinetic Generator',
@@ -117,30 +117,35 @@ const engineering: Entry[][] = [
       () =>
         'For 6s, gain +50% speed, +75% drilling and +50% crushing power at 6 energy/s or double boost cost. Cooldown 30s.',
     ],
-    [
-      'Magnetic Field',
-      3,
-      (n) => `Increase pickup range by ${n * 5}m.`,
-    ],
+    ['Magnetic Field', 3, (n) => `Increase pickup range by ${n * 5}m.`],
   ],
   [
-    ['Coolant Injection', 5, (n) => `Living prey reduce non-ultimate cooldowns by ${0.5 * n}% per point of base meal energy.`],
+    [
+      'Coolant Injection',
+      5,
+      (n) => `Living prey reduce non-ultimate cooldowns by ${0.5 * n}% per point of base meal energy.`,
+    ],
     [
       'Failsafe Protocol',
       2,
-      (n) => `Survive lethal damage once per run with ${15 * n}% armor and ${2 * n}s immunity.`,
+      (n) => `Survive lethal damage once per run with one heart and ${2 * n}s immunity.`,
     ],
     null,
     [
       'Repair Drones',
       5,
       (n) =>
-        `Deploy ${n} repair drone${n > 1 ? 's' : ''}. Each collects loot and repairs 1% armor every 10s.`,
+        `Deploy ${n} repair drone${n > 1 ? 's' : ''}. Each collects loot and gives 3 repair scrap every 10s.`,
     ],
   ],
   [
     null,
-    ['Cold Fusion', 1, () => 'Convert every 5 excess energy from active gains into 2 armor. Passive recharge excluded.', 'E8'],
+    [
+      'Cold Fusion',
+      1,
+      () => 'Convert every 5 excess energy from active gains into 2 repair scrap. Passive recharge excluded.',
+      'E8',
+    ],
     null,
     ['System Override', 1, () => 'Frenzy resets non-ultimate cooldowns once every 20s.'],
   ],

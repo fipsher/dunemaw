@@ -32,10 +32,10 @@ test('a breach from below sends both stingers to the rim before the worm takes e
   const lava = w.damage.get(e).lava
   assert.ok(lava.opened > g.time)
   assert.equal(lava.at(0), 0)
-  assert.ok(g.armor > 99)
+  assert.ok(g.health === 3)
   for (const a of guards) assert.equal(a.reaction.mode, 'flee')
   for (let i = 0; i < 250; i++) step()
-  assert.ok(g.armor < 85)
+  assert.ok(g.health <= 2)
   assert.ok(lava.at(0) > 10)
   for (const a of guards) {
     assert.ok(!a.dead)
@@ -59,9 +59,9 @@ test('pulse ruptures a shared chamber once and cooled rock persists across evict
   assert.ok(w.caveFloor(555, floor - 12, 0.34) < floor - 4)
   g.time = 15
   g.m.teleport(555, floor - 4)
-  const armor = g.armor
+  const health = g.health
   lavaStep(g, 1 / 120)
-  assert.equal(g.armor, armor)
+  assert.equal(g.health, health)
   assert.equal(blast(), 0)
 })
 

@@ -45,13 +45,13 @@ test('spores warn before release and only hit once inside the moving cloud on ei
     const x = den.x + p.x * s * bed.direction
     g.m.teleport(x, galleryFloor(e) + 1)
     spores(g)
-    assert.equal(g.armor, 100)
+    assert.equal(g.health, 3)
     g.m.teleport(x, galleryFloor(e) + p.y * s)
     spores(g)
-    assert.equal(g.armor, 93)
+    assert.equal(g.health, 2.5)
     g.immune = 0
     spores(g)
-    assert.equal(g.armor, 93)
+    assert.equal(g.health, 2.5)
     assert.equal(plume(3.7, violet), undefined)
   }
 })
@@ -66,7 +66,7 @@ test('Pulse disperses a live spore cloud before exposure', () => {
   g.pulse()
   assert.equal(plume(g.time - bed.release), undefined)
   spores(g)
-  assert.equal(g.armor, 100)
+  assert.equal(g.health, 3)
 })
 
 test('lizards shelter in opposite roots as the worm passes above and emerge after it leaves', () => {

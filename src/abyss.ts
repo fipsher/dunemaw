@@ -135,7 +135,7 @@ export class Leviathan {
           const bite = x - this.nose
           const reach = 14 * g.size
           if (bite >= -reach && bite < 199 + reach && y <= 0 && Math.abs(y - this.jawY) < 36 + reach) {
-            g.damage(28, 'leviathan')
+            g.damage(1, 'leviathan')
           }
           g.shake = Math.max(g.shake, 5)
         }

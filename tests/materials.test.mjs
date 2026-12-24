@@ -82,7 +82,8 @@ test('circling through supported sand reuses the same tunnel and releases it aft
   g.lastX = 94
   g.lastY = 90
   for (let n = 0; n < 3600; n++) {
-    g.hunger = g.armor = 100
+    g.hunger = 100
+    g.health = g.maxHealth
     if (g.draft.length) g.choose(g.draft[0])
     const turn = g.m.angle + 1.6
     g.step(1 / 120, { x: 0.12 * Math.cos(turn), y: 0.12 * Math.sin(turn), boost: false })

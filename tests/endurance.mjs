@@ -15,7 +15,8 @@ for (let minute = 0; minute < 30; minute++) {
   g.m.teleport(g.m.x, depth)
   for (let n = 0; n < 7200; n++) {
     if (g.draft.length) g.choose(g.draft[0])
-    g.hunger = g.armor = 100
+    g.hunger = 100
+    g.health = g.maxHealth
     g.step(1 / 120, { x: 1, y: 0.3 * Math.sin(n / 100), boost: n % 600 === 0 })
     largest = Math.max(largest, g.world.entities.length)
   }

@@ -42,7 +42,11 @@ Run `node tests/compare.mjs` with Chrome installed to exercise zoom, resizing, m
 
 Steer through cell clusters. At Size 2, look for larvae among the roots around 65–105 m. Hunt insects in the fungal beds, rodents in fossil galleries and lizards in the rust dens. At Size 6, dive beyond 600 m for stingers or return to the surface for wildlife. A green ripple points toward prey when the nearby patch runs out.
 
-Hunters stalk the worm at Sizes 2–5. When the red path appears, dodge sideways or stun the hunter with Pulse. At Size 4, the Spiny iguana can strike again if its first lunge misses. Watch for a second red path and turn across it. Grow to the hunter’s size and eat it to recover 12 armor.
+Hunters stalk the worm at Sizes 2–5. When the red path appears, dodge sideways or stun the hunter with Pulse. At Size 4, the Spiny iguana can strike again if its first lunge misses. Watch for a second red path and turn across it. Grow to the hunter’s size and eat it to repair one plate.
+
+You start with one life, three hearts and no plates. Small hits cost half a heart, direct attacks cost one and the final guardian phase can deliver a two-heart shockwave. Blue plates absorb damage first. Within 0.75 seconds only the largest hit counts. Failsafe can revive you once with one heart.
+
+Pink crosses mark healing prey when injured. Eat one to restore a heart. Each boss restores a heart and all plates. Tanks and walkers provide 25 repair scrap. Every 50 scrap restores half a plate. Passing a deeper unlocked station repairs one plate once per run.
 
 Food alone grows the worm. The halfway mark opens the late phase of each size. A pack of prey can appear ahead in suitable terrain.
 
@@ -54,15 +58,15 @@ Food alone grows the worm. The halfway mark opens the late phase of each size. A
 | Gold diamond | Boost through the weak point three times. Dodge the counterattack between passes. |
 | Red warning triangle | The enemy is at least two sizes larger. Boost on contact or use Pulse to stun it and escape. |
 
-From Size 2, hunger drains 50% faster. Below the opening habitats or from Size 6, a red circle marks a ground rupture ahead. Turn away or boost clear before the ring closes. Living prey restore food and grant the most growth. Machines yield more scrap and energy. Empty food reserves drain armor. Energy recharges automatically. Boost requires 20 energy to start and equipped skills cost 10. Chain nine kills to trigger Frenzy.
+From Size 2, hunger drains 50% faster. Below the opening habitats or from Size 6, a red circle marks a ground rupture ahead. Turn away or boost clear before the ring closes. Living prey restore food and grant the most growth. Machines yield more scrap and energy. Empty food reserves drain plates and then hearts. Energy recharges automatically. Boost requires 20 energy to start and equipped skills cost 10. Chain nine kills to trigger Frenzy for free boosting, extra speed and power. You can still be hit.
 
-Drilling through fresh ground and hunting disturb the local guardian. Watch for scattering prey and the warning meter. Evade charges and move outside the red circle before a shockwave. Survive a 30-second pursuit to earn a recovery period. Only a victory unlocks the station.
+Drilling through fresh ground and hunting disturb the local guardian. Watch for scattering prey and the warning meter. Evade charges and move outside the red circle before a shockwave. Turn across long fissures and move off the dashed firing line when a deep mine locks on. Survive a 30-second pursuit to earn a recovery period. Only a victory unlocks the station.
 
 ## Progression
 
 - Each run banks worm XP and credits on death or when ended from Pause. Worm levels 1 through 50 each grant a talent point. Additional XP at level 50 earns equipment choices.
 - Spend talent points in Destruction, Engineering or Excavation. Every five points in one tree opens another row. Respec freely and save up to three builds.
-- Spend credits on 15 repeatable upgrades. Buy one rank, ten ranks or as many as you can afford.
+- Spend credits on 15 repeatable upgrades. Buy one rank, ten ranks or as many as you can afford. Shell grants 3 rating per rank up to rank 16. Plates unlock at 3, 12 and 36 total rating. Extra hearts unlock at 24 and 48.
 - Recover gear from machinery and caches. Equip eight slots, combine sets, salvage unwanted items, enhance gear and reroll stats.
 - Growth and permanent drill upgrades open deeper layers. Each unlocked station starts one size below normal arrival. Meals in its shelter grant food and growth without permanent rewards.
 - The Abyss begins at 15,000 m. Sizes continue past 12. Each additional 2,160 m of depth raises the local prey range by one stage. Return to an earlier region to find its original food chain.

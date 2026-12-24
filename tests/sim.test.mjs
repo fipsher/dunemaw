@@ -71,7 +71,7 @@ test('bad save data falls back safely, legacy rank limits and bulk purchases res
   save.credits = 40
   assert.equal(buy(0), true)
   assert.equal(load().levels[0], 6)
-  assert.equal(new Game(0).armor, 118)
+  assert.equal(new Game(0).armor, 2)
 })
 
 test('joystick turns through a full reversal, coasts and keeps the spine connected', () => {
@@ -242,19 +242,19 @@ test('scrap triggers a three-choice pause, retains overflow and grants a fifth-l
   assert.ok(g.frenzy > 0)
 })
 
-test('food, nine-bite frenzy, armor invulnerability and persistent crystal credits', () => {
+test('food, nine-bite frenzy, post-hit immunity and persistent crystal credits', () => {
   const g = new Game(15)
   g.mass = stageFor(6).mass
   g.energy = 0
   for (let i = 0; i < 9; i++) g.consume(target('goat', 'g' + i))
   assert.equal(g.energy, 27)
   assert.equal(g.frenzy, 5)
-  g.damage(18)
-  assert.equal(g.armor, 100)
+  g.damage(1)
+  assert.equal(g.health, 2)
   g.frenzy = 0
-  g.damage(18)
-  g.damage(18)
-  assert.equal(g.armor, 82)
+  g.damage(1)
+  g.damage(1)
+  assert.equal(g.health, 2)
   const gem = target('crystal')
   g.consume(gem)
   g.consume(gem)
@@ -265,11 +265,12 @@ test('food, nine-bite frenzy, armor invulnerability and persistent crystal credi
 test('failure records score and duration once and retry clears run-only upgrades', () => {
   const g = new Game(15)
   g.hunger = 0
-  g.armor = 0.01
+  g.health = 0.5
+  g.exposure = 0.4999
   g.score = 930
   g.mods[0] = 2
   g.step(dt, neutral)
-  assert.equal(g.armor, 0)
+  assert.equal(g.health, 0)
   g.step(dt, neutral)
   const saved = load()
   assert.equal(saved.best, 930)
@@ -278,7 +279,7 @@ test('failure records score and duration once and retry clears run-only upgrades
   const fresh = new Game(16)
   assert.equal(fresh.mods[0], 0)
   assert.equal(fresh.energy, 100)
-  assert.equal(fresh.armor, 100)
+  assert.equal(fresh.health, 3)
 })
 
 test('vortex pulls flying and underground prey off their normal flight paths', () => {
@@ -299,7 +300,7 @@ test('vortex pulls flying and underground prey off their normal flight paths', (
 
 test('defeating the Iron Mole heals the rig and credits a single persistent bounty', () => {
   const g = new Game(11)
-  g.armor = 12
+  g.health = 1
   for (const time of [30, 95, 160, 225]) g.world.step(dt, 0, 40, time, 0)
   const boss = g.world.entities.find((e) => e.kind === 'mole')
   g.mass = stageFor(requiredSize(boss)).mass
@@ -309,7 +310,7 @@ test('defeating the Iron Mole heals the rig and credits a single persistent boun
     g.consume(boss)
   }
   g.consume(boss)
-  assert.equal(g.armor, g.maxArmor)
+  assert.equal(g.health, 2)
   assert.equal(g.kills, 1)
   assert.equal(load().bosses, 1)
   assert.equal(load().gems, 15)
@@ -344,14 +345,14 @@ test('blueprints persist across runs and equip a permanent rig bonus', () => {
   g.consume({ ...target('mole'), boss: 'Iron Mole' })
   assert.equal(load().blueprints, 3)
   save.rig = 1
-  assert.equal(new Game(123).armor, 125)
+  assert.equal(new Game(123).armor, 2)
 })
 test('sustained steering through multiple day cycles retains finite motion and a bounded active world', () => {
   const g = new Game(42)
   for (let tick = 0; tick < 120 * 360; tick++) {
     if (g.draft.length) g.choose(g.draft[0])
     // Keep the simulated player alive during the streaming stress test.
-    g.armor = 100
+    g.health = g.maxHealth
     g.energy = g.hunger = 100
     g.step(dt, { x: 0.9, y: Math.sin(tick / 170) * 0.35, boost: tick % 530 === 0 })
     if (tick % 120 === 0) {
@@ -383,14 +384,14 @@ test('run goals scale independently from permanent worm XP, deposited once on de
   assert.equal(new Game(456).level, 1)
 })
 
-test('hunger starvation causes gradual armor loss after starter reserves expire', () => {
+test('hunger starvation causes gradual heart loss after starter reserves expire', () => {
   const g = new Game(51)
   g.world.entities = []
   g.world.step = () => {} // Isolate starvation from replenishing food pockets.
-  for (let i = 0; i < 120 * 90 && g.armor > 0; i++) g.step(dt, neutral)
+  for (let i = 0; i < 120 * 90 && g.health > 0; i++) g.step(dt, neutral)
   assert.equal(g.energy, 100)
   assert.equal(g.hunger, 0)
-  assert.equal(g.armor, 0)
+  assert.equal(g.health, 0)
   assert.equal(g.kills, 0)
   assert.ok(g.time > 85 && g.time < 90)
   assert.equal(load().runs, 1)
