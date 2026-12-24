@@ -1,3 +1,4 @@
+import { deposit } from './mineralView.ts'
 import { digging } from './dig.ts'
 import { drawFauna } from './fauna.ts'
 import { footing, species, giant, anatomy, type Frontier } from './frontier.ts'
@@ -461,17 +462,6 @@ function barrel(c: C) {
   box(c, -8, -10, 16, 21, 2, grad(c, -10, 21, red), ink)
   for (const y of [-10, -5, 5, 9]) box(c, -9, y, 18, 2, 0.5, grad(c, y, 2, armor), ink)
   poly(c, [0, -3, 4, 1, 0, 5, -4, 1], '#ffde5d', ink)
-}
-function gem(c: C) {
-  poly(c, [-10, -3, -5, -9, 5, -9, 10, -3, 0, 10], '#24efe4', '#064060', 1.2)
-  poly(c, [-10, -3, 10, -3, 0, 10], grad(c, -3, 13, ['#0177b6', '#03c2ee', '#baeaff']))
-  poly(c, [-10, -3, -5, -9, -3, -3], '#99ffff')
-  poly(c, [-3, -3, 1, -9, 4, -3], '#e1ffff')
-  poly(c, [4, -3, 10, -3, 0, 10], '#05769e')
-  poly(c, [-10, -3, 0, 10, -6, 0], '#7efaff')
-  poly(c, [-4, -3, 4, -3, 0, 10], grad(c, -3, 13, ['#f2ffff', '#42f7fb', '#039cdc']))
-  poly(c, [-10, -3, -5, -9, -2, -9, -4, -3], white)
-  poly(c, [4, -3, 5, -9, 10, -3], '#05adb8')
 }
 function mine(c: C, t: number) {
   for (let i = 0; i < 8; i++) {
@@ -1201,18 +1191,9 @@ export function drawEntity(
       if (e.form === 0) oval(c, -10, 0, 6, 4, '#973a15', ink)
       if (e.form === 2) for (const a of [-4, 0]) box(c, a, -4, 1, 8, 0.5, '#ffb634')
       break
-    case 'crystal': {
-      c.translate(0, 1.6 * sin(t * 3 + phase))
-      glow(c, 0, 0, 18 + sin(t * 4 + phase) * 3, '#16dcff')
-      stamp(c, k, gem)
-      const glint = Math.max(0, cos(t * 3 + phase)) ** 12
-      if (glint > 0.02) {
-        c.translate(-4, -5)
-        c.scale(glint, glint)
-        poly(c, [0, -6, 1, -1, 6, 0, 1, 1, 0, 6, -1, 1, -6, 0, -1, -1], white)
-      }
+    case 'crystal':
+      deposit(c, e, t)
       break
-    }
     case 'truck':
       stamp(c, k, truck)
       glow(c, 19, 4, 7, '#ffecac')

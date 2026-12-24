@@ -1,3 +1,4 @@
+import { advanceSeams, armored, fracture, type Fracture } from './minerals.ts'
 import { spores, clearSpores } from './forest.ts'
 import { giant, tiny, species, anatomy } from './frontier.ts'
 import { Predators } from './predators.ts'
@@ -120,6 +121,7 @@ export class Game {
   }
   maxArmor = this.stats.armor
   armor = this.maxArmor
+  fragments: Fracture[] = []
   inForest = false
   score = 0
   kills = 0
@@ -506,6 +508,17 @@ export class Game {
     if (o.dead || !visibleAt(o, this.rank) || (o.guardian && this.territories[o.guardian].defeated)) return
     const mode = encounter(o, this.rank)
     if (mode === 'escape' || (mode === 'duel' && (generation || (o.strikes ?? 0) < 3))) return
+    if (armored(o) && (o.guard ?? 0) <= this.time) {
+      this.world.stripArmor(o)
+      fracture(this, o, true)
+      this.drive.strike(0.65, this.m.angle)
+      if (!this.m.boosting && !this.on('X18')) {
+        o.guard = this.time + 0.38
+        o.stunnedUntil = this.time + 1.4
+        this.msg('Armor shattered')
+        return
+      }
+    }
     const wasEvent = this.world.event
     const destroyed = this.world.hurt(o)
     this.burst(o.x, o.y, o.kind === 'crystal' ? '#22fff5' : food.has(o.kind) ? '#fff6de' : '#ffb527')
@@ -526,6 +539,7 @@ export class Game {
     }
     if (o.kind === 'shot' || o.kind === 'vent') return
     if (o.kind === 'crystal') {
+      fracture(this, o)
       this.scrap += 2
       this.minerals++
       this.resonanceUntil = this.time + 12
@@ -1261,6 +1275,11 @@ export class Game {
               tiny(o.kind) ? (this.micro ? 2 : this.rank === 3 ? 5.5 : 4) : 0,
             )
       const magnet = this.stats.pickup + 35 * this.mods[3] + 5 * this.t('E10')
+      if (o.kind === 'crystal') {
+        // Extract in place. Magnetic upgrades extend reach without sliding the rock.
+        if (dist < hit + magnet + range) this.consume(o)
+        continue
+      }
       if (
         this.rank >= requiredSize(o) &&
         (pickup || isOrganic(o) || (this.pull > this.time && machines.has(o.kind) && !o.boss)) &&
@@ -1392,6 +1411,7 @@ export class Game {
       this.nextTremor = this.time + 7
     } else this.faults()
     this.survival(dt)
+    advanceSeams(this)
     this.contacts(dt)
     for (const p of this.popups) {
       p.life -= dt

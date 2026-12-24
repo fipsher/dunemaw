@@ -57,7 +57,7 @@ const den = chamber('den'),
   burrow = chamber('burrow'),
   geode = chamber('geode')
 const violet = chamber('inkcap')
-const panels = { forest: chamber('mycelium'), den, burrow, mine, geode }
+const panels = { prism: chamber('prism'), forest: chamber('mycelium'), den, burrow, mine, geode }
 export function drawRoom(
   c: Context,
   x: number,

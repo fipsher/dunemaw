@@ -1,3 +1,5 @@
+import { armored } from './minerals.ts'
+import { carapace } from './mineralView.ts'
 import { pool } from './atmosphere.ts'
 import { sheet } from './atlas.ts'
 import type { Entity } from './world.ts'
@@ -127,6 +129,7 @@ export function drawFauna(
     c.restore()
   }
   paint(a.image)
+  if (armored(e)) carapace(c, frame, t)
   if (masks) {
     c.globalCompositeOperation = 'lighter'
     c.globalAlpha *= 0.37 + 0.24 * reach

@@ -4,9 +4,10 @@ import type { Entity } from './world.ts'
 // Positions use the same local coordinates as the 220-unit cave paintings.
 export const ribs = [-68, -34, 0, 34, 68]
 export type Ruin = { repairs?: number; unsafeUntil?: number; falls: (number | undefined)[]; wrecked?: number }
-export type RoomArt = 'forest' | 'mine' | 'den' | 'burrow' | 'geode'
+export type RoomArt = 'prism' | 'forest' | 'mine' | 'den' | 'burrow' | 'geode'
 
 export function roomArt(e: Entity): RoomArt {
+  if (e.colony?.prism) return 'prism'
   if (e.colony?.grove) return 'forest'
   if (species(e.kind)!.power) return 'mine'
   const stage = e.colony?.stage ?? e.stage

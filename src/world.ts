@@ -1,3 +1,4 @@
+import { bedrock } from './minerals.ts'
 import { grove } from './forest.ts'
 import { care, rebuild, type Young, type Job } from './family.ts'
 import { FoodChain, type Activity } from './foodchain.ts'
@@ -58,6 +59,9 @@ export type Entity = {
   maturedAt?: number
   young?: Young
   job?: Job
+  seam?: Colony
+  fractureAt?: number
+  exposed?: boolean
   colony?: Colony
   arriving?: boolean
   roomSpan?: number
@@ -162,6 +166,7 @@ export class World {
   private feeding = false
   private cells = new Map<string, Entity[]>()
   private nextTitan = 8
+  outcrops: Entity[] = []
   forests: Entity[] = []
   galleries: Entity[] = []
   pockets: Entity[] = []
@@ -179,6 +184,11 @@ export class World {
   private foodChain = new FoodChain()
   private ecology = new Ecology()
   private launchClearance = new Set<string>()
+  private stripped = new Set<string>()
+  stripArmor(e: Entity) {
+    e.exposed = true
+    this.stripped.add(e.id)
+  }
   private removed = new Set<string>()
   private targets: Entity[] = []
   private actors: Entity[] = []
@@ -214,7 +224,11 @@ export class World {
     const roll = rng(this.seed ^ Math.imul(this.rank, 0x85ebca6b))
     // Preserve a clear exit in both directions, including after chunk eviction.
     for (const e of this.entities) {
-      if (Math.abs(e.x) > spacing * 4 + e.r + 18 || Math.abs(e.y - y) > e.r + 30) continue
+      if (Math.abs(e.x) > spacing * 4 + e.r + 18) continue
+      // The starter galleries are fitted on the next load. Clear overhead
+      // deposits that would otherwise snap onto the new feeding lane.
+      const overhead = e.kind === 'crystal' && !e.seam && e.base! < y && y - e.base! <= spacing * 0.46
+      if (!overhead && Math.abs(e.y - y) > e.r + 30) continue
       if (footing[e.kind]) {
         this.launchClearance.add(e.id)
         this.layoutDirty = true
@@ -283,6 +297,7 @@ export class World {
       e.colony?.slots.push(e.id)
       if (this.removed.has(e.id)) e.dead = true
       else this.ecology.restore(e, this.clock)
+      if (this.stripped.has(e.id)) e.exposed = true
     }
     return list
   }
@@ -313,10 +328,14 @@ export class World {
     put(area === 4 ? 'hover' : area === 2 ? 'scout' : 'bird', 345, -90 - roll() * 60)
     if (start || i % 3 === 0) skipRolls(roll, start ? 3 : 4)
     // Keep an open rail corridor at y=350.
+    const seam: Entity[] = []
     for (let row = 0; row < 3; row++) {
       skipRolls(roll, row && (((i + row) % 4) + 4) % 4 === 1 ? 4 : 1)
       const ore = 45 + roll() * 490
-      for (let n = 0; n <= row; n++) put('crystal', ore + n * 38, [193, 410, 675][row] + roll() * 10)
+      for (let n = 0; n <= row; n++) {
+        const mineral = put('crystal', ore + n * 38, [193, 410, 675][row] + roll() * 10)
+        if (row === 2) seam.push(mineral)
+      }
     }
     for (let n = 0; n < 3; n++) {
       const r = put('rock', 115 + n * 260 + roll() * 45, 248, 2 + (n % 2))
@@ -393,6 +412,7 @@ export class World {
     // Leave the eastern mine and launch shelter clear.
     for (const x of [105, 320, 536]) {
       const colony: Colony = { x: left + x, y: 680 + roll() * 17, stage: 6, slots: [] }
+      if (x === 320) bedrock(colony, seam)
       for (const offset of [-26, 26]) put('scorpion', x + offset, colony.y, 1, 6).colony = colony
     }
     return this.restoreChunk(list)
@@ -411,11 +431,15 @@ export class World {
       return e
     }
     const pocket = layerAt(row * 720 + 360)
+    const seam: Entity[] = []
     for (let n = 0; n < 3; n++) {
       const offset = 240 * n,
         vein = 60 + roll() * 435,
         h = offset + 42 + roll() * 40
-      for (let j = 0; j < (pocket === 5 ? 5 : 3); j++) put('crystal', vein + 34 * j, h + 13 * Math.sin(j + n))
+      for (let j = 0; j < (pocket === 5 ? 5 : 3); j++) {
+        const mineral = put('crystal', vein + 34 * j, h + 13 * Math.sin(j + n))
+        if (pocket === 5 && n === 1) seam.push(mineral)
+      }
       skipRolls(roll, 3)
       const rock = put('rock', n % 2 ? 520 + roll() * 190 : 55 + roll() * 130, offset + 175)
       rock.r = 24 + roll() * 20
@@ -440,6 +464,11 @@ export class World {
     const machine = local < 6 ? 'spider' : local <= 7 ? 'excavator' : local <= 9 ? 'saw' : 'walker'
     put(machine, 528, 455, local + (col % 2 ? 1 : 0))
     if (layerAt(floor) === 6) put('rhino', 210, 455, local)
+    if (seam.length) {
+      const den: Colony = { x: seam[2].x, y: row * 720 + 266, stage: 7, slots: [] }
+      bedrock(den, seam)
+      for (const side of [-1, 1]) put('scorpion', den.x - col * width + side * 28, 266, 7).colony = den
+    }
     return this.restoreChunk(list)
   }
 
@@ -507,6 +536,24 @@ export class World {
     }
     if (this.layoutDirty) {
       fitRooms(this.galleries)
+      this.outcrops = []
+      for (const chunk of this.chunks.values())
+        for (const ore of chunk) {
+          if (ore.kind !== 'crystal') continue
+          if (ore.seam) {
+            this.outcrops.push(ore)
+            continue
+          }
+          // Keep ordinary deposits embedded even where a gallery crosses a vein.
+          for (const site of this.galleries) {
+            if (Math.abs(ore.x - center(site)) > gallerySpan(site)) continue
+            const floor = galleryFloor(site)
+            if (ore.base! <= floor && ore.base! >= floor - gallerySpan(site) * 0.46) {
+              ore.y = floor - ore.r
+              break
+            }
+          }
+        }
       this.forests = this.galleries.filter((e) => e.colony?.grove && e.colony.slots[0] === e.id)
       this.layoutDirty = false
     }
@@ -552,6 +599,7 @@ export class World {
     }
     e.dead = true
     e.job = undefined
+    this.stripped.delete(e.id)
     if (e.escape) e.escape.end = this.clock
     if (!e.id.startsWith('@')) {
       if (e.colony || ['scorpion', 'grub', 'bug', 'crab', 'rhino'].includes(e.kind))

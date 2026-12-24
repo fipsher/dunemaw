@@ -1,3 +1,5 @@
+import { splinters, sockets } from './mineralView.ts'
+import { armored } from './minerals.ts'
 import { capX } from './forest.ts'
 import { forestLayer } from './forestView.ts'
 import { illumination } from './atmosphere.ts'
@@ -605,6 +607,9 @@ let localMeal = false
 function hud() {
   const m = g.m
   const depth = Math.max(0, Math.floor(m.y))
+  const cavern = g.world.galleries.some(
+    (e) => e.colony?.prism && Math.abs(e.colony.x - m.x) < gallerySpan(e) && Math.abs(e.colony.y - m.y) < 38,
+  )
   const habitat =
     depth < 24
       ? g.world.biome
@@ -618,7 +623,13 @@ function hud() {
   text('points', g.score.toLocaleString() + ' pts')
   text(
     'zone',
-    (g.inForest ? 'Fungal Forest' : m.y >= layers[1].depth ? layers[layerAt(m.y)].name : habitat) +
+    (cavern
+      ? 'Crystal Caverns'
+      : g.inForest
+        ? 'Fungal Forest'
+        : m.y >= layers[1].depth
+          ? layers[layerAt(m.y)].name
+          : habitat) +
       ' · ' +
       depth.toLocaleString() +
       ' m',
@@ -835,6 +846,19 @@ function combatCues(visible: Entity[], px: number, left: number, top: number, w:
       continue
     }
     if (e.reaction?.hidden) continue
+    if (
+      armored(e) &&
+      !duel &&
+      !danger &&
+      !e.escape &&
+      !e.activity &&
+      !e.reaction?.protecting &&
+      e.reaction?.mode !== 'brace' &&
+      e.reaction?.mode !== 'charge'
+    ) {
+      label(e.x, y - 18 * px, 'CRYSTAL ARMOR', '#92eaff')
+      continue
+    }
     if (e.chargeLane || (e === g.predators.actor && g.predators.danger)) continue
     if (e === g.predators.actor && g.predators.phase === 'prey') {
       label(e.x, y - 18 * px, 'HUNT · +12 ARMOR', hue)
@@ -1016,6 +1040,7 @@ function render() {
   c.setTransform(unit, 0, 0, unit, -x * unit, -y * unit)
   drawTerrain(c, g, x, y, w, h)
   workLight(c, g)
+  sockets(c, g.world.outcrops)
   if (titan && !titan.dead) {
     if (titan.cooldown) {
       const half = anatomy(titan).height * 0.4
@@ -1118,6 +1143,7 @@ function render() {
     save.reduce,
   )
   c.restore()
+  if (!save.reduce) splinters(c, g.fragments, g.time)
   forestLayer(c, g, x, y, w, h, save.reduce, true)
   illumination(c, g, save.reduce)
   effects(c, g)
