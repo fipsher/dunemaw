@@ -222,6 +222,7 @@ export class Game {
   get goal() {
     return runGoal(this.level)
   }
+  abyssFocus = 0
   encounterView = 0
   mass = 0
   private bodyScale: number = stages[0].scale
@@ -759,6 +760,7 @@ export class Game {
       }
       hall.impact(x, y, r, this.time)
     }
+    for (const a of this.world.abyss.active) if (a.repel(x, y, r, this.time)) this.msg('Leviathan stunned')
     clearSpores(this.world.forests, x, y, r, this.time)
     this.ring = { x, y, r, t: 0 }
     for (const o of this.world.entities)
@@ -1141,6 +1143,7 @@ export class Game {
       this.rank < 2 ||
       m.y < 12 ||
       this.pursuit ||
+      this.world.abyss.near(m.x, m.y) ||
       this.world.activeGuardian ||
       this.world.entities.some((e) => e.chargeLane && !e.dead)
     ) {
@@ -1407,8 +1410,11 @@ export class Game {
     const atTemple = this.world.ruins.active.some(
       (h) => Math.abs(h.x - this.m.x) < 312 && Math.abs(h.floor - 55 - this.m.y) < 105,
     )
+    const lair = this.world.abyss.near(this.m.x, this.m.y)
+    const focus = lair && lair.phase !== 'retreat' && lair.phase !== 'stunned' ? lair.side : 0
+    this.abyssFocus += (focus - this.abyssFocus) * (1 - Math.exp(-3.7 * dt))
     this.encounterView +=
-      ((this.world.titan || atTemple ? 1 : 0) - this.encounterView) * (1 - Math.exp(-3 * dt))
+      ((this.world.titan || atTemple || lair ? 1 : 0) - this.encounterView) * (1 - Math.exp(-3 * dt))
     this.world.rank = this.rank
     this.world.late = this.progress >= 0.5
     this.world.alarm = this.disturbance >= 75
@@ -1425,6 +1431,7 @@ export class Game {
     )
     this.move(dt, input)
     for (const hall of this.world.ruins.active) hall.update(this, dt)
+    for (const a of this.world.abyss.active) a.update(this, dt)
     lavaStep(this, dt)
     spores(this)
     this.predators.step(this, dt)

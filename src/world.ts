@@ -1,3 +1,4 @@
+import { Abyss, lairSite } from './abyss.ts'
 import { Ruins, templeSite } from './ruins.ts'
 import { seekRim } from './volcano.ts'
 import { bedrock } from './minerals.ts'
@@ -183,6 +184,7 @@ export class World {
   private center = NaN
   private first = NaN
   private last = NaN
+  readonly abyss = new Abyss()
   readonly ruins = new Ruins()
   readonly damage = new Destruction()
   private foodChain = new FoodChain()
@@ -484,6 +486,13 @@ export class World {
     }
     // Reserve the entire middle lane after generating the chunk, so IDs,
     // rolls and the surrounding wildlife are identical outside the hall.
+    if (lairSite(col, row, this.seed))
+      return this.restoreChunk(
+        list.filter((e) => {
+          const y = e.y - row * 720
+          return y < 155 || y > 545
+        }),
+      )
     if (temple)
       return this.restoreChunk(
         list.filter((e) => {
@@ -500,6 +509,7 @@ export class World {
     const first = Math.max(0, Math.floor((y - 680) / 720)),
       last = Math.max(0, Math.floor((y + 680) / 720))
     if (i !== this.center || first !== this.first || last !== this.last) {
+      this.abyss.load(first, last, i, this.seed)
       this.ruins.load(first, last, i, this.seed)
       this.layoutDirty = true
       this.center = i
@@ -585,6 +595,7 @@ export class World {
 
   caveFloor(x: number, y: number, size: number) {
     let floor = Infinity
+    for (const a of this.abyss.active) if (a.inside(x, y)) floor = a.floor
     for (const hall of this.ruins.active) if (hall.inside(x, y)) floor = hall.floor
     for (const e of this.galleries) {
       const bottom = galleryFloor(e)
@@ -820,6 +831,7 @@ export class World {
       this.titan = undefined
       this.nextTitan = this.clock + (t.hp <= 0 ? 42 : 16)
     }
+    if (this.abyss.near(x, y)) return
     if (this.titan || this.clock < this.nextTitan || y < 1300) return
     const borer = !volcanic
     const e = this.spawn(

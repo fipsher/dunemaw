@@ -1,3 +1,4 @@
+import { night, drawAbyss, fangs } from './abyssView.ts'
 import { drawRuins } from './ruinView.ts'
 import { splinters, sockets } from './mineralView.ts'
 import { armored } from './minerals.ts'
@@ -724,7 +725,13 @@ function hud() {
   }
   if (!alert || (g.predators.danger && !g.pursuit)) alert = g.predators.alert
   if (g.tremor && !g.pursuit) alert = 'Ground rupture · Turn or boost!'
-  text('titan', alert)
+  const abyss = g.world.abyss.near(m.x, m.y)
+  const pulseReady = g.build.slots.includes('pulse') && !g.cooldowns.pulse && g.energy >= 10
+  const dangerCue =
+    abyss && (abyss.phase === 'coil' || abyss.phase === 'snap') && !pulseReady
+      ? 'Dive below the floor!'
+      : abyss?.cue
+  text('titan', dangerCue || alert)
   let hint = ''
   if (!active) hint = 'Drag left side to steer'
   else if (g.pursuit > 0) hint = 'Keep moving · Escape'
@@ -1069,6 +1076,8 @@ function render() {
   const px = w / innerWidth
   c.setTransform(unit, 0, 0, unit, -x * unit, -y * unit)
   drawTerrain(c, g, x, y, w, h)
+  night(c, g, x, y, w, h)
+  drawAbyss(c, g, x, y, w, h, save.reduce)
   drawRuins(c, g, x, y, w, h, save.reduce, false)
   workLight(c, g)
   sockets(c, g.world.outcrops)
@@ -1127,6 +1136,9 @@ function render() {
       c.restore()
     }
     warning(c, e, g)
+    const dim = m.y >= 15000 && !e.boss && !e.guardian && e.kind !== 'shot' && !e.chargeLane
+    if (dim)
+      c.globalAlpha = 0.14 + 0.86 * Math.min(1, Math.max(0, (348 - Math.hypot(m.x - e.x, m.y - e.y)) / 172))
     const behind =
       !e.guardian &&
       titan &&
@@ -1154,6 +1166,7 @@ function render() {
     }
     drawEntity(c, e, save.reduce || (e.stunnedUntil ?? 0) > g.time ? 0 : g.time, attack, m)
     if (rise) c.restore()
+    if (dim) c.globalAlpha = 1
     if (behind) c.globalAlpha = 1
     else if (e.stage || e.boss || e.kind === 'rock' || e.kind === 'cell') visible.push(e)
   }
@@ -1176,6 +1189,7 @@ function render() {
     save.reduce,
   )
   c.restore()
+  fangs(c, g, save.reduce)
   if (!save.reduce) splinters(c, g.fragments, g.time)
   forestLayer(c, g, x, y, w, h, save.reduce, true)
   illumination(c, g, save.reduce)
