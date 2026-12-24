@@ -1,3 +1,4 @@
+import { sediment } from './materialView.ts'
 import { passage } from './dig.ts'
 import { roomArt } from './destruction.ts'
 import { drawRoom } from './caves.ts'
@@ -749,6 +750,7 @@ export function drawTerrain(c: Context, g: Game, left: number, top: number, w: n
     fineSand(c, left, top, w, b, g.size)
     burrows(c, g)
     tunnels(c, g, left, top, w, b)
+    sediment(c, g, save.reduce)
     for (const e of g.world.galleries) {
       const p = e.passage
       if (!p?.crossing) continue

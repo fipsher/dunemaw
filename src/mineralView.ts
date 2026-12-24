@@ -86,7 +86,7 @@ export function carapace(c: C, frame: number, t: number) {
 export function splinters(c: C, events: Fracture[], time: number) {
   for (const event of events) {
     const t = time - event.at
-    const count = event.armor ? 15 : 32
+    const count = event.armor ? 15 : Math.round(32 * event.energy)
     c.save()
     c.translate(event.x, event.floor)
     c.globalCompositeOperation = 'lighter'
@@ -95,9 +95,9 @@ export function splinters(c: C, events: Fracture[], time: number) {
     c.globalAlpha = Math.min(1, (1.45 - t) * 2.5)
     for (let i = 0; i < count; i++) {
       const n = i * 15 + event.x
-      const r = 0.22 + hash(n) ** 2 * 1.35
-      const vx = (hash(n + 1) - 0.5) * 91
-      const up = 14 + hash(n + 3) * 57
+      const r = 0.22 + hash(n) ** 2 * (event.armor ? 1.35 : 2.3)
+      const vx = (hash(n + 1) - 0.5) * 128 * event.energy + event.drift
+      const up = 14 + hash(n + 3) * 79 * Math.sqrt(event.energy)
       const arc = trajectory(event.floor - event.y + (up * up) / 650, vx, 0.32, t - up / 325)
       const y = t < up / 325 ? event.y - event.floor - up * t + 162.5 * t * t : arc.y
       const x = vx * Math.min(t, up / 325) + arc.x

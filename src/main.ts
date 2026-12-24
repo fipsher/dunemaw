@@ -1,3 +1,4 @@
+import { fissure, rubble } from './materialView.ts'
 import { drawChasms } from './chasmView.ts'
 import { feeders } from './feedingView.ts'
 import { night, drawAbyss, fangs } from './abyssView.ts'
@@ -1095,6 +1096,7 @@ function render() {
   drawChasms(c, g, save.reduce)
   workLight(c, g)
   sockets(c, g.world.outcrops)
+  if (!save.reduce) rubble(c, g)
   if (titan && !titan.dead) {
     if (titan.cooldown) {
       const half = anatomy(titan).height * 0.4
@@ -1188,6 +1190,7 @@ function render() {
       c.translate(-e.x, -e.y)
     }
     drawEntity(c, e, save.reduce || (e.stunnedUntil ?? 0) > g.time ? 0 : g.time, attack, m)
+    if (e.kind === 'rock') fissure(c, e, g)
     if (e.caught) c.restore()
     if (rise) c.restore()
     if (dim) c.globalAlpha = 1

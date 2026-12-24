@@ -10,6 +10,7 @@ type Tuning = {
   free: boolean
   energy: number
   boostPower?: number
+  drag?: number
   accel?: number
   cooling?: number
   deep?: boolean
@@ -133,7 +134,8 @@ export class Motion {
       const bend = steering ? 1 - Math.cos(heading - this.angle) : 0
       const brake = 1 - Math.min(0.5, bend * 0.42) * clamp((0.2 - opts.size) / 0.09, 0, 1)
       const cruise = 155 * (steering ? 0.55 + 0.45 * stick : 1) * brake
-      const target = (this.boosting ? 275 * (opts.boostPower ?? 1) : cruise) * opts.speed
+      const drag = (opts.drag ?? 0) * (this.boosting ? 0.24 : 1)
+      const target = (this.boosting ? 275 * (opts.boostPower ?? 1) : cruise) * opts.speed * (1 - drag)
       this.speed = follow(this.speed, target, (this.boosting ? 14 : 7) * (opts.accel ?? 1), dt)
       this.vx = this.speed * Math.cos(this.angle)
       this.vy = this.speed * Math.sin(this.angle)

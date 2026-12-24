@@ -1,3 +1,4 @@
+import { Materials } from './materials.ts'
 import { lavaStep } from './volcano.ts'
 import { advanceSeams, armored, fracture, type Fracture } from './minerals.ts'
 import { spores, clearSpores } from './forest.ts'
@@ -143,6 +144,7 @@ export class Game {
   nextDraft = 60
   charge = 0
   particles: Particle[] = []
+  readonly materials = new Materials()
   trails = new Map<number, Float32Array[]>()
   private lastX = 0
   private lastY = 40
@@ -540,6 +542,15 @@ export class Game {
       this.grant(4)
       this.earn(150, 25)
       this.msg('Event complete  +4 ◆')
+    }
+    if (o.kind === 'rock') {
+      this.materials.fracture(o, this.time, this.m.angle, this.m.speed)
+      if (!generation && distance(o, this.m) <= o.r + 12) {
+        const carry = this.m.boosting ? 0.83 : 0.55
+        this.m.speed *= carry
+        this.m.vx *= carry
+        this.m.vy *= carry
+      }
     }
     if (o.kind === 'cell') {
       this.feed(o, false)
@@ -953,25 +964,31 @@ export class Game {
     const { x, y } = this.m
     if (Math.hypot(x - this.lastX, y - this.lastY) < Math.min(5, 8 * this.size)) return
     if (y > -24 * this.size && !this.world.chasms.near(x, y)) {
-      const key = Math.floor(x / 512)
-      let list = this.trails.get(key)
-      if (!list) {
-        list = []
-        this.trails.set(key, list)
-        // The renderer only visits nearby columns. Limit old drawing buffers
-        // separately from the tunnel history used by movement and disturbance.
-        if (this.trails.size > 32) this.trails.delete(this.trails.keys().next().value!)
-      }
-      if (list.length >= 100) list.shift()
-      let path = list.at(-1)
-      if (!path || path[0] >= 252) {
-        path = new Float32Array(257)
-        list.push(path)
-      }
-      const i = path[0] + 1
-      path.set([this.lastX, this.lastY, x, y, this.size], i)
-      path[0] += 5
       const cell = this.cell(x, y)
+      const sand = y >= 0 && layerAt(y) === 0
+      if (sand || this.materials.drag > 0) {
+        this.materials.cut({ x: this.lastX, y: this.lastY }, this.m, this.size, cell, !sand)
+      }
+      if (!sand) {
+        const key = Math.floor(x / 512)
+        let list = this.trails.get(key)
+        if (!list) {
+          list = []
+          this.trails.set(key, list)
+          // The renderer only visits nearby columns. Limit old drawing buffers
+          // separately from the tunnel history used by movement and disturbance.
+          if (this.trails.size > 32) this.trails.delete(this.trails.keys().next().value!)
+        }
+        if (list.length >= 100) list.shift()
+        let path = list.at(-1)
+        if (!path || path[0] >= 252) {
+          path = new Float32Array(257)
+          list.push(path)
+        }
+        const i = path[0] + 1
+        path.set([this.lastX, this.lastY, x, y, this.size], i)
+        path[0] += 5
+      }
       if (!this.oldTunnels.has(cell)) {
         this.oldTunnels.set(cell, this.time)
         this.territories[layerAt(y)].disturb(0.18)
@@ -1014,6 +1031,9 @@ export class Game {
         ? 0.75
         : 1
     const gap = this.world.chasms.near(m.x, m.y)
+    const caveFloor = gap ? undefined : this.world.caveFloor(m.x, m.y, this.size)
+    const clay = layerAt(m.y) === 1 && !this.inTunnel && caveFloor === undefined && !this.on('X18')
+    this.materials.drag = clay ? Math.max(0.15, 0.43 - Math.log2(Math.max(1, this.drill / 20)) * 0.055) : 0
     const beforeAngle = m.angle,
       beforeSpeed = m.speed
     m.step(
@@ -1025,7 +1045,8 @@ export class Game {
         gap: gap ?? this.world.chasms.near(m.x, m.y, 13 * this.size * this.segments),
         time: this.time,
         shelves: gap?.shelves.filter((s) => s.breakAt > this.time),
-        caveFloor: gap ? undefined : this.world.caveFloor(m.x, m.y, this.size),
+        caveFloor,
+        drag: this.materials.drag,
         segments: this.segments,
         turn:
           (this.stats.turn + 0.2 * (this.mods[1] + this.mods[11])) * Math.min(1, Math.sqrt(this.size) * 1.6),
@@ -1052,6 +1073,16 @@ export class Game {
       },
       blocked,
     )
+    if (m.collided) {
+      for (const o of this.world.entities) {
+        if (o.dead || o.kind !== 'rock' || distance(o, m) > o.r + 12 || this.drillAt(o.power!) >= o.power!)
+          continue
+        const angle = Math.atan2(o.y - m.y, o.x - m.x)
+        this.materials.strike(o, beforeSpeed, Math.max(0, Math.cos(beforeAngle - angle)))
+        this.materials.cracks.set(o, { angle: angle + Math.PI, at: this.time })
+        break
+      }
+    }
     if (m.boosting && m.y > 0) {
       const reach = 20 * this.size
       const broken = this.world.damage.impact(
@@ -1087,6 +1118,7 @@ export class Game {
       this.boostExtra = 0
       this.spentBoost = 0
     }
+    this.materials.step(dt, m.points, this.time, this.oldTunnels)
     this.carve()
     if (m.y < 0) this.jumpHeight = Math.max(this.jumpHeight, -m.y)
     if (old < 0 !== m.y < 0) {
@@ -1306,6 +1338,9 @@ export class Game {
         }
       }
       const hit = o.r + (o.kind === 'rock' ? 11 : reach)
+      if (o.kind === 'rock' && dist < hit + Math.max(3, 14 * this.size) && !this.materials.cracks.has(o)) {
+        this.materials.cracks.set(o, { angle: Math.atan2(m.y - o.y, m.x - o.x), at: this.time })
+      }
 
       const range =
         this.pull > this.time
@@ -1460,6 +1495,7 @@ export class Game {
       this.score,
       this.m.boosting ? 1 : Math.min(0.7, this.m.speed / 200),
     )
+    for (const o of this.world.entities) if (o.kind === 'rock') this.materials.restore(o)
     this.move(dt, input)
     for (const hall of this.world.ruins.active) hall.update(this, dt)
     for (const a of this.world.abyss.active) a.update(this, dt)
