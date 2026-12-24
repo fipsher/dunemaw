@@ -1,3 +1,4 @@
+import { caldera } from './volcanoView.ts'
 import { mushroomLight } from './forestView.ts'
 import type { Grove } from './forest.ts'
 import { chamberLight } from './atmosphere.ts'
@@ -57,7 +58,15 @@ const den = chamber('den'),
   burrow = chamber('burrow'),
   geode = chamber('geode')
 const violet = chamber('inkcap')
-const panels = { prism: chamber('prism'), forest: chamber('mycelium'), den, burrow, mine, geode }
+const panels = {
+  caldera: chamber('caldera'),
+  prism: chamber('prism'),
+  forest: chamber('mycelium'),
+  den,
+  burrow,
+  mine,
+  geode,
+}
 export function drawRoom(
   c: Context,
   x: number,
@@ -175,6 +184,7 @@ export function drawRoom(
       c.restore()
     }
   }
+  if (art === 'caldera') caldera(c, damage, time, reduced)
   if (damage) drawDamage(c, damage, art, reduced ? Infinity : time, Math.floor(x))
   c.restore()
   return true

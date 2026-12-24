@@ -1,3 +1,4 @@
+import { fumarole } from './volcanoView.ts'
 import { deposit } from './mineralView.ts'
 import { digging } from './dig.ts'
 import { drawFauna } from './fauna.ts'
@@ -1209,7 +1210,8 @@ export function drawEntity(
       stamp(c, k, train)
       break
     case 'vent':
-      vent(c, t + phase, e.warn ?? 0)
+      if (layerAt(e.y) === 6) fumarole(c, t + phase, e.warn ?? 0)
+      else vent(c, t + phase, e.warn ?? 0)
       break
     case 'cache':
       glow(c, 0, 0, 29 + sin(t * 3) * 5, '#ffcc34')

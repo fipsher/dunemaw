@@ -1,3 +1,4 @@
+import { lavaStep } from './volcano.ts'
 import { advanceSeams, armored, fracture, type Fracture } from './minerals.ts'
 import { spores, clearSpores } from './forest.ts'
 import { giant, tiny, species, anatomy } from './frontier.ts'
@@ -1404,6 +1405,7 @@ export class Game {
       this.m.boosting ? 1 : Math.min(0.7, this.m.speed / 200),
     )
     this.move(dt, input)
+    lavaStep(this, dt)
     spores(this)
     this.predators.step(this, dt)
     if (this.rank >= 2 && this.rank <= 5 && this.m.y < 600 && this.world.entities.length) {

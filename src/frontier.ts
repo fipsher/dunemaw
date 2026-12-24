@@ -58,6 +58,7 @@ export const footing: Partial<Record<Kind, number>> = {
 export function gallerySpan(e: Entity) {
   if (e.roomSpan !== undefined) return e.roomSpan
   if (e.lane) return e.lane.span
+  if (e.colony?.caldera) return 140
   if (e.colony) return e.colony.stage === 4 ? 66 : 81
   if (e.kind === 'scorpion') return 71
   if (e.kind === 'crab') return 79

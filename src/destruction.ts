@@ -1,12 +1,20 @@
+import { Magma, cooling } from './volcano.ts'
 import { galleryFloor, gallerySpan, species } from './frontier.ts'
 import type { Entity } from './world.ts'
 
 // Positions use the same local coordinates as the 220-unit cave paintings.
 export const ribs = [-68, -34, 0, 34, 68]
-export type Ruin = { repairs?: number; unsafeUntil?: number; falls: (number | undefined)[]; wrecked?: number }
-export type RoomArt = 'prism' | 'forest' | 'mine' | 'den' | 'burrow' | 'geode'
+export type Ruin = {
+  lava?: Magma
+  repairs?: number
+  unsafeUntil?: number
+  falls: (number | undefined)[]
+  wrecked?: number
+}
+export type RoomArt = 'caldera' | 'prism' | 'forest' | 'mine' | 'den' | 'burrow' | 'geode'
 
 export function roomArt(e: Entity): RoomArt {
+  if (e.colony?.caldera) return 'caldera'
   if (e.colony?.prism) return 'prism'
   if (e.colony?.grove) return 'forest'
   if (species(e.kind)!.power) return 'mine'
@@ -45,6 +53,14 @@ export class Destruction {
     return this.rooms.get(key(e))
   }
 
+  rupture(e: Entity, time: number) {
+    const room = this.get(e) ?? { falls: [] }
+    if (!e.colony?.caldera || room.lava) return false
+    room.lava = new Magma(time)
+    this.rooms.set(key(e), room)
+    return true
+  }
+
   impact(galleries: Entity[], x: number, y: number, radius: number, time: number, drilling = false) {
     let changes = 0
     for (const e of galleries) {
@@ -58,6 +74,7 @@ export class Destruction {
         py = (y - floor) / scale,
         reach = radius / scale
       const id = key(e)
+      if (e.colony?.caldera && Math.hypot(px, py + 6) <= reach + 12 && this.rupture(e, time)) changes++
       const room: Ruin = this.rooms.get(id) ?? { falls: [] }
       const roofReach = Math.min(reach, Math.max(40, reach * 0.56)) + (drilling ? 5 : 0)
       const before = changes
@@ -118,7 +135,9 @@ export class Destruction {
     const room = this.get(e)
     if (!room) return 0
     const scale = gallerySpan(e) / 110
-    return scale * ridge(room, (x - ((e.colony ?? e.lane)?.x ?? e.home!)) / scale, time)
+    const local = (x - ((e.colony ?? e.lane)?.x ?? e.home!)) / scale
+    const crust = room.lava ? room.lava.height(local) * cooling(time - room.lava.opened) : 0
+    return scale * (ridge(room, local, time) + crust)
   }
 
   // A missing section extends the open air above the old vault.

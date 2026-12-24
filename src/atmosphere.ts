@@ -68,6 +68,16 @@ export function beam(
 
 type Palette = { tint: string; sun: string; shafts: number[]; sources: number[][] }
 const palette: Record<RoomArt, Palette> = {
+  caldera: {
+    tint: 'ff4209',
+    sun: 'ffaa53',
+    shafts: [-42, 50],
+    sources: [
+      [-65, -6],
+      [0, -4],
+      [55, -12],
+    ],
+  },
   prism: {
     tint: '359cff',
     sun: '80dfff',

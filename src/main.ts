@@ -623,13 +623,15 @@ function hud() {
   text('points', g.score.toLocaleString() + ' pts')
   text(
     'zone',
-    (cavern
-      ? 'Crystal Caverns'
-      : g.inForest
-        ? 'Fungal Forest'
-        : m.y >= layers[1].depth
-          ? layers[layerAt(m.y)].name
-          : habitat) +
+    (layerAt(m.y) === 6
+      ? 'Volcanic Depths'
+      : cavern
+        ? 'Crystal Caverns'
+        : g.inForest
+          ? 'Fungal Forest'
+          : m.y >= layers[1].depth
+            ? layers[layerAt(m.y)].name
+            : habitat) +
       ' · ' +
       depth.toLocaleString() +
       ' m',
@@ -846,6 +848,19 @@ function combatCues(visible: Entity[], px: number, left: number, top: number, w:
       continue
     }
     if (e.reaction?.hidden) continue
+    if (
+      e.colony?.caldera &&
+      !e.escape &&
+      !e.activity &&
+      !stunned &&
+      !danger &&
+      !duel &&
+      e.reaction?.mode !== 'brace' &&
+      e.reaction?.mode !== 'charge'
+    ) {
+      label(e.x, y - 18 * px, e.reaction?.mode === 'flee' ? 'FLEEING' : 'EMBER STINGER', '#ffbb76')
+      continue
+    }
     if (
       armored(e) &&
       !duel &&
@@ -1114,7 +1129,9 @@ function render() {
           }
         : undefined
     const rise =
-      e.colony && !e.refuge && !e.escape ? g.world.damage.rise(e, e.x, save.reduce ? Infinity : g.time) : 0
+      e.colony && !e.refuge && !e.escape
+        ? g.world.damage.rise(e, e.x, save.reduce && !e.colony.caldera ? Infinity : g.time)
+        : 0
     if (rise) {
       c.save()
       c.translate(0, -rise)

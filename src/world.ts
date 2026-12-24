@@ -1,3 +1,4 @@
+import { seekRim } from './volcano.ts'
 import { bedrock } from './minerals.ts'
 import { grove } from './forest.ts'
 import { care, rebuild, type Young, type Job } from './family.ts'
@@ -166,6 +167,7 @@ export class World {
   private feeding = false
   private cells = new Map<string, Entity[]>()
   private nextTitan = 8
+  calderas: Entity[] = []
   outcrops: Entity[] = []
   forests: Entity[] = []
   galleries: Entity[] = []
@@ -464,6 +466,14 @@ export class World {
     const machine = local < 6 ? 'spider' : local <= 7 ? 'excavator' : local <= 9 ? 'saw' : 'walker'
     put(machine, 528, 455, local + (col % 2 ? 1 : 0))
     if (layerAt(floor) === 6) put('rhino', 210, 455, local)
+    if (layerAt(row * 720 + 250) === 6) {
+      const den: Colony = { x: col * width + 555, y: row * 720 + 250, stage: 8, slots: [], caldera: true }
+      for (const side of [-1, 1]) {
+        const stinger = put('scorpion', 555 + side * 39, 250, 8)
+        stinger.colony = den
+        stinger.variant = 'Ember stinger'
+      }
+    }
     if (seam.length) {
       const den: Colony = { x: seam[2].x, y: row * 720 + 266, stage: 7, slots: [] }
       bedrock(den, seam)
@@ -536,6 +546,7 @@ export class World {
     }
     if (this.layoutDirty) {
       fitRooms(this.galleries)
+      this.calderas = this.galleries.filter((e) => e.colony?.caldera && e.colony.slots[0] === e.id)
       this.outcrops = []
       for (const chunk of this.chunks.values())
         for (const ore of chunk) {
@@ -861,6 +872,10 @@ export class World {
         !(e.kind === 'train' && e.life !== undefined && Math.abs(e.x - x) > 2200),
     )
     this.load(x, y)
+    for (const den of this.calderas) {
+      const room = this.damage.get(den)
+      if (room?.lava) room.lava.advance(room, time)
+    }
     care(this.galleries, time)
     this.foodChain.step(this, time, dt, x, y)
     for (const e of this.entities) {
@@ -877,6 +892,7 @@ export class World {
         e.vx = 0
         continue
       }
+      if (e.colony?.caldera && !e.escape && !e.refuge && seekRim(e, this.damage.get(e), time, dt)) continue
       if (e.refuge) {
         shelter(e, x, y, time, dt)
         continue

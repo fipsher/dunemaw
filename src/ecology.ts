@@ -4,6 +4,7 @@ import type { Entity } from './world.ts'
 import { specialize } from './roster.ts'
 
 export type Colony = {
+  caldera?: boolean
   prism?: boolean
   grove?: Grove
   x: number
@@ -137,5 +138,6 @@ export class Ecology {
     e.guard = e.stunnedUntil = e.windupUntil = e.strikes = undefined
     e.r /= e.size ?? 1
     specialize(e, a.roll, a.stage)
+    if (e.colony?.caldera) e.variant = 'Ember stinger'
   }
 }

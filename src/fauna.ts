@@ -1,3 +1,4 @@
+import { mantle } from './volcanoView.ts'
 import { armored } from './minerals.ts'
 import { carapace } from './mineralView.ts'
 import { pool } from './atmosphere.ts'
@@ -129,6 +130,7 @@ export function drawFauna(
     c.restore()
   }
   paint(a.image)
+  if (e.colony?.caldera) mantle(c, t, frame)
   if (armored(e)) carapace(c, frame, t)
   if (masks) {
     c.globalCompositeOperation = 'lighter'
