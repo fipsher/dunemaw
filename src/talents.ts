@@ -37,7 +37,7 @@ const destruction: Entry[][] = [
     ],
   ],
   [
-    ['Devouring Momentum', 5, (n) => `Eating during boost extends it by ${num(0.09 * n)}s, up to 3s total.`],
+    ['Devouring Momentum', 5, (n) => `Eating during boost saves fuel for ${num(0.09 * n)}s, up to 3s total.`],
     [
       'Brutal Landing',
       3,

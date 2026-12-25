@@ -55,12 +55,18 @@ Food alone grows the worm. The halfway mark opens the late phase of each size. A
 | Green chevron | Eat organic prey. |
 | Blue chevron | Check crushing power and intake for machines. |
 | Double green chevron | Hunt a large adult for extra food and growth. |
-| Gold diamond | Boost through the weak point three times. Dodge the counterattack between passes. |
+| Gold diamond | Bite on contact. Gold weak points and boost multiply the damage. Dodge the counterattack. |
 | Red warning triangle | The enemy is at least two sizes larger. Boost on contact or use Pulse to stun it and escape. |
 
-From Size 2, hunger drains 50% faster. Below the opening habitats or from Size 6, a red circle marks a ground rupture ahead. Turn away or boost clear before the ring closes. Living prey restore food and grant the most growth. Machines yield more scrap and energy. Empty food reserves drain plates and then hearts. Energy recharges automatically. Boost requires 20 energy to start and equipped skills cost 10. Chain nine kills to trigger Frenzy for free boosting, extra speed and power. You can still be hit.
+From Size 2, hunger drains 50% faster. Below the opening habitats or from Size 6, a red circle marks a ground rupture ahead. Turn away or boost clear before the ring closes. Living prey restore food and grant the most growth. Machines yield more scrap and energy. Empty food reserves drain plates and then hearts. Hold Boost or Space for continuous thrust. Boost requires 10 energy to start and consumes 34 per second. Release after exhaustion. Energy recharges at 5 per second after a 1.5 second delay. Equipped skills cost 10. Chain nine kills to trigger Frenzy for free boosting, extra speed and power. You can still be hit.
 
 Drilling through fresh ground and hunting disturb the local guardian. Watch for scattering prey and the warning meter. Evade charges and move outside the red circle before a shockwave. Turn across long fissures and move off the dashed firing line when a deep mine locks on. Survive a 30-second pursuit to earn a recovery period. Only a victory unlocks the station.
+
+## Hunting and equipment
+
+Noise from kills and digging attracts roaming hunters. From Size 3 they can arrive in groups of up to three. Leave marked paths, dodge the second iguana pounce and move out of poison circles. Use Pulse to stun nearby hunters. Their tunnels settle after three seconds.
+
+Tap a fitted slot to filter the bag. Tap a part to compare its power, stat changes and sets, then Equip to swap it in. Green arrows mark higher power. The Filter menu includes auto-salvage settings.
 
 ## Exploring caves
 
@@ -70,11 +76,11 @@ Rooms come in clusters, with low crawls, tall shafts and branching passages. Som
 |---|---|
 | Pink cross | Touch the spring when injured to recover one heart. |
 | Cyan diamond | Boost through the seam for three crystals. |
-| Gold chest | Pulse nearby or boost through the cache for scrap and credits. |
+| Gold chest | Pass nearby or use Pulse for scrap and credits. |
 | Gold battery | Salvage an abandoned rig for energy, scrap and a plate repair. |
 | Red fangs | Dodge the bite or boost through the nest for food and crystals. |
 | Red exclamation mark | Leave the cave-in circle or interrupt it with Pulse. |
-| Mechanical eye | Dodge the Vault Warden’s marked blasts. Boost through the eye on three separate passes to earn equipment and six crystals. |
+| Mechanical eye | Dodge the Vault Warden’s marked blasts. Bite the eye until the health bar empties to earn equipment and six crystals. |
 
 ## Progression
 

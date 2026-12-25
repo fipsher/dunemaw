@@ -5,7 +5,7 @@ import { passage } from './dig.ts'
 import { roomArt } from './destruction.ts'
 import { drawRoom } from './caves.ts'
 import { habitats } from './habitats.ts'
-import { footing, anatomy, species, galleryFloor, gallerySpan } from './frontier.ts'
+import { footing, species, galleryFloor, gallerySpan } from './frontier.ts'
 import { geologyArt, bedrockArt, sheet } from './atlas.ts'
 import { relief, strataLight, horizon } from './lighting.ts'
 import { layers, layerAt } from './depth.ts'
@@ -481,37 +481,31 @@ function mineGalleries(c: Context, g: Game, l: number, t: number, w: number, b: 
     rect(c, x - span, y - 1, span * 2, 1, industrial ? '#e4b375' : '#996f4c')
   }
 }
-function burrows(c: Context, g: Game) {
-  c.save()
-  c.lineCap = c.lineJoin = 'round'
-  const hunter = g.predators.actor
-  if (hunter && !hunter.dead && hunter.kind === 'scorpion') {
-    // The stalker carves its own passage through the rock.
-    c.beginPath()
-    for (const p of g.predators.track) c.lineTo(p.x, p.y)
-    c.lineTo(hunter.x, hunter.y)
-    c.strokeStyle = '#78432999'
-    c.lineWidth = hunter.r * 2.7 + 2
-    c.stroke()
-    c.strokeStyle = '#1e1219ca'
-    c.lineWidth = hunter.r * 2.7
-    c.stroke()
+function excavationDebris(c: Context, g: Game) {
+  if (save.reduce) return
+  for (const { marks, width } of g.tracks.active.values()) {
+    const head = marks.at(-1),
+      tail = marks.at(-2)
+    if (!head || !tail || g.time - head.time > 0.12) continue
+    c.save()
+    c.translate(head.x, head.y)
+    c.rotate(Math.atan2(head.y - tail.y, head.x - tail.x))
+    for (let i = 0; i < 14; i++) {
+      const f = (i * 0.618 + g.time * 2) % 1
+      c.fillStyle = i % 3 ? '#af7952' : '#66432e'
+      c.globalAlpha = 1 - f
+      c.beginPath()
+      c.arc(
+        (0.45 - f) * width,
+        (i % 2 ? 1 : -1) * width * (0.32 + 0.34 * Math.sin(f * 3.14)),
+        width * (0.014 + 0.025 * (i % 3)),
+        0,
+        Math.PI * 2,
+      )
+      c.fill()
+    }
+    c.restore()
   }
-  for (const e of g.world.entities) {
-    if (e.dead || !e.burrow?.length) continue
-    const h = e.kind === 'mole' ? e.r * 1.65 : anatomy(e).height * 0.92
-    c.beginPath()
-    for (const p of e.burrow) c.lineTo(p.x, p.y)
-    c.lineTo(e.x, e.y)
-    if (e.kind !== 'mole') c.lineTo(e.x + Math.sign(e.vx!) * anatomy(e).width * 0.35, e.y)
-    c.strokeStyle = '#81533866'
-    c.lineWidth = h + 6
-    c.stroke()
-    c.strokeStyle = '#120e18de'
-    c.lineWidth = h
-    c.stroke()
-  }
-  c.restore()
 }
 function geology(c: Context, l: number, t: number, w: number, b: number) {
   for (let k = layerAt(t); k <= layerAt(b); k++) {
@@ -710,6 +704,26 @@ function cache(block: Float32Array) {
 }
 function visibleTrails(g: Game, l: number, t: number, w: number, b: number) {
   const paths: Stroke[] = []
+  for (const { marks, width } of g.tracks.active.values()) {
+    let lastSize = 0
+    for (let i = 1; i < marks.length; i++) {
+      const a = marks[i - 1],
+        z = marks[i]
+      if (z.x < l - width || z.x > l + w + width || z.y < t - width || z.y > b + width) {
+        lastSize = 0
+        continue
+      }
+      const size = (width / 33) * Math.min(1, Math.ceil((3 - g.time + a.time) * 4) / 10)
+      if (size <= 0) continue
+      if (size !== lastSize) {
+        const path = new Path2D()
+        path.moveTo(a.x, a.y)
+        paths.push({ path, size })
+        lastSize = size
+      }
+      paths.at(-1)!.path.lineTo(z.x, z.y)
+    }
+  }
   for (let i = floor((l - 60) / 512); i <= floor((l + w + 60) / 512); i++) {
     const blocks = g.trails.get(i)
     if (!blocks) continue
@@ -898,8 +912,9 @@ export function drawTerrain(
         for (let i = floor(left / 245); i * 245 < left + w; i++) c.drawImage(rock, i * 245, 110, 245, 490)
     }
     fineSand(c, left, top, w, b, g.size)
-    burrows(c, g)
+
     if (!meshTunnels) tunnels(c, g, left, top, w, b)
+    excavationDebris(c, g)
     sediment(c, g, save.reduce, { left, top, right: left + w, bottom: b })
     if (!meshTunnels) drawGalleries(c, g, left, top, w, h)
   }

@@ -59,7 +59,6 @@ export type Entity = {
   guard?: number
   boss?: string
   vent?: boolean
-  burrow?: { x: number; y: number }[]
   guardian?: number
   power?: number
   variant?: string
@@ -88,6 +87,8 @@ export type Entity = {
   starter?: boolean
   size?: number
   stunnedUntil?: number
+  combat?: { hp: number; max: number }
+  hunter?: boolean
   strikes?: number
   heavy?: boolean
   windupUntil?: number
@@ -679,6 +680,11 @@ export class World {
       this.outcrops = []
       for (const chunk of this.chunks.values())
         for (const ore of chunk) {
+          if (ore.kind === 'cache') {
+            const floor = this.caveFloor(ore.x, ore.base ?? ore.y, 0)
+            if (floor !== undefined) ore.y = floor - Math.min(ore.r, 5)
+            continue
+          }
           if (ore.kind !== 'crystal') continue
           if (ore.seam) {
             this.outcrops.push(ore)
@@ -1104,25 +1110,16 @@ export class World {
         e.y += (e.base! - e.y) * dt * 2
       if ((e.stunnedUntil ?? 0) > time) continue
       const traits = traitsOf(e)
-      if (giant(e.kind) || e.kind === 'mole') {
-        const trail = (e.burrow ??= [])
-        const last = trail.at(-1),
-          step = e.kind === 'mole' ? 8 : 28
-        const d = last ? Math.hypot(last.x - e.x, last.y - e.y) : 0
-        if (d > step * 5) trail.length = 0
-        if (!last || d >= step) {
-          trail.push({ x: e.x, y: e.y })
-          if (trail.length > 19) trail.shift()
-        }
-      }
       if (giant(e.kind)) {
         e.cooldown = Math.max(0, e.cooldown! - dt)
         if (!e.cooldown) {
           e.x += e.vx! * dt
-          e.y = e.base! + 12 * Math.sin(time * 1.6)
+          // A wounded centipede sweeps a wider vertical arc on successive passes.
+          const phase = e.strikes ?? 0
+          e.y =
+            e.base! + (e.kind === 'centipede' ? 12 + phase * 20 : 12) * Math.sin(time * (1.6 + 0.25 * phase))
           if (Math.abs(e.x - x) > 640 * Math.max(1, e.size ?? 1) && (e.x - x) * e.vx! > 0) {
             e.vx = -e.vx!
-            e.burrow = []
             e.base = y
             e.y = y
             e.cooldown = 2.4

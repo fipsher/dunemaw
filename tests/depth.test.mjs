@@ -42,7 +42,7 @@ test('camera, spine and controls remain attached after checkpoint and deep boost
   assert.ok(Math.abs(m.y - m.camera.y) < 100)
   assert.ok(m.points.every((p) => p.y > 14999 && Math.abs(p.x + 400) < 1))
   for (let n = 0; n < 21; n++) m.step(dt, neutral, { ...tuning, cooling: 0.75 }, open)
-  assert.ok(!m.boosting && m.cooldown > 2 && m.cooldown <= 2.25)
+  assert.ok(!m.boosting && m.cooldown === 0)
 })
 
 test('deterministic deep chunk rewards cannot be collected again after streaming out', () => {
@@ -80,14 +80,15 @@ test('guardian requires disturbance, remembers damage and pays once', () => {
   const hit = () => {
     g.time += 1.1
     g.world.step(dt, 0, 4150, g.time, 0)
-    g.consume(e)
+    g.m.teleport(e.x, e.y)
+    g.hit(e, 1)
   }
   hit()
-  assert.equal(e.hp, 2)
+  const remaining = e.combat.hp
+  assert.ok(remaining > 0 && remaining < 300)
   g.world.step(dt, 0, 90, g.time, 0)
-  assert.equal(step().hp, 2)
-  hit()
-  hit()
+  assert.equal(step().combat.hp, remaining)
+  for (let n = 0; n < 35 && !e.dead; n++) hit()
   assert.ok(t.defeated)
   const credits = g.credits
   t.disturb(100)

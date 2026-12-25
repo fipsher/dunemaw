@@ -118,10 +118,13 @@ try {
         if (t) {
           t.x = 10
           t.y = depth + 240
-          t.burrow = [
-            { x: 570, y: t.y },
-            { x: t.x, y: t.y },
-          ]
+          g.tracks.active.set(t, {
+            width: 90,
+            marks: [
+              { x: 570, y: t.y, time: g.time - 0.75 },
+              { x: t.x, y: t.y, time: g.time },
+            ],
+          })
           t.cooldown = 0
           g.encounterView = 1
         }
@@ -138,7 +141,7 @@ try {
     await page.evaluate(() => window.refreshRun())
     await page.waitForTimeout(120)
     await page.screenshot({ path: '/tmp/dune-' + name + '.png' })
-    if (depth > 1000) assert.match(await page.locator('#titan').innerText(), /0\/3/)
+    if (depth > 1000) assert.match(await page.locator('#titan').innerText(), /Bite the core|HP/i)
     else if (name === 'wildlife')
       assert.ok(
         await page.evaluate(

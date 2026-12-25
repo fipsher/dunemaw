@@ -323,12 +323,12 @@ function guide() {
   panel(
     'guide',
     'Field guide',
-    `<p>Drag the left side to steer or use <b>WASD</b>. Steer up to breach. Boost with Space. Skills use E and Q, and F activates your ultimate or charged Frenzy.</p>
+    `<p>Drag the left side to steer or use <b>WASD</b>. Steer up to breach. Hold Boost or Space to accelerate. Release to coast. Skills use E and Q, and F activates your ultimate or charged Frenzy.</p>
     <p><b>One life.</b> A red attack costs a heart. Smaller impacts cost half. Blue plates break first. Find pink crosses on prey to heal, or beat a boss for one heart and full plates. Each 50 repair scrap patches half a plate.</p>
-    <p><b>Cave finds.</b> Pink springs heal one heart. Boost into marked seams for crystals or break a brood nest for food. Touch abandoned rigs for energy and repairs. Pulse or boost to open buried caches. Evade red circles and make three boost passes through the Vault Warden’s eye for gear.</p>
-    <p><b>Food</b> prevents starvation. Eat organic prey for food and growth. Machines yield scrap and energy. Energy recharges. Boost requires at least 20 energy. Skills cost 10.</p>
-    <p>Double green chevrons mark the richest prey in a colony. Hunt larvae in the roots and insects in the fungi. A green ripple points toward distant prey. Cross red paths sideways. Pulse during a guardian warning to interrupt it, then boost at the marked core. Grow and eat the hunter to repair a plate. Boost through the gold core or steer clear of the charge. Frenzy increases speed and power but you can still take hits.</p>
-    <p><b>Hunt</b> the green chevrons. For targets one size above you, boost into the gold weak point three times. Dodge during the counterattack. Against larger threats, boost on contact to repel them and escape.</p>
+    <p><b>Cave finds.</b> Pink springs heal one heart. Boost into marked seams for crystals or break a brood nest for food. Touch abandoned rigs for energy and repairs. Pass near chests to loot them. Dodge red circles and bite the Vault Warden’s eye for gear.</p>
+    <p><b>Food</b> prevents starvation. Eat organic prey for food and growth. Machines yield scrap and energy. Energy recovers after 1.5s. Boost starts at 10 energy. Release after exhaustion. Skills cost 10.</p>
+    <p>Double green chevrons mark the richest prey in a colony. Hunt larvae in the roots and insects in the fungi. A green ripple points toward distant prey. Cross red paths sideways. Pulse during a guardian warning to interrupt it, then bite the marked core. Grow and eat the hunter to repair a plate. Boost through the gold core or steer clear of the charge. Frenzy increases speed and power but you can still take hits.</p>
+    <p><b>Hunt</b> the green chevrons. Your jaws bite automatically on contact. Gold weak points and boosting increase damage. Loud digging and kills can attract packs. Dodge overlapping attacks or use Pulse. Against larger threats, boost on contact to repel them and escape.</p>
     <p>Food packs migrate in during the late phase of each size. Eat to advance through twelve sizes and beyond. Larger worms drill harder material. Improve the drill in the garage to reach deeper layers sooner.</p>
     <p>Drilling and kills disturb each layer. When the meter fills, its guardian wakes. Outrun a stronger guardian for 30s to escape. Only defeating the guardian unlocks its station. Avoid the striped lane before a giant crosses.</p>
     <p>Run upgrades reset after each hunt. Spend worm levels on talents, credits on permanent upgrades, and crystals and salvage on equipment.</p>${button('back', 'Got it', '', 'action')}`,
@@ -770,7 +770,9 @@ function hud() {
             ? 'Repel & flee'
             : type === 'hunt' && !giant(boss.kind) && !boss.guardian
               ? boss.hp + ' HP'
-              : 'Boost at core ' + (boss.strikes ?? 0) + '/3'
+              : boss.combat
+                ? boss.combat.hp + ' HP'
+                : 'Bite the core'
     alert = arrow(boss.x - m.x, boss.y - m.y) + ' ' + name + ' · ' + action
   }
   if (g.pursuit > 0) {
@@ -802,10 +804,23 @@ function hud() {
     gap &&
     (m.support
       ? 'Ledge cracking!'
-      : !m.boosting && m.cooldown <= 0 && g.energy >= 20
+      : !m.boosting && !m.exhausted && g.energy >= 10
         ? 'Aim + Boost to cross'
         : '')
   text('titan', cue || g.world.abyss.feeders.find((f) => f.near(m.x, m.y))?.cue || dangerCue || alert)
+  const bar = boss?.combat
+  const warden = g.discoveries.wardenHealth
+  const ratio =
+    warden !== undefined
+      ? warden / 180
+      : bar && boss && (boss.guardian || giant(boss.kind) || boss.boss)
+        ? bar.hp / bar.max
+        : undefined
+  $('titan').style.backgroundImage =
+    ratio === undefined ? '' : 'linear-gradient(90deg,#ff6049 ' + Math.round(ratio * 100) + '%, #4f3443 0)'
+  $('titan').style.backgroundSize = '100% 4px'
+  $('titan').style.backgroundPosition = 'bottom'
+  $('titan').style.backgroundRepeat = 'no-repeat'
   let hint = ''
   if (!active) hint = 'Drag left side to steer'
   else if (g.pursuit > 0) hint = 'Keep moving · Escape'
@@ -854,16 +869,28 @@ function hud() {
     const b = $(id)
     if (!b) continue
     const k = b.dataset.skill!,
-      n = k === 'boost' ? m.cooldown : k === 'rage' ? 100 - g.charge : g.cooldowns[k] || 0
+      n = k === 'boost' ? 0 : k === 'rage' ? 100 - g.charge : g.cooldowns[k] || 0
     const label =
-      n > 0
-        ? k === 'rage'
-          ? Math.floor(g.charge) + '%'
-          : Math.ceil(n) + 's'
-        : (abilities[k] || (k === 'rage' ? 'Frenzy' : k)).toUpperCase()
-    const total = k === 'boost' ? 3 * g.stats.cooling : k === 'rage' ? 100 : g.skillDuration(k)
+      k === 'boost'
+        ? m.exhausted
+          ? 'RELEASE'
+          : m.boosting || g.energy < 10
+            ? Math.floor(g.energy) + ' ⚡'
+            : 'BOOST'
+        : n > 0
+          ? k === 'rage'
+            ? Math.floor(g.charge) + '%'
+            : Math.ceil(n) + 's'
+          : (abilities[k] || (k === 'rage' ? 'Frenzy' : k)).toUpperCase()
+    const total = k === 'rage' ? 100 : g.skillDuration(k)
     if (n > 0) b.style.setProperty('--ready', Math.round(100 * Math.max(0, 1 - n / total)) + '%')
-    const low = k === 'boost' ? g.energy < 20 && g.frenzy <= 0 && !g.on('D18') : k !== 'rage' && g.energy < 10
+    const low =
+      k === 'boost'
+        ? (m.exhausted || g.energy < (m.boosting ? 1 : 10)) &&
+          g.perfect <= g.time &&
+          g.frenzy <= 0 &&
+          !g.on('D18')
+        : k !== 'rage' && g.energy < 10
     b.setAttribute('aria-disabled', String(n > 0 || low))
     b.classList.toggle('dim', n > 0)
     b.classList.toggle('low', low && n <= 0)
@@ -942,7 +969,7 @@ function combatCues(
     const warning = (e.windupUntil ?? 0) > g.time
     const type = encounter(e, g.rank)
     const danger = type === 'escape'
-    const duel = !danger && (type === 'duel' || e.guardian || giant(e.kind))
+    const duel = !danger && (type === 'duel' || e.hunter || e.guardian || giant(e.kind))
     const hue = stunned
       ? '#a7eeff'
       : warning || danger
@@ -958,6 +985,13 @@ function combatCues(
       continue
     }
     if (e.reaction?.hidden && !warning) continue
+    if (e.combat && !e.dead) {
+      const width = (e.guardian || giant(e.kind) ? 108 : 42) * px
+      c.fillStyle = '#1b1017'
+      c.fillRect(e.x - width / 2 - px, y - 28 * px, width + 2 * px, 7 * px)
+      c.fillStyle = '#ff6655'
+      c.fillRect(e.x - width / 2, y - 27 * px, (width * e.combat.hp) / e.combat.max, 5 * px)
+    }
     if (e.kind === 'mine' || e.kind === 'shot' || e.kind === 'vent') {
       c.save()
       c.strokeStyle = '#ff7256'
@@ -1164,7 +1198,7 @@ function combatCues(
       c.fill()
       c.restore()
       if (!e.guardian && !giant(e.kind) && (dist(e) < g.size * 430 || e.strikes || warning))
-        label(e.x, y - 8 * px, warning ? 'DODGE' : 'BOOST · ' + (e.strikes ?? 0) + '/3', hue)
+        label(e.x, y - 8 * px, warning ? 'DODGE' : 'BITE', hue)
     } else if ((stunned || danger) && !giant(e.kind) && !e.guardian)
       label(e.x, y - 20 * px, stunned ? 'STUNNED' : 'ESCAPE · S' + requiredSize(e), hue)
     else if (e.escape?.crossing && !e.escape.crossing.returnTrip)

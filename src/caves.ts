@@ -156,7 +156,18 @@ export function drawRoom(
   if (!grove && (art === 'den' || art === 'burrow' || art === 'geode')) {
     c.clip(outline(x, y))
   }
-  c.drawImage(roof, -110, top, 220, 84.65)
+  if (height > 1.55 && !damage) {
+    // Keep floor props and roof silhouettes proportional. Only extend the dark rock between them.
+    const cap = 1.35 / height
+    const ceiling = 26 * cap,
+      base = 24 * cap
+    const slice = (a: number, b: number, y: number, h: number) =>
+      c.drawImage(roof, 0, roof.height * a, roof.width, roof.height * (b - a), -110, y, 220, h)
+    slice(0, 26 / 84.65, top, ceiling + 0.1)
+    slice(26 / 84.65, 38 / 84.65, top + ceiling, -top - ceiling - base + 0.1)
+    slice(38 / 84.65, 62 / 84.65, -base, base + 0.1)
+    slice(62 / 84.65, 1, 0, 22.65)
+  } else c.drawImage(roof, -110, top, 220, 84.65)
   c.restore()
   function glow(x: number, y: number, r: number, col: string) {
     const gr = c.createRadialGradient(x, y, 0, x, y, r)

@@ -4,27 +4,49 @@ import type { Site } from './chambers.ts'
 import { galleryFloor, gallerySpan } from './frontier.ts'
 import { center } from './layout.ts'
 
-export function anchor(e: Entity) {
+export function anchor(e: Entity, g?: Game) {
   const span = gallerySpan(e)
+  if (['vault', 'spring', 'rig'].includes(e.chamber!.site ?? '')) {
+    const x = center(e)
+    const floor = galleryFloor(e) - (g?.world.damage.rise(e, x, g.time) ?? 0)
+    return { x, y: floor - Math.min(5, span * 0.08), span }
+  }
   return { x: center(e), y: galleryFloor(e) - span * e.chamber!.height * 0.17, span }
 }
 const hints: Record<Site, string> = {
   spring: 'Healing spring · Touch the cross',
   vein: 'Crystal seam · Boost to mine',
-  vault: 'Buried cache · Pulse or boost',
+  vault: 'Buried cache · Move close to collect',
   rig: 'Abandoned rig · Recover parts',
   fault: 'Loose ceiling · Move clear',
   brood: 'Brood nest · Boost to break',
-  warden: 'Vault Warden · Boost at the eye',
+  warden: 'Vault Warden · Bite the eye',
 }
 
 type Strike = { id: string; kind: Site; x: number; y: number; r: number; until: number; duration: number }
+function clearPath(g: Game, x: number, y: number) {
+  const dx = x - g.m.x,
+    dy = y - g.m.y
+  const length = Math.hypot(dx, dy),
+    n = Math.ceil(length / 3)
+  for (let i = 1; i <= n; i++) {
+    const a = g.m.x + (dx * i) / n,
+      b = g.m.y + (dy * i) / n
+    if (
+      (length * i) / n > 15 * g.size &&
+      (g.world.caveFloor(a, b, 0) === undefined || g.world.blocked(a, b, false, g.drill))
+    )
+      return false
+  }
+  return true
+}
 export class Discoveries {
   spent = new Set<string>()
   hits = new Map<string, number>()
   strike?: Strike
   hint = ''
-  private latched = ''
+  wardenHealth?: number
+  private nextBite = 0
   private next = 0
   private pulseUntil = 0
 
@@ -32,9 +54,9 @@ export class Discoveries {
     for (const e of g.world.rooms) {
       const plan = e.chamber!
       if (!plan.site || this.spent.has(plan.id)) continue
-      const { x, y } = anchor(e)
+      const { x, y } = anchor(e, g)
       if (!g.canReach(y) || Math.hypot(x - g.m.x, y - g.m.y) > radius) continue
-      if (plan.site === 'vault') this.collect(g, e)
+      if (plan.site === 'vault' && clearPath(g, x, y)) this.collect(g, e)
       if (this.strike?.id === plan.id) {
         this.strike = undefined
         this.pulseUntil = g.time + 2.2
@@ -45,7 +67,7 @@ export class Discoveries {
 
   private collect(g: Game, e: Entity) {
     const { id, site } = e.chamber!
-    const { x, y } = anchor(e)
+    const { x, y } = anchor(e, g)
     this.spent.add(id)
     if (this.strike?.id === id) this.strike = undefined
     this.hint = ''
@@ -84,6 +106,7 @@ export class Discoveries {
 
   step(g: Game) {
     const { m, time } = g
+    this.wardenHealth = undefined
     this.hint = ''
     if (this.strike && time >= this.strike.until) {
       const s = this.strike
@@ -95,39 +118,52 @@ export class Discoveries {
       if (s.kind === 'fault') this.spent.add(s.id)
       this.next = time + 1.6
     }
-    let touching = '',
-      nearest = Infinity
+    let nearest = Infinity
     for (const e of g.world.rooms) {
       const { id, site, height } = e.chamber!
       if (!site || this.spent.has(id) || Math.abs(center(e) - m.x) > 225) continue
-      const { x, y, span } = anchor(e)
-      if (span < 26 || !g.canReach(y) || (site === 'spring' && g.health === g.maxHealth)) continue
+      const { x, y, span } = anchor(e, g)
+      if (
+        span < (site === 'vault' || site === 'spring' || site === 'rig' ? 8 : 26) ||
+        !g.canReach(y) ||
+        (site === 'spring' && g.health === g.maxHealth)
+      )
+        continue
       const d = Math.hypot(x - m.x, y - m.y)
+      const pickup = site === 'spring' || site === 'vault' || site === 'rig'
+      if (pickup) {
+        const feet = m.y + 15 * g.size
+        const floor = y + Math.min(5, span * 0.08)
+        if (
+          Math.abs(x - m.x) < Math.min(span * 0.65, 14 + g.stats.pickup + 15 * g.size) &&
+          m.y <= floor &&
+          feet >= floor - 14 &&
+          clearPath(g, x, y)
+        )
+          this.collect(g, e)
+        continue
+      }
       if (d > span * 1.12 || Math.abs(y - m.y) > span * height * 0.43) continue
       const hits = this.hits.get(id) ?? 0
+      if (site === 'warden') this.wardenHealth = 180 - hits
       if (d < nearest) {
         nearest = d
-        this.hint = hints[site] + (site === 'warden' ? ' ' + hits + '/3' : '')
+        this.hint = hints[site] + (site === 'warden' ? ' · ' + (180 - hits) + ' HP' : '')
       }
       if (d < Math.max(6, span * 0.12) + 15 * g.size) {
-        if (site === 'spring' || site === 'rig') {
+        if (site === 'warden' && time >= this.nextBite) {
+          this.nextBite = time + 0.4
+          const damage = hits + g.bitePower(d < 15 * g.size + span * 0.07)
+          g.burst(x, y, '#ffca53')
+          if (damage >= 180) {
+            this.hits.delete(id)
+            this.collect(g, e)
+            continue
+          }
+          this.hits.set(id, damage)
+        } else if (site !== 'warden' && site !== 'fault' && m.boosting) {
           this.collect(g, e)
           continue
-        }
-        if (site !== 'fault' && (m.boosting || id === this.latched)) {
-          touching = id
-          if (id !== this.latched) {
-            if (site !== 'warden' || hits === 2) {
-              this.collect(g, e)
-              continue
-            }
-            this.hits.set(id, hits + 1)
-            g.drive.strike(1.25, m.angle)
-            g.burst(x, y, '#ffca53')
-            g.msg('Warden hit · ' + (hits + 1) + '/3')
-            this.next = time + 0.45
-            if (this.strike?.id === id) this.strike = undefined
-          }
         }
       }
       if (
@@ -152,7 +188,7 @@ export class Discoveries {
         // Crack the roof first. The central rocks reach the floor at impact.
         g.world.damage.impact([e], x, galleryFloor(e) - 0.44 * span * height, span * 0.22, time + 0.57)
       }
-      const duration = site === 'warden' ? 1.35 - hits * 0.17 : 1.15
+      const duration = site === 'warden' ? 1.35 - Math.floor(hits / 60) * 0.17 : 1.15
       // The Warden predicts the current heading once, then commits.
       const aim = site === 'warden'
       const lead = Math.min(0.48, (span * 0.55) / Math.max(1, m.speed))
@@ -166,11 +202,10 @@ export class Discoveries {
         until: time + duration,
       }
     }
-    this.latched = touching
     if (this.strike)
       this.hint =
         this.strike.kind === 'warden'
-          ? 'Warden · Dodge or hit the eye!'
+          ? 'Warden · Dodge the blast!'
           : this.strike.kind === 'brood'
             ? 'Nest bite · Dodge or boost!'
             : 'Cave-in · Leave the circle!'

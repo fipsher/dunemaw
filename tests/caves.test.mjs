@@ -146,7 +146,7 @@ test('a seam needs boost, a buried cache responds to Pulse and a rig repairs an 
   assert.equal(c.energy, 40)
 })
 
-test('the Vault Warden locks a dodgeable target and drops loot only on the third distinct hit', () => {
+test('the Vault Warden locks a dodgeable target and drops loot once after repeated normal bites', () => {
   const { g, e, p } = visit('warden')
   const before = save.crates.length
   g.discoveries.step(g)
@@ -156,19 +156,15 @@ test('the Vault Warden locks a dodgeable target and drops loot only on the third
   g.time = hit.until
   g.discoveries.step(g)
   assert.equal(g.health, 3)
-  for (let i = 1; i <= 3; i++) {
-    g.m.teleport(p.x, p.y)
-    g.m.boosting = true
-    for (let n = 0; n < 10; n++) g.discoveries.step(g)
-    assert.equal(g.gems, i < 3 ? 0 : 6)
-    g.m.boosting = false
+  g.m.teleport(p.x, p.y)
+  for (let i = 0; i < 20 && !g.discoveries.spent.has(e.chamber.id); i++) {
+    g.time += 0.41
     g.discoveries.step(g)
-    g.m.boosting = true
+    const hp = g.discoveries.hits.get(e.chamber.id)
     g.discoveries.step(g)
-    assert.equal(g.gems, i < 3 ? 0 : 6)
-    g.m.teleport(p.x + p.span + 50, p.y)
-    g.discoveries.step(g)
+    assert.equal(g.discoveries.hits.get(e.chamber.id), hp)
   }
+  assert.equal(g.gems, 6)
   assert.ok(g.discoveries.spent.has(e.chamber.id))
   assert.equal(save.crates.length, before + 1)
 })
@@ -188,4 +184,40 @@ test('a cave-in breaks real roof sections and a nest strike can be interrupted',
   b.m.boosting = true
   b.discoveries.step(b)
   assert.equal(b.gems, 2)
+})
+test('fitted opening rooms vary in both dimensions and a floor pass reaches healing and treasure', () => {
+  let pickups = 0
+  const heights = [],
+    widths = []
+  for (let seed = 1; seed <= 20; seed++) {
+    const g = new Game(seed)
+    for (const [row, size] of [
+      [0, 0.12],
+      [2, 0.25],
+      [6, 0.56],
+      [14, 1.28],
+    ]) {
+      g.bodyScale = size
+      g.world.step(0, 400, row * 720 + 360, 0, 0)
+      for (const e of g.world.rooms) {
+        if (center(e) < 0 || center(e) >= 800 || Math.floor(galleryFloor(e) / 720) !== row) continue
+        if (row === 0) {
+          heights.push(gallerySpan(e) * e.chamber.height)
+          widths.push(gallerySpan(e))
+        }
+        if (!['spring', 'vault'].includes(e.chamber.site)) continue
+        g.layerIndex = layerAt(galleryFloor(e))
+        g.health = 1
+        g.m.teleport(center(e), galleryFloor(e) - 15 * g.size)
+        g.discoveries.step(g)
+        assert.ok(g.discoveries.spent.has(e.chamber.id), e.chamber.id)
+        pickups++
+      }
+    }
+  }
+  for (const values of [heights, widths]) {
+    values.sort((a, b) => a - b)
+    assert.ok(values[Math.floor(values.length * 0.9)] > 2 * values[Math.floor(values.length * 0.1)])
+  }
+  assert.ok(pickups > 60)
 })

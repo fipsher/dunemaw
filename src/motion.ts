@@ -37,6 +37,7 @@ export class Motion {
   landed = false
   collided = false
   boosting = false
+  exhausted = false
   cooldown = 0
   camera = { x: 0, y: 0, zoom: 1 }
   points: Point[] = [{ x: 0, y: 40 }]
@@ -60,6 +61,7 @@ export class Motion {
     this.support = undefined
     this.landed = false
     this.collided = false
+    this.exhausted = false
     this.boosting = false
     this.path = [{ x, y }]
     this.body.reset()
@@ -75,20 +77,15 @@ export class Motion {
     this.support = undefined
     this.landed = false
     this.collided = false
+    // Limit repeated launch impulses independently of held thrust.
     this.cooldown = Math.max(0, this.cooldown - dt)
-    this.recovery = Math.max(0, this.recovery - dt)
-    if (opts.free) {
-      this.thrust = this.cooldown = 0
-    } else if (input.boost && this.cooldown <= 0 && this.thrust <= 0 && opts.energy > 0) {
-      this.thrust = 0.7
-    }
-    const ignition = !this.boosting && (opts.free || this.thrust > 0)
-    this.boosting = opts.free || this.thrust > 0
-    if (this.thrust > 0 && (this.thrust -= dt) <= 1e-8) {
-      this.thrust = 0
-      this.cooldown = 3 * (opts.cooling ?? 1)
-    }
-
+    if (!input.boost) this.exhausted = false
+    const manual = input.boost && !this.exhausted && opts.energy >= (this.boosting ? 0.000001 : 10)
+    const active = opts.free || this.thrust > 1e-8 || manual
+    const ignition = !this.boosting && active && !this.cooldown
+    if (ignition) this.cooldown = 0.7
+    this.boosting = active
+    this.thrust = Math.max(0, this.thrust - dt)
     const stick = Math.min(1, Math.hypot(input.x, input.y))
     const steering = stick > 0.08 && !this.recovery
     const heading = steering ? Math.atan2(input.y, input.x) : this.angle

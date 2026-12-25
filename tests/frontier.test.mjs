@@ -38,7 +38,7 @@ test('tiny prey vanish at goat size and cannot feed blasts, bites or the magnet'
     assert.ok(!g.world.entities.some((e) => tiny(e.kind)))
   }
 })
-test('giants warn before crossing, ignore blasts, and require three separate matching stage boosted hits', () => {
+test('giants warn before crossing, ignore blasts, and take repeated core damage at matching stage', () => {
   for (const y of [4500, 5800]) {
     const g = new Game(9)
     g.world.step(0, 0, 1100, 10, 0)
@@ -63,12 +63,14 @@ test('giants warn before crossing, ignore blasts, and require three separate mat
     g.titanContact(t, 30)
     assert.equal(t.hp, 3)
     g.m.boosting = true
-    for (let i = 0; i < 3; i++) {
+    for (let i = 0; i < 40 && !t.dead; i++) {
       g.time = 12 + i * 2
       g.world.step(0, t.x, y, g.time, 0)
+      g.m.boosting = false
       g.titanContact(t, 30)
+      const remaining = t.combat.hp
       g.titanContact(t, 30)
-      assert.equal(t.hp, 2 - i)
+      assert.equal(t.combat.hp, remaining)
     }
     assert.equal(g.kills, 1)
     assert.ok(t.dead)

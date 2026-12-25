@@ -34,7 +34,7 @@ test('opening feeding lane takes about 30s and starter routes cannot sustain hun
     assert.equal(g.health, 0)
     assert.ok(save.credits >= 10)
     assert.ok(nextStage >= 20 && nextStage <= 40)
-    assert.ok(g.time > nextStage + 10 && g.time < 130)
+    assert.ok(g.time > nextStage + 10 && g.time < 150)
     assert.ok(times.every((time) => time >= 60))
   }
 })

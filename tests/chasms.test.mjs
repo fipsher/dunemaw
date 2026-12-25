@@ -30,7 +30,7 @@ test('the same approach drops past the far shelf without a timed midair Boost', 
   assert.deepEqual(fall.landings, [16720])
   assert.deepEqual(jump.landings, [16720, 16875])
   assert.ok(fall.g.m.y > 17200)
-  assert.ok(jump.g.m.cooldown > 0)
+  assert.ok(!jump.g.m.boosting && jump.g.energy < jump.g.stats.energy)
   const w = jump.g.world
   const climbers = w.entities.filter((e) => e.cliff)
   assert.ok(climbers.length >= 4)

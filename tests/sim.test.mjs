@@ -93,14 +93,14 @@ test('joystick turns through a full reversal, coasts and keeps the spine connect
   }
 })
 
-test('boost launches higher than a normal breach and cannot restart on cooldown or empty fuel', () => {
+test('boost launches higher than a normal breach and stays active while held with fuel', () => {
   const dive = (boost) => {
     const m = new Motion()
     m.y = 100
     m.angle = -Math.PI / 2
     let min = m.y
     for (let i = 0; i < 300; i++) {
-      drive(m, 1, { boost: boost && i === 0 })
+      drive(m, 1, { boost: boost && i < 84 })
       min = Math.min(min, m.y)
     }
     assert.ok(m.y > 0)
@@ -111,8 +111,10 @@ test('boost launches higher than a normal breach and cannot restart on cooldown 
   drive(m, 1, { boost: true }, open, { energy: 0 })
   assert.equal(m.boosting, false)
   drive(m, 90, { boost: true })
+  assert.equal(m.boosting, true)
+  drive(m, 1)
   assert.equal(m.boosting, false)
-  assert.ok(m.cooldown > 0)
+  assert.equal(m.cooldown, 0)
   drive(m, 370)
   drive(m, 1, { boost: true })
   assert.equal(m.boosting, true)
@@ -247,7 +249,7 @@ test('food, nine-bite frenzy, post-hit immunity and persistent crystal credits',
   g.mass = stageFor(6).mass
   g.energy = 0
   for (let i = 0; i < 9; i++) g.consume(target('goat', 'g' + i))
-  assert.equal(g.energy, 27)
+  assert.ok(Math.abs(g.energy - 16.2) < 1e-6)
   assert.equal(g.frenzy, 5)
   g.damage(1)
   assert.equal(g.health, 2)

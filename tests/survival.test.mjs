@@ -60,7 +60,7 @@ test('automatic recharge never triggers Cold Fusion, even at capacity', () => {
   g.energy = 0
   g.maxArmor = 1
   tick(g, 1)
-  near(g.energy, 6)
+  near(g.energy, 5)
   tick(g, 20)
   near(g.energy, 100)
   near(g.repairScrap, 0)
@@ -72,7 +72,7 @@ test('boost costs energy independently of hunger, efficient engines spend less',
     save.builds[0].ranks.E1 = rank
     const g = arena()
     tick(g, 0.5, true)
-    near(g.energy, 100 - 15 * (1 - rank * 0.05))
+    near(g.energy, 100 - 17 * (1 - rank * 0.05))
     near(g.hunger, 100 - 0.75)
   }
 })
@@ -84,7 +84,7 @@ test('feeding replenishes both hunger and energy', () => {
   const target = { x: 0, y: 40, r: 9, tier: 1, hp: 1, dead: false }
   g.consume({ ...target, kind: 'goat', id: 'goat' })
   near(g.hunger, 30)
-  near(g.energy, 23)
+  near(g.energy, 21.8)
 })
 test('a deep checkpoint can sustain an active hunt without automatic pressure death', () => {
   save.station = 8
@@ -124,10 +124,27 @@ test('existing efficiency gear and talent ranks remain effective after loading a
     assert.ok(g.stats.efficiency > 5 / 105)
     near(g.hunger, 100)
     tick(g, 0.5, true)
-    near(g.energy, g.stats.energy - 15 * 0.75 * (1 - g.stats.efficiency))
+    near(g.energy, g.stats.energy - 17 * 0.75 * (1 - g.stats.efficiency))
     near(g.hunger, 99.25)
   } finally {
     if (snapshot) Object.defineProperty(globalThis, 'localStorage', snapshot)
     else delete globalThis.localStorage
   }
+})
+test('held thrust depletes a starter tank in three seconds and requires release after exhaustion', () => {
+  const g = arena()
+  tick(g, 2.9, true)
+  assert.ok(g.m.boosting && g.energy > 0 && g.energy < 2)
+  tick(g, 0.1, true)
+  assert.equal(g.energy, 0)
+  assert.ok(!g.m.boosting && g.m.exhausted)
+  tick(g, 1, true)
+  assert.equal(g.energy, 0)
+  tick(g, 3, true)
+  assert.ok(g.energy >= 10 && !g.m.boosting)
+  tick(g, 0.05)
+  tick(g, 0.1, true)
+  assert.ok(g.m.boosting)
+  tick(g, 0.01)
+  assert.ok(!g.m.boosting)
 })

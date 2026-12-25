@@ -11,7 +11,15 @@ export function huntTarget(g: Game, previous?: Entity) {
   let best: Entity | undefined,
     score = Infinity
   for (const e of g.world.entities) {
-    if (e.dead || e.boss || giant(e.kind) || !isOrganic(e) || !visibleAt(e, rank) || !g.canReach(e.y))
+    if (
+      e.dead ||
+      e.hunter ||
+      e.boss ||
+      giant(e.kind) ||
+      !isOrganic(e) ||
+      !visibleAt(e, rank) ||
+      !g.canReach(e.y)
+    )
       continue
     const gap = rank - requiredSize(e)
     if (gap < 0 || gap > 1 || (gap && g.hunger >= 25)) continue

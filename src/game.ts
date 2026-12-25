@@ -1,3 +1,4 @@
+import { DigTracks } from './tracks.ts'
 import { Discoveries } from './discoveries.ts'
 import { Materials } from './materials.ts'
 import { lavaStep } from './volcano.ts'
@@ -158,6 +159,7 @@ export class Game {
   charge = 0
   particles: Particle[] = []
   readonly materials = new Materials()
+  tracks = new DigTracks()
   trails = new Map<number, Float32Array[]>()
   private lastX = 0
   private lastY = 40
@@ -169,7 +171,7 @@ export class Game {
   private damageByTarget = new WeakMap<Entity, number>()
   private attackClock = new WeakMap<Entity, number>()
   private oldTunnels = new Map<string, number>()
-  private inTunnel = false
+  inTunnel = false
   private jumpHeight = 0
   private dive = 0
   private diveFuel = 0
@@ -184,6 +186,8 @@ export class Game {
   private resistUntil = 0
   private usedReserve = false
   private usedFailsafe = false
+  private rechargeAt = 0
+  private boostCredit = 0
   private boostExtra = 0
   private stackUntil = 0
   private blood = 0
@@ -543,14 +547,13 @@ export class Game {
   }
   private resetCD(factor: number) {
     for (const key of Object.keys(this.cooldowns)) if (key !== this.ultimate) this.cooldowns[key] *= factor
-    this.m.cooldown *= factor
   }
   private killBuffs() {
     this.blood = Math.min(5, this.blood + 1)
     this.stackUntil = this.time + 4
     if (this.m.boosting) {
       const extension = Math.min(3 - this.boostExtra, this.t('D7') * 0.09)
-      this.m.extendBoost(extension)
+      this.boostCredit += extension
       this.boostExtra += extension
       const refund = this.spentBoost * 0.1 * this.t('E6')
       this.fuel(refund)
@@ -572,8 +575,12 @@ export class Game {
   consume(o: Entity, generation = 0) {
     if (o.dead || !visibleAt(o, this.rank) || (o.guardian && this.territories[o.guardian].defeated)) return
     const mode = encounter(o, this.rank)
-    if (mode === 'escape' || (mode === 'duel' && (generation || (o.strikes ?? 0) < 3))) return
-    if (armored(o) && (o.guard ?? 0) <= this.time) {
+    if (
+      mode === 'escape' ||
+      ((mode === 'duel' || o.guardian || giant(o.kind) || o.hunter) && o.combat?.hp !== 0)
+    )
+      return
+    if (!o.combat && armored(o) && (o.guard ?? 0) <= this.time) {
       this.world.stripArmor(o)
       fracture(this, o, true)
       this.drive.strike(0.65, this.m.angle)
@@ -597,6 +604,7 @@ export class Game {
       this.msg('Event complete  +4 ◆')
     }
     if (o.kind === 'rock') {
+      this.predators.disturb(0.65)
       this.materials.fracture(o, this.time, this.m.angle, this.m.speed)
       if (!generation && distance(o, this.m) <= o.r + 12) {
         const carry = this.m.boosting ? 0.83 : 0.55
@@ -654,7 +662,7 @@ export class Game {
       this.territories[layerAt(o.y)].disturb(big ? 9 : 4)
     }
     if (isRemedy(o) && requiredSize(o) <= this.rank) this.heal()
-    if (o === this.predators.actor) {
+    if (this.predators.pack.some((h) => h.actor === o)) {
       const before = this.armor
       this.repair(100)
       this.msg(this.armor > before ? 'Hunter eaten · Plate repaired' : 'Hunter eaten')
@@ -796,6 +804,7 @@ export class Game {
       return
     }
     this.energy -= 10
+    this.rechargeAt = this.time + 1.5
     this.cooldowns[id] = this.skillDuration(id)
     this.msg(abilities[id])
     if (id === 'pulse') {
@@ -843,6 +852,10 @@ export class Game {
           !this.on('X18')
         )
           continue
+        if (pulse && o.hunter) {
+          this.repel(o)
+          continue
+        }
         if (pulse && o.counter && (o.windupUntil ?? 0) > this.time) {
           this.repel(o)
           continue
@@ -900,28 +913,52 @@ export class Game {
     this.burst(o.x, o.y, '#8bdceb', 8)
     this.msg('Stunned · Escape!')
   }
-  private strikePoint(o: Entity, reach: number) {
+  bitePower(core: boolean) {
+    const base = this.m.boosting ? (core ? 40 : 25) : core ? 15 : 10
+    return Math.max(1, Math.round((base * this.power()) / (this.m.boosting ? 16 : 10)))
+  }
+  private strikePoint(o: Entity, reach: number, coreOnly = false) {
     const p = weakPoint(o)
-    if (!this.m.boosting || distance(p, this.m) > p.r + reach) return false
-    this.attackClock.set(o, this.time + 1)
-    this.drive.strike(1.25, this.m.angle)
-    this.burst(p.x, p.y, '#ffb34e', 12)
-    o.strikes = (o.strikes ?? 0) + 1
-    if (encounter(o, this.rank) === 'duel') {
-      if (o.strikes < 3) {
-        if (o.guardian) this.territories[o.guardian].interrupt(o, this.time)
-        else {
-          o.counter = { ...weakPoint(o), r: Math.max(16, o.r * 1.6) }
-          o.windupUntil = this.time + 0.65
-        }
-        this.msg('Weak point ' + o.strikes + '/3 · Dodge!')
-        return true
-      }
+    const core = distance(p, this.m) <= p.r + reach
+    if (coreOnly && !core) return false
+    const gap = requiredSize(o) - this.rank
+    const max = giant(o.kind)
+      ? 400
+      : o.guardian
+        ? 300
+        : o.boss
+          ? 150
+          : gap < 0
+            ? 30
+            : gap === 0
+              ? 50
+              : 80 + 5 * (o.form ?? 0)
+    const bar = (o.combat ??= { hp: max, max })
+    this.attackClock.set(o, this.time + 0.4)
+    const guarded =
+      (o.kind === 'bug' && Math.sign(this.m.x - o.x) === Math.sign(o.vx ?? 0)) ||
+      (o.kind === 'crab' && (o.reaction?.mode === 'brace' || o.reaction?.mode === 'guard'))
+    const damage = Math.max(1, Math.round(this.bitePower(core) * (guarded ? 0.35 : 1)))
+    bar.hp = Math.max(0, bar.hp - damage)
+    o.strikes = Math.floor(3 * (1 - bar.hp / bar.max) + 1e-8)
+    this.burst(this.m.x, this.m.y, core ? '#ffb34e' : '#ffe6b4', 5)
+    this.popups.push({ x: o.x, y: o.y, msg: '−' + damage, life: 0.42 })
+    if (!bar.hp) {
       o.hp = 1
+      this.consume(o)
+      return true
     }
-    const direction = o.vx
-    this.consume(o)
-    if (giant(o.kind)) o.vx = direction
+    if (
+      !o.guardian &&
+      !o.hunter &&
+      !giant(o.kind) &&
+      !o.chargeLane &&
+      !o.windupUntil &&
+      o !== this.predators.actor
+    ) {
+      o.counter = { ...p, r: Math.max(6, o.r * 1.6) }
+      o.windupUntil = this.time + 0.85
+    }
     return true
   }
   private hit(o: Entity, power: number, gen = 0) {
@@ -946,7 +983,7 @@ export class Game {
     if (!gen && (o.chargeLane || (o.guardian && o.windupUntil && (o.vx || o.vy)))) {
       const start = o.chargeLane?.start ?? o.windupUntil!
       if (this.time < start || (o.stunnedUntil ?? 0) > this.time) return
-      if (mode !== 'escape' && this.strikePoint(o, Math.min(o.r * 0.35, 10 * this.size))) return
+      if (mode !== 'escape' && this.strikePoint(o, Math.min(o.r * 0.35, 10 * this.size), true)) return
       this.damage(1, 'charge')
       this.attackClock.set(o, start + 0.85)
       return
@@ -960,41 +997,19 @@ export class Game {
       return
     }
     if (giant(o.kind)) return
-    if (o === this.predators.actor && mode === 'duel') {
+    if (mode === 'duel' || o.guardian || o.hunter) {
       if (gen) {
-        this.repel(o)
+        if (o.hunter) this.repel(o)
         return
       }
-      if (this.predators.phase === 'lunge' && distance(this.m, o) < o.r + 21 * this.size) {
-        this.predators.contact()
-        if (!this.strikePoint(o, Math.min(o.r * 0.35, 10 * this.size))) this.damage(1, 'ambush')
-        return
+      const reach = Math.min(o.r * 0.35, 10 * this.size)
+      const hunter = this.predators.pack.find((h) => h.actor === o)
+      if (hunter?.phase === 'lunge') {
+        hunter.contact()
+        if (!this.m.boosting || distance(weakPoint(o), this.m) > weakPoint(o).r + reach)
+          this.damage(1, 'ambush')
       }
-      if (!this.m.boosting) return
-    }
-    if (mode === 'duel' || o.guardian) {
-      if (gen || (o.stunnedUntil ?? 0) > this.time) return
-      if (!this.strikePoint(o, Math.min(o.r * 0.35, 10 * this.size))) {
-        // Allow a clean approach through the outer shell to the marked point.
-        const p = weakPoint(o)
-        const dx = p.x - this.m.x,
-          dy = p.y - this.m.y
-        if (
-          this.m.boosting &&
-          dx * this.m.vx + dy * this.m.vy > 0 &&
-          Math.abs(dx * this.m.vy - dy * this.m.vx) <
-            (p.r + Math.min(o.r * 0.35, 10 * this.size)) * this.m.speed
-        )
-          return
-        if (o.guardian) {
-          if (!o.windupUntil && this.damage(1, 'counter')) this.msg('Boost into the weak point')
-        } else if (!o.windupUntil && o !== this.predators.actor) {
-          // A glancing pass provokes a locked circle, not instant contact damage.
-          o.counter = { ...weakPoint(o), r: Math.max(6, o.r * 1.6) }
-          o.windupUntil = this.time + 0.85
-          this.attackClock.set(o, this.time + 1.6)
-        }
-      }
+      this.strikePoint(o, reach)
       return
     }
     if (!gen && (o.kind === 'rock' || machines.has(o.kind))) {
@@ -1153,7 +1168,7 @@ export class Game {
           resistance *
           (this.on('X18') && old >= 0 ? 2 : 1),
         free: this.frenzy > 0 || this.on('D18'),
-        energy: this.energy >= 20 ? this.energy : 0,
+        energy: this.perfect > this.time ? Infinity : this.energy,
         deep: true,
         boostPower: this.stats.boost,
         accel: this.stats.accel,
@@ -1203,6 +1218,7 @@ export class Game {
     if (m.collided) this.drive.strike(beforeSpeed / 185, beforeAngle)
     this.drive.step(dt, m.speed, m.boosting || this.heat, m.y >= 0)
     if (!wasBoost && m.boosting) {
+      this.boostCredit = 0
       this.boostExtra = 0
       this.spentBoost = 0
     }
@@ -1334,24 +1350,33 @@ export class Game {
       this.hunger = Math.max(0, this.hunger - (this.rank === 1 ? 1.5 : 2.25) * dt)
     if (this.hunger === 0) this.wear((this.maxHealth + this.maxArmor) * 0.05 * dt, 'starvation')
     const overclock = this.on('E12')
-    const boost = m.boosting && !perfect && this.frenzy <= 0 && !this.on('D18')
+    const boost = m.boosting && !perfect && this.frenzy <= 0 && !this.on('D18') && !this.on('D12')
     const rate = Math.max(
-      0.25,
+      0.6,
       (1 - this.stats.efficiency) *
         (this.inTunnel ? 1 - 0.06 * this.t('X8') : 1) *
-        (m.y >= 1000 ? 1 - 0.1 * this.t('X14') : 1),
+        (m.y >= 1000 ? 1 - 0.1 * this.t('X14') : 1) *
+        (boost ? 1 - 0.05 * this.t('E1') : 1),
     )
-    const drain = boost ? 30 * (overclock ? 2 : 1) * (1 - 0.05 * this.t('E1')) : overclock && !perfect ? 6 : 0
-    const cost = Math.min(this.energy, dt * rate * drain)
+    const drain = boost ? 34 * (overclock ? 2 : 1) : overclock && !perfect ? 6 : 0
+    const saved = boost ? Math.min(this.boostCredit, dt) : 0
+    this.boostCredit -= saved
+    const cost = Math.min(this.energy, (dt - saved) * rate * drain)
     if (boost) this.spentBoost += cost
+    if (drain) this.rechargeAt = this.time + 1.5
     this.energy -= cost
+    if (boost && this.energy <= 1e-8) {
+      this.energy = 0
+      m.exhausted = true
+      m.boosting = false
+    }
     if (this.energy === 0 && this.t('E7') && !this.usedReserve) {
       this.fuel(0.35 * this.stats.energy)
       this.usedReserve = true
       this.msg('Emergency reserve')
-    } else if (!drain) {
+    } else if (!drain && (perfect || this.time >= this.rechargeAt)) {
       // Passive recharge cannot trigger Cold Fusion's excess fuel repair.
-      this.energy = Math.min(this.stats.energy, this.energy + dt * (perfect ? 12 : 6))
+      this.energy = Math.min(this.stats.energy, this.energy + dt * (perfect ? 10 : 5))
     }
     const pressure = Math.max(0, this.layerIndex - Math.max(1, this.startLayer))
     if (pressure && !perfect && !this.on('X18'))
@@ -1385,14 +1410,10 @@ export class Game {
       if (shell) this.hit(o, 0)
       return
     }
-    if (this.strikePoint(o, reach)) return
-    if (m.boosting) {
-      const dx = a.x - m.x,
-        dy = a.y - m.y
-      if (dx * m.vx + dy * m.vy > 0 && Math.abs(dx * m.vy - dy * m.vx) < (reach + 29) * m.speed) return
-    }
-    if (shell && this.damage(1, 'titan')) {
-      this.msg('Boost into the core')
+    const core = distance(a, m) <= reach + 29
+    if (shell || core) {
+      if (!core) this.damage(1, 'titan')
+      this.strikePoint(o, reach)
     }
   }
   private contacts(dt: number) {
@@ -1466,6 +1487,10 @@ export class Game {
               tiny(o.kind) ? (this.micro ? 2 : this.rank === 3 ? 5.5 : 4) : 0,
             )
       const magnet = this.stats.pickup + 35 * this.mods[3] + 5 * this.t('E10')
+      if (o.kind === 'cache' && dist < hit + magnet && this.world.caveFloor(o.x, o.y, 0) !== undefined) {
+        this.consume(o)
+        continue
+      }
       if (o.kind === 'crystal') {
         // Extract in place. Magnetic upgrades extend reach without sliding the rock.
         if (dist < hit + magnet + range) this.consume(o)
@@ -1473,6 +1498,7 @@ export class Game {
       }
       if (
         !o.cliff &&
+        !o.hunter &&
         this.rank >= requiredSize(o) &&
         (pickup || isOrganic(o) || (this.pull > this.time && machines.has(o.kind) && !o.boss)) &&
         dist < hit + (pickup ? magnet : 0) + range
@@ -1517,7 +1543,13 @@ export class Game {
         this.world.hurt(o)
         continue
       }
-      if (o.kind === 'mole' && !o.guardian && encounter(o, this.rank) === 'hunt' && !m.boosting) {
+      if (
+        o.kind === 'mole' &&
+        !o.hunter &&
+        !o.guardian &&
+        encounter(o, this.rank) === 'hunt' &&
+        !m.boosting
+      ) {
         this.damage(1, 'mole')
         continue
       }
@@ -1621,6 +1653,7 @@ export class Game {
       this.tremor = undefined
       this.nextTremor = this.time + 7
     } else this.faults()
+    this.tracks.step(this)
     this.survival(dt)
     advanceSeams(this)
     this.contacts(dt)

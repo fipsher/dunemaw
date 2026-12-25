@@ -100,7 +100,7 @@ test('Steel Crusher changes machine thresholds and scrap fragments fire when a m
   advance(g, 1)
   assert.equal(truck.dead, true)
   assert.equal(g.shards.length, 6)
-  near(g.energy, 46 + meal(8, 8, true).energy + 6 / 120)
+  near(g.energy, 46 + meal(8, 8, true).energy + 5 / 120)
 })
 test('Shield has a separate cooldown and only repeated damage grants repair scrap', () => {
   const g = arena({ E11: 2, E5: 5, E2: 5 })
@@ -126,7 +126,7 @@ test('Emergency Reserve and Failsafe Protocol work once each, then death ends th
   near(g.energy, 35)
   g.energy = 0
   advance(g, 1)
-  near(g.energy, 6 / 120)
+  near(g.energy, 5 / 120)
   near(g.health, 3)
   g.energy = 80
   g.damage(3)
@@ -157,8 +157,8 @@ test('meal bonuses stack, coolant skips ultimates, excess energy converts to arm
   g.activate('X18')
   near(g.energy, 15)
   g.consume(target('cell', 0, 120))
-  near(g.energy, 15 + 3 * 1.75 * 1.5)
-  near(g.cooldowns.pulse, 9.25)
+  near(g.energy, 15 + 1.8 * 1.75 * 1.5)
+  near(g.cooldowns.pulse, 9.55)
   near(g.cooldowns.X18, 120)
   g.energy = 98
   g.maxArmor = 1

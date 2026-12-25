@@ -135,6 +135,7 @@ export class Ecology {
     e.escape = undefined
     e.refuge = undefined
     e.passage = undefined
+    e.combat = undefined
     e.guard = e.stunnedUntil = e.windupUntil = e.strikes = undefined
     e.r /= e.size ?? 1
     specialize(e, a.roll, a.stage)

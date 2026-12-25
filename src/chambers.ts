@@ -97,12 +97,31 @@ export function assignChambers(list: Entity[], seed: number) {
       const scene = options[h % options.length]
       penultimate = prev
       prev = scene
-      // Retain the launch valley's established burrows for family crossings.
-      const nursery = (y < 720 && col === 0) || e.starter || e.latePack
-      const height = nursery
+      // Reserve large rooms first in fitRooms. Colony lanes need room to scatter.
+      const bucket = shape % 100
+      const u = (mix(event) % 1000) / 1000
+      const protectedLane = e.starter || e.latePack || (col === 0 && y >= 268 && y < 520 && !!e.colony)
+      const factor =
+        bucket < 20
+          ? 0.5 + 0.25 * u
+          : bucket < 55
+            ? 0.9 + 0.3 * u
+            : bucket < 80
+              ? 1.5 + 0.5 * u
+              : bucket < 90
+                ? 2.5 + u
+                : 0.7 + 0.3 * u
+      const width = protectedLane
         ? 1
-        : [0.72, 1, 1.32, y > 1300 && k !== 6 && members.length === 1 ? 2.75 : 1.85, 1.08, 0.84][shape % 6]
-      const width = nursery || members.length >= 3 ? 1 : [1.32, 1, 0.89, 0.77, 1.45, 0.8][shape % 6]
+        : k === 6
+          ? Math.min(1.15, Math.max(0.85, factor))
+          : Math.max(members.length >= 3 ? 1 : 0, factor)
+      const height =
+        protectedLane || k === 6
+          ? 1
+          : bucket >= 90 && k !== 6
+            ? 2 + (2 * ((shape >>> 8) % 100)) / 100
+            : 0.78 + (0.5 * ((shape >>> 8) % 100)) / 100
       let site: Site | undefined
       if (!e.starter && !e.latePack && y > 195 && event % 100 < 32) {
         if (industrial) site = 'rig'

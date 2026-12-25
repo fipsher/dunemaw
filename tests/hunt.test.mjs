@@ -15,7 +15,8 @@ test('after cells, the first edible larva is visible and requires steering', () 
     assert.ok(meal.y > g.m.y + 8)
     for (let i = 0; i < 60 * 15; i++) g.step(1 / 60, { ...coast, x })
     assert.equal(g.rank, 2)
-    assert.ok(g.health < 3)
+    assert.equal(g.predators.actor, undefined)
+    assert.ok(g.hunger < 100)
   }
 })
 test('guidance ignores locked layers, machines, dead prey and hostile or outgrown targets', () => {

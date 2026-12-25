@@ -99,12 +99,6 @@ export class Territory {
       notify(phase === 1 ? 'Core exposed · Watch for shockwaves' : 'Last plate · Faster charges')
     }
     if ((e.stunnedUntil ?? 0) > time) return e
-    const trail = (e.burrow ??= [])
-    const last = trail.at(-1)
-    if (!last || Math.hypot(last.x - e.x, last.y - e.y) > 10) {
-      trail.push({ x: e.x, y: e.y })
-      if (trail.length > 24) trail.shift()
-    }
     const dx = m.x - e.x,
       dy = m.y - e.y,
       d = Math.max(1, Math.hypot(dx, dy))

@@ -16,8 +16,13 @@ export function discoveries(
   for (const e of g.world.rooms) {
     const { id, site } = e.chamber!
     if (!site || events.spent.has(id) || center(e) < left - 40 || center(e) > left + w + 40) continue
-    const { x, y, span } = anchor(e)
-    if (span < 26 || y < top - 40 || y > top + h + 40) continue
+    const { x, y, span } = anchor(e, g)
+    if (
+      span < (site === 'vault' || site === 'spring' || site === 'rig' ? 8 : 26) ||
+      y < top - 40 ||
+      y > top + h + 40
+    )
+      continue
     const boss = site === 'warden',
       danger = boss || site === 'brood' || site === 'fault'
     const color = danger ? '#ff7755' : site === 'spring' ? '#ff91b6' : site === 'vein' ? '#68ffff' : '#ffd36a'
@@ -88,10 +93,10 @@ export function discoveries(
       c.beginPath()
       c.arc(-3, -4, 1.9, 0, Math.PI * 2)
       c.fill()
-      for (let j = 0; j < 3; j++) {
-        c.fillStyle = j < (events.hits.get(id) ?? 0) ? '#493b44' : '#ffb44c'
-        c.fillRect(-10 + j * 7, -26, 6, 3)
-      }
+      c.fillStyle = '#160f17'
+      c.fillRect(-21, -29, 42, 6)
+      c.fillStyle = '#ff7556'
+      c.fillRect(-20, -28, 40 * (1 - (events.hits.get(id) ?? 0) / 180), 4)
     } else {
       c.arc(0, 0, 10, 0, Math.PI * 2)
       c.fill()

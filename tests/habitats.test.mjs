@@ -1,3 +1,4 @@
+import { DigTracks } from '../src/tracks.ts'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { World } from '../src/world.ts'
@@ -34,8 +35,13 @@ test('repeat crossings match the rock layer, travel through it and leave a bound
       w.step(0, 0, y, time, 0)
       const titan = w.titan
       assert.equal(titan.kind, layerAt(y) === 6 ? 'colossus' : 'centipede')
-      for (let i = 1; i <= 360; i++) w.step(1 / 60, 0, y, time + i / 60, 0)
-      assert.ok(titan.burrow.length > 5 && titan.burrow.length <= 19)
+      const tracks = new DigTracks()
+      for (let i = 1; i <= 360; i++) {
+        w.step(1 / 60, 0, y, time + i / 60, 0)
+        tracks.step({ world: w, time: time + i / 60, m: { x: 0, y } })
+      }
+      const marks = tracks.active.get(titan).marks
+      assert.ok(marks.length > 5 && marks.length <= 140 && marks[0].time >= time + 3)
       w.step(0, 0, 45, time + 7, 0)
       assert.equal(w.titan, undefined)
     }

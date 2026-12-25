@@ -36,7 +36,7 @@ test('unassisted growth crosses the 600m barrier and later drill gates', () => {
   for (let i = 0; i < 60; i++) g.step(dt, { x: 0, y: 1, boost: false })
   assert.ok(g.deep > 600)
 })
-test('one stage above requires three separate accurate strikes even with huge power', () => {
+test('one stage above takes timed bites and bonus core damage', () => {
   const g = new Game(42),
     e = target('goat')
   g.mass = stageFor(5).mass
@@ -44,18 +44,14 @@ test('one stage above requires three separate accurate strikes even with huge po
   g.hit(e, 1e9, 1)
   g.consume(e)
   assert.ok(!e.dead)
-  g.m.boosting = true
-  g.hit(e, 1e9)
-  assert.ok(!e.strikes)
-  for (let i = 1; i <= 3; i++) {
+  for (let i = 1; i <= 6; i++) {
     const p = weakPoint(e)
     g.time += 1.2
     g.m.teleport(p.x, p.y)
-    g.m.boosting = true
     g.hit(e, 0)
     g.hit(e, 0)
-    assert.equal(e.strikes, i)
-    assert.equal(e.dead, i === 3)
+    assert.equal(e.combat.hp, Math.max(0, 80 - 15 * i))
+    assert.equal(e.dead, i === 6)
   }
   assert.equal(g.kills, 1)
   const normal = new Game(1)

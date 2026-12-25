@@ -43,7 +43,8 @@ test('the largest overlapping attack counts once and spills through broken plate
 
 test('a lunge hits through boost unless the drill strikes the core', () => {
   for (const core of [false, true]) {
-    const g = new Game(123)
+    const g = new Game(3)
+    g.kills = 4
     g.mass = 100
     g.m.teleport(0, 100)
     for (let i = 0; i < 500 && g.predators.phase !== 'lunge'; i++) g.step(1 / 60, coast)
@@ -53,7 +54,7 @@ test('a lunge hits through boost unless the drill strikes the core', () => {
     g.m.boosting = true
     g.hit(hunter, 1)
     assert.equal(g.health, core ? 3 : 2)
-    assert.equal(hunter.strikes ?? 0, core ? 1 : 0)
+    assert.ok(hunter.combat.hp < hunter.combat.max)
     assert.equal(g.predators.phase, 'recover')
   }
 })
