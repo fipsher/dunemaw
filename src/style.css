@@ -1247,3 +1247,11 @@ button:focus-visible { outline:3px solid #85fff0;outline-offset:-5px }
     transform: scale(1);
   }
 }
+
+/* Separate movement stamina and skill energy without covering the depth row. */
+.hud .vitals{padding-block:3px}
+.hud .vitals label{height:13px}
+.hud .vitals .meterName{width:43px}
+.meter-boost{color:#74e7ff}
+.hud .round:not(.big) span{white-space:pre-line;font-size:11px;line-height:1.04;letter-spacing:0}
+.hud .round:not(.big) svg{width:33%;height:33%}

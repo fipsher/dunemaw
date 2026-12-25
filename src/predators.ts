@@ -124,12 +124,7 @@ class Hunter {
     }
     const e = this.actor
     const dist = Math.hypot(m.x - e.x, m.y - e.y)
-    this.teachPulse =
-      this.count === 1 &&
-      g.build.slots.includes('pulse') &&
-      !g.cooldowns.pulse &&
-      g.energy >= 10 &&
-      dist <= g.pulseRadius + e.r
+    this.teachPulse = this.count === 1 && g.pulseReady && dist <= g.pulseRadius + e.r
     if (dist > scale * 3.8) {
       this.clear()
       return

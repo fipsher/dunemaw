@@ -33,6 +33,7 @@ test('predator locks its lane before lunging and cannot track a sidestep', () =>
 test('pulse interrupts the lunge without eating a larger hunter', () => {
   const g = approach()
   const e = g.predators.actor
+  g.energy = g.skillCost('pulse')
   g.pulse()
   assert.ok(e.stunnedUntil > g.time)
   for (let i = 0; i < 100; i++) g.step(1 / 60, coast)
@@ -131,6 +132,7 @@ test('growth and an in-range Pulse can interrupt the second strike', () => {
   const e = h.predators.actor
   for (let i = 0; i < 80 && Math.hypot(e.x - h.m.x, e.y - h.m.y) > h.pulseRadius; i++) h.step(1 / 60, dive)
   assert.equal(h.predators.phase, 'lunge')
+  h.energy = h.skillCost('pulse')
   h.pulse()
   assert.ok(e.stunnedUntil > h.time)
   for (let i = 0; i < 30; i++) h.step(1 / 60, dive)

@@ -15,7 +15,7 @@ export const rigInfo = [
   'Balanced starting machine',
   '+12 shell rating',
   '+30% steering',
-  '6s Pulse cooldown',
+  'Pulse costs 20 energy',
   '+35% drilling',
   '+25% intake',
   '50% heat resistance',
@@ -33,7 +33,7 @@ export const locks = [
 ]
 export const parts = [
   ['Shell', '+3 shell rating', 'shield'],
-  ['Energy', '+3 boost & ability capacity', 'bolt'],
+  ['Energy', '+3 ability energy capacity', 'bolt'],
   ['Crushing power', '+0.5 power', 'gear'],
   ['Drilling power', '+0.5 power', 'tool'],
   ['Intake diameter', '+0.02 m', 'magnet'],
@@ -46,7 +46,7 @@ export const parts = [
   ['Worm XP', '+0.5% experience', 'blast'],
   ['Extraction', '+0.5% credits', 'tool'],
   ['Equipment luck', '+0.25% luck', 'gem'],
-  ['Cooling', '+0.5 cooling', 'gear'],
+  ['Recharge', '+0.5 energy recovery rating', 'gear'],
 ] as const
 function curve(level: number, anchors: number[][]) {
   for (let i = 1; i < anchors.length; i++) {
@@ -241,6 +241,7 @@ export function machineStats() {
     rating,
     health: 3 + Number(rating >= 24) + Number(rating >= 48),
     armor: Number(rating >= 3) + Number(rating >= 12) + Number(rating >= 36),
+    stamina: 50,
     energy: 100 + u[1] * 3 + gear.energy,
     crush: 10 + u[2] * 0.5 + gear.crush,
     drill: (10 + u[3] * 0.5 + gear.drill) * (rig === 4 ? 1.35 : 1),
@@ -254,6 +255,6 @@ export function machineStats() {
     xp: 1 + 0.005 * u[11],
     credits: 1 + 0.005 * u[12],
     luck: gear.luck + 0.0025 * u[13],
-    cooling: 1 - Math.min(0.6, diminish(u[14] * 0.5) + gear.cooldown),
+    energyRate: 1 + Math.min(0.6, diminish(u[14] * 0.5) + gear.cooldown),
   }
 }

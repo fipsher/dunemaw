@@ -33,7 +33,7 @@ export const cards = [
   ['Magnetic coils', '+35 m pickup range', 'magnet'],
   ['Fuel cells', '+30% energy from living prey', 'bolt'],
   ['Steel shell', 'Add and fill one plate (max 3)', 'shield'],
-  ['Recycler', 'Recover 8 energy per machine', 'tool'],
+  ['Recycler', 'Recover 2 energy per machine', 'tool'],
   ['Aftershock', '+40 m pulse radius', 'blast'],
   ['Ram', 'Double crushing power while cruising', 'shield'],
   ['Vortex', 'Pull in targets from 100 m away', 'magnet'],
@@ -44,7 +44,7 @@ export const cards = [
   ['Jaw pistons', '+40% crushing power', 'tool'],
   ['Detonator', 'Every fifth kill triggers a blast', 'blast'],
   ['Vacuum bomb', 'Exploding meals pull prey inward', 'magnet'],
-  ['Thermal loop', 'Recover 18 energy/s near vents', 'bolt'],
+  ['Thermal loop', 'Recover 1 energy/s near vents', 'bolt'],
   ['Afterburn', 'Boost leaves a trail of fire', 'boost'],
 ] as const
 export type Particle = {
@@ -106,7 +106,16 @@ export const abilities: Record<string, string> = {
   D18: 'Eater',
   X18: 'Breaker',
 }
-const cds: Record<string, number> = { pulse: 10, D12: 18, E12: 30, X7: 30, X10: 25, D18: 120, X18: 120 }
+const costs: Record<string, number> = {
+  pulse: 30,
+  D12: 35,
+  E12: 45,
+  X7: 35,
+  X10: 40,
+  D18: 90,
+  X18: 90,
+  rage: 75,
+}
 export class Game {
   m = new Motion()
   world: World
@@ -117,7 +126,8 @@ export class Game {
   build = save.builds[save.active]
   t = (id: string) => this.build.ranks[id] ?? 0
   time = 0
-  energy = this.stats.energy
+  energy = 0
+  stamina = this.stats.stamina
   hunger = 100
   tremor?: { x: number; y: number; r: number; until: number; angle: number; length: number; lead: number }
   private nextTremor = 0
@@ -156,7 +166,6 @@ export class Game {
   draft: number[] = []
   mods: number[] = cards.map(() => 0)
   nextDraft = 60
-  charge = 0
   particles: Particle[] = []
   readonly materials = new Materials()
   tracks = new DigTracks()
@@ -186,7 +195,7 @@ export class Game {
   private resistUntil = 0
   private usedReserve = false
   private usedFailsafe = false
-  private rechargeAt = 0
+  private staminaRechargeAt = 0
   private boostCredit = 0
   private boostExtra = 0
   private stackUntil = 0
@@ -222,7 +231,6 @@ export class Game {
   startLevel = save.level
   rewards: Item[] = []
   salvaged = 0
-  cooldowns: Record<string, number> = {}
   timer: Record<string, number> = {}
   drones: { x: number; y: number; returns: number }[] = []
   ring = { x: 0, y: 0, r: 0, t: 1 }
@@ -276,10 +284,7 @@ export class Game {
     }
     this.hunger = Math.min(100, this.hunger + reward.food * (o.latePack ? 1.5 : 1))
     if (!machine && reward.energy > 0) {
-      // Scale cooldown recovery with meal size so a swarm of tiny prey
-      // cannot refresh abilities faster than an equivalent large meal.
-      const coolant = this.t('E13')
-      if (coolant) this.resetCD(1 - 0.005 * coolant * reward.energy)
+      reward.energy *= 1 + 0.1 * this.t('E13')
       if (this.energy < this.stats.energy * 0.3) reward.energy *= 1 + 0.15 * this.t('E3')
       if (o.y > 100) reward.energy *= 1 + 0.1 * this.t('X5')
       reward.energy *= 1 + this.mods[4] * 0.3
@@ -463,8 +468,8 @@ export class Game {
       this.maxArmor = Math.min(3, this.maxArmor + 1)
       this.repair(100)
     }
-    if (i === 9) this.energy = this.stats.energy
-    if (i === 10) this.charge = 100
+    if (i === 9) this.stamina = this.stats.stamina
+    if (i === 10) this.fuel(10)
     this.msg(cards[i][0] + ' fitted')
   }
   burst(x: number, y: number, color: string, count = 12) {
@@ -545,9 +550,6 @@ export class Game {
     this.burst(this.m.x, this.m.y, '#ff4532')
     return true
   }
-  private resetCD(factor: number) {
-    for (const key of Object.keys(this.cooldowns)) if (key !== this.ultimate) this.cooldowns[key] *= factor
-  }
   private killBuffs() {
     this.blood = Math.min(5, this.blood + 1)
     this.stackUntil = this.time + 4
@@ -556,7 +558,7 @@ export class Game {
       this.boostCredit += extension
       this.boostExtra += extension
       const refund = this.spentBoost * 0.1 * this.t('E6')
-      this.fuel(refund)
+      this.stamina = Math.min(this.stats.stamina, this.stamina + refund)
       this.spentBoost -= refund
     }
     if (this.frenzy > 0 && this.t('D16'))
@@ -696,7 +698,7 @@ export class Game {
       reward,
     )
     if (big) {
-      this.fuel(this.mods[6] * 8 + this.t('E4') * 2)
+      this.fuel(this.mods[6] * 2 + this.t('E4') * 0.5)
       this.repair(this.gear.repair + (o.kind === 'tank' || o.kind === 'walker' ? 25 : 0))
       if (o.kind !== 'factory' && ++save.vehicles >= 100) save.blueprints |= 32
       if (
@@ -717,7 +719,6 @@ export class Game {
       }
     }
 
-    this.charge = Math.min(100, this.charge + reward * 1.6)
     this.shake = Math.max(this.shake, big ? 5 : 1.5)
     if (o.boss) {
       const unlocked = o.guardian && !(save.stations & (1 << o.guardian))
@@ -774,38 +775,40 @@ export class Game {
     this.combo = 0
     this.msg('Frenzy')
     if (this.t('E17') && this.time >= this.resetAt) {
-      this.resetCD(0)
+      this.fuel(5)
       this.resetAt = this.time + 20
     }
   }
   pulse(ultimate = false) {
-    if (ultimate) {
-      if (this.charge < 100) return
-      this.charge = 0
-      this.rage()
-      this.blast(175)
-    } else this.activate('pulse')
+    this.activate(ultimate ? 'rage' : 'pulse')
   }
-  skillDuration(id: string) {
-    return (id === 'pulse' && save.rig === 3 ? 6 : cds[id]) * (id === this.ultimate ? 1 : this.stats.cooling)
+  skillCost(id: string) {
+    return id === 'pulse' && save.rig === 3 ? 20 : costs[id]
+  }
+  get pulseReady() {
+    return this.build.slots.includes('pulse') && this.energy >= this.skillCost('pulse')
   }
   get pulseRadius() {
     return 92 * (this.micro ? 1 : Math.min(1, this.rank / 6)) + this.mods[7] * 40 + this.gear.pulse
   }
   activate(id: string) {
-    if (!id || !(id === this.ultimate || this.build.slots.includes(id)) || this.cooldowns[id] > 0 || !cds[id])
+    if (!Object.hasOwn(costs, id) || !(id === (this.ultimate || 'rage') || this.build.slots.includes(id)))
       return
+    const cost = this.skillCost(id)
     if (id === 'X10' && this.m.y < 0) {
       this.msg('Use charge underground')
       return
     }
-    if (this.energy < 10) {
-      this.msg('Need 10 energy')
+    if (this.energy < cost) {
+      this.msg('Need ' + cost + ' energy')
       return
     }
-    this.energy -= 10
-    this.rechargeAt = this.time + 1.5
-    this.cooldowns[id] = this.skillDuration(id)
+    this.energy -= cost
+    if (id === 'rage') {
+      this.rage()
+      this.blast(175)
+      return
+    }
     this.msg(abilities[id])
     if (id === 'pulse') {
       this.blast(this.pulseRadius)
@@ -1168,11 +1171,10 @@ export class Game {
           resistance *
           (this.on('X18') && old >= 0 ? 2 : 1),
         free: this.frenzy > 0 || this.on('D18'),
-        energy: this.perfect > this.time ? Infinity : this.energy,
+        stamina: this.perfect > this.time ? Infinity : this.stamina,
         deep: true,
         boostPower: this.stats.boost,
         accel: this.stats.accel,
-        cooling: this.stats.cooling,
       },
       blocked,
     )
@@ -1257,7 +1259,7 @@ export class Game {
       this.dive += m.y - Math.max(old, 0)
       if (this.dive >= this.nextDive && this.diveFuel < 25) {
         const n = Math.min(25 - this.diveFuel, this.t('E9'))
-        this.fuel(n)
+        this.fuel(n * 0.2)
         this.diveFuel += n
         this.nextDive += 10
       }
@@ -1361,23 +1363,25 @@ export class Game {
     const drain = boost ? 34 * (overclock ? 2 : 1) : overclock && !perfect ? 6 : 0
     const saved = boost ? Math.min(this.boostCredit, dt) : 0
     this.boostCredit -= saved
-    const cost = Math.min(this.energy, (dt - saved) * rate * drain)
+    const cost = Math.min(this.stamina, (dt - saved) * rate * drain)
     if (boost) this.spentBoost += cost
-    if (drain) this.rechargeAt = this.time + 1.5
-    this.energy -= cost
-    if (boost && this.energy <= 1e-8) {
-      this.energy = 0
+    if (drain) this.staminaRechargeAt = this.time + 1.5
+    this.stamina -= cost
+    if (boost && this.stamina <= 1e-8) {
+      this.stamina = 0
       m.exhausted = true
       m.boosting = false
     }
-    if (this.energy === 0 && this.t('E7') && !this.usedReserve) {
-      this.fuel(0.35 * this.stats.energy)
+    if (this.stamina === 0 && this.t('E7') && !this.usedReserve) {
+      this.stamina = 0.35 * this.stats.stamina
       this.usedReserve = true
       this.msg('Emergency reserve')
-    } else if (!drain && (perfect || this.time >= this.rechargeAt)) {
-      // Passive recharge cannot trigger Cold Fusion's excess fuel repair.
-      this.energy = Math.min(this.stats.energy, this.energy + dt * (perfect ? 10 : 5))
+    } else if (!drain && (perfect || this.time >= this.staminaRechargeAt)) {
+      this.stamina = Math.min(this.stats.stamina, this.stamina + dt * (perfect ? 16 : 8))
     }
+    // Passive recovery is independent of thrust and never triggers Cold Fusion.
+    this.energy = Math.min(this.stats.energy, this.energy + dt * this.stats.energyRate * (perfect ? 2 : 1))
+    if (Math.ceil(this.energy) - this.energy < 1e-8) this.energy = Math.ceil(this.energy)
     const pressure = Math.max(0, this.layerIndex - Math.max(1, this.startLayer))
     if (pressure && !perfect && !this.on('X18'))
       this.wear(dt * 0.0012 * pressure * (1 - 0.06 * this.t('X2')), 'pressure')
@@ -1454,7 +1458,7 @@ export class Game {
       if (o.kind === 'vent') {
         if (dist < 15 + o.r) {
           hot = true
-          if (this.t('X16')) this.fuel(0.04 * this.stats.energy * dt)
+          if (this.t('X16')) this.fuel(0.01 * this.stats.energy * dt)
         }
         continue
       }
@@ -1569,7 +1573,7 @@ export class Game {
       }
       if (this.time > this.heatShield)
         this.wear(dt * 0.5 * (1 - [0, 0.35, 0.65][this.t('X11')]) * (save.rig === 6 ? 0.5 : 1), 'vent heat')
-      if (this.mods[17]) this.fuel(18 * dt)
+      if (this.mods[17]) this.fuel(dt)
     }
     this.lastHeat = hot
     for (const p of this.shards) {
@@ -1607,9 +1611,6 @@ export class Game {
     if (this.window <= 0) this.combo = 0
     if (this.stackUntil < this.time) this.blood = 0
     if (this.resonanceUntil < this.time) this.resonance = 0
-    for (const k of Object.keys(this.cooldowns))
-      this.cooldowns[k] = Math.max(0, this.cooldowns[k] - dt * (this.perfect > this.time ? 1.5 : 1))
-
     this.bodyScale += (this.naturalSize - this.bodyScale) * (1 - Math.exp(-6 * dt))
     const atTemple = this.world.ruins.active.some(
       (h) => Math.abs(h.x - this.m.x) < 312 && Math.abs(h.floor - 55 - this.m.y) < 105,

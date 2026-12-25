@@ -64,6 +64,7 @@ test('Pulse interrupts the lunge and a dive avoids the teeth without spending Pu
   advance(g, 2.89)
   const a = g.world.abyss.active[0]
   assert.equal(a.repel(a.x - 350, a.floor, 10, g.time), false)
+  g.energy = g.skillCost('pulse')
   g.pulse()
   assert.equal(a.phase, 'stunned')
   advance(g, 4)

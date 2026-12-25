@@ -74,7 +74,7 @@ test('directional Boost keeps the drill facing forward and the armor connected',
 
 test('teleport resets compression and zero-time preview populates every link', () => {
   const m = new Motion()
-  const opts = { size: 1, speed: 1, segments: 12, turn: 1, energy: 100, free: false }
+  const opts = { size: 1, speed: 1, segments: 12, turn: 1, stamina: 50, free: false }
   const step = (dt) => m.step(dt, { x: 1, y: 0, boost: false }, opts, () => false)
   m.teleport(0, -1)
   m.vy = 320

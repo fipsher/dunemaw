@@ -72,7 +72,10 @@ test('Pulse and Boost both free the worm before the squeeze, from either entranc
       f = g.world.abyss.feeders[0]
     advance(g, 4, false, side)
     assert.ok(f.gripped)
-    if (side === -1) g.pulse()
+    if (side === -1) {
+      g.energy = g.skillCost('pulse')
+      g.pulse()
+    }
     advance(g, 4.35, side === 1, side)
     assert.ok(!f.gripped)
     advance(g, 5.7, false, side)

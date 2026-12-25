@@ -63,6 +63,7 @@ test('Pulse disperses a live spore cloud before exposure', () => {
   const bed = g.world.forests.find((e) => Math.abs(e.colony.x - 595) < 1).colony.grove
   g.time = bed.release + 1
   assert.ok(plume(g.time - bed.release))
+  g.energy = g.skillCost('pulse')
   g.pulse()
   assert.equal(plume(g.time - bed.release), undefined)
   spores(g)

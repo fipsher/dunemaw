@@ -143,7 +143,7 @@ test('a seam needs boost, a buried cache responds to Pulse and a rig repairs an 
   c.energy = 10
   c.discoveries.step(c)
   assert.equal(c.armor, 1)
-  assert.equal(c.energy, 40)
+  assert.equal(c.energy, 20)
 })
 
 test('the Vault Warden locks a dodgeable target and drops loot once after repeated normal bites', () => {

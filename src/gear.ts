@@ -44,7 +44,7 @@ export const labels: Record<Stat, string> = {
   turn: 'Steering',
   efficiency: 'Boost & Overclock savings',
   luck: 'Loot luck',
-  cooldown: 'Pulse recovery',
+  cooldown: 'Energy recovery',
   yield: 'Scrap gain',
   repair: 'Repair scrap per machine',
   frenzy: 'Frenzy duration',
@@ -67,7 +67,7 @@ const unique = [
 export const uniqueText = [
   '+2% intake per 10 kills, up to double',
   'Creates a singularity every 30s',
-  '25% faster pulse recovery',
+  '25% faster energy recovery',
 ]
 const series = ['Standard', 'Tuned', 'Precision', 'Prototype', 'Vanguard', 'Apex']
 export type Item = {

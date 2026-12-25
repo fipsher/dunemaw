@@ -40,13 +40,14 @@ test('meal counts reach planned milestones at one cell per second then one match
     assert.ok(Math.abs(elapsed - (seconds[rank] ?? 1920)) < 4)
   }
 })
-test('a starving rig dies with full energy and cannot grow from waiting', () => {
+test('a starving rig dies with full stamina and cannot grow from waiting', () => {
   const g = arena()
   tick(g, 60)
   near(g.mass, 0)
   near(g.hunger, 10)
   near(g.health, 3)
-  near(g.energy, 100)
+  near(g.stamina, 50)
+  near(g.energy, 60)
   tick(g, 10)
   near(g.hunger, 0)
   near(g.health, 2.5)
@@ -60,19 +61,20 @@ test('automatic recharge never triggers Cold Fusion, even at capacity', () => {
   g.energy = 0
   g.maxArmor = 1
   tick(g, 1)
-  near(g.energy, 5)
+  near(g.energy, 1)
+  g.energy = 99
   tick(g, 20)
   near(g.energy, 100)
   near(g.repairScrap, 0)
   g.fuel(5)
   near(g.repairScrap, 2)
 })
-test('boost costs energy independently of hunger, efficient engines spend less', () => {
+test('boost costs stamina independently of hunger, efficient engines spend less', () => {
   for (const rank of [0, 5]) {
     save.builds[0].ranks.E1 = rank
     const g = arena()
     tick(g, 0.5, true)
-    near(g.energy, 100 - 17 * (1 - rank * 0.05))
+    near(g.stamina, 50 - 17 * (1 - rank * 0.05))
     near(g.hunger, 100 - 0.75)
   }
 })
@@ -84,7 +86,7 @@ test('feeding replenishes both hunger and energy', () => {
   const target = { x: 0, y: 40, r: 9, tier: 1, hp: 1, dead: false }
   g.consume({ ...target, kind: 'goat', id: 'goat' })
   near(g.hunger, 30)
-  near(g.energy, 21.8)
+  near(g.energy, 20.18)
 })
 test('a deep checkpoint can sustain an active hunt without automatic pressure death', () => {
   save.station = 8
@@ -124,27 +126,49 @@ test('existing efficiency gear and talent ranks remain effective after loading a
     assert.ok(g.stats.efficiency > 5 / 105)
     near(g.hunger, 100)
     tick(g, 0.5, true)
-    near(g.energy, g.stats.energy - 17 * 0.75 * (1 - g.stats.efficiency))
+    near(g.stamina, g.stats.stamina - 17 * 0.75 * (1 - g.stats.efficiency))
     near(g.hunger, 99.25)
   } finally {
     if (snapshot) Object.defineProperty(globalThis, 'localStorage', snapshot)
     else delete globalThis.localStorage
   }
 })
-test('held thrust depletes a starter tank in three seconds and requires release after exhaustion', () => {
+test('held thrust depletes a starter tank in about 1.5 seconds and requires release after exhaustion', () => {
   const g = arena()
-  tick(g, 2.9, true)
-  assert.ok(g.m.boosting && g.energy > 0 && g.energy < 2)
+  tick(g, 1.45, true)
+  assert.ok(g.m.boosting && g.stamina > 0 && g.stamina < 2)
   tick(g, 0.1, true)
-  assert.equal(g.energy, 0)
+  assert.equal(g.stamina, 0)
   assert.ok(!g.m.boosting && g.m.exhausted)
   tick(g, 1, true)
-  assert.equal(g.energy, 0)
+  assert.equal(g.stamina, 0)
   tick(g, 3, true)
-  assert.ok(g.energy >= 10 && !g.m.boosting)
+  assert.ok(g.stamina >= 10 && !g.m.boosting)
   tick(g, 0.05)
   tick(g, 0.1, true)
   assert.ok(g.m.boosting)
   tick(g, 0.01)
   assert.ok(!g.m.boosting)
+})
+
+test('new runs have zero ability energy and Boost never spends it', () => {
+  const g = arena()
+  assert.equal(g.energy, 0)
+  assert.equal(g.stamina, 50)
+  g.pulse()
+  assert.equal(g.pulseReady, false)
+  tick(g, 1, true)
+  near(g.stamina, 16)
+  near(g.energy, 1)
+  tick(g, 29)
+  assert.equal(g.pulseReady, true)
+  near(g.energy, 30)
+  near(g.stamina, 50)
+  g.pulse()
+  near(g.energy, 0)
+  near(g.stamina, 50)
+  g.energy = 60
+  g.pulse()
+  g.pulse()
+  near(g.energy, 0)
 })

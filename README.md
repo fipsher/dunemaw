@@ -36,13 +36,13 @@ Run `node tests/compare.mjs` with Chrome installed to exercise zoom, resizing, m
 |---|---|---|
 | Drag on the left | WASD or arrows | Turn. Release to keep moving. |
 | Boost | Space | Accelerate or adjust a jump. Increase crushing and drilling power. |
-| Skills | E and Q | Use the two equipped abilities. Pulse is available immediately. |
-| Ultimate | F | Trigger the equipped ultimate or spend a full charge on Frenzy. |
+| Skills | E and Q | Use the two equipped abilities. The number on each button is its energy cost. |
+| Ultimate | F | Trigger the equipped ultimate or spend 75 energy on Frenzy. |
 | Pause | Escape | Resume, change settings, or end a run. |
 
 Steer through cell clusters. At Size 2, look for larvae among the roots around 65–105 m. Hunt insects in the fungal beds, rodents in fossil galleries and lizards in the rust dens. At Size 6, dive beyond 600 m for stingers or return to the surface for wildlife. A green ripple points toward prey when the nearby patch runs out.
 
-Hunters stalk the worm at Sizes 2–5. When the red path appears, dodge sideways or stun the hunter with Pulse. At Size 4, the Spiny iguana can strike again if its first lunge misses. Watch for a second red path and turn across it. Grow to the hunter’s size and eat it to repair one plate.
+Noisy hunts attract predators from Size 2. When the red path appears, dodge sideways or stun the hunter with Pulse. At Size 4, the Spiny iguana can strike again if its first lunge misses. Watch for a second red path and turn across it. Grow to the hunter’s size and eat it to repair one plate.
 
 You start with one life, three hearts and no plates. Small hits cost half a heart, direct attacks cost one and the final guardian phase can deliver a two-heart shockwave. Blue plates absorb damage first. Within 0.75 seconds only the largest hit counts. Failsafe can revive you once with one heart.
 
@@ -58,7 +58,9 @@ Food alone grows the worm. The halfway mark opens the late phase of each size. A
 | Gold diamond | Bite on contact. Gold weak points and boost multiply the damage. Dodge the counterattack. |
 | Red warning triangle | The enemy is at least two sizes larger. Boost on contact or use Pulse to stun it and escape. |
 
-From Size 2, hunger drains 50% faster. Below the opening habitats or from Size 6, a red circle marks a ground rupture ahead. Turn away or boost clear before the ring closes. Living prey restore food and grant the most growth. Machines yield more scrap and energy. Empty food reserves drain plates and then hearts. Hold Boost or Space for continuous thrust. Boost requires 10 energy to start and consumes 34 per second. Release after exhaustion. Energy recharges at 5 per second after a 1.5 second delay. Equipped skills cost 10. Chain nine kills to trigger Frenzy for free boosting, extra speed and power. You can still be hit.
+From Size 2, hunger drains 50% faster. Below the opening habitats or from Size 6, a red circle marks a ground rupture ahead. Turn away or boost clear before the ring closes. Living prey restore food and grant the most growth. Machines yield more scrap and energy. Empty food reserves drain plates and then hearts. Hold Boost or Space for continuous thrust. You start with 50 stamina. Boost requires 10 stamina to start and drains 34 per second. Release after exhaustion. Stamina recovers at 8 per second after a 1.5 second delay.
+
+Ability energy starts at zero and grows by one per second before upgrades or pickups. Boosting never spends it. There are no cooldowns on manual abilities. Pulse costs 30 (20 on Armored Express), Ram and Scan cost 35, Charge costs 40, Overclock costs 45 and the two talent ultimates cost 90. Chain nine kills to trigger Frenzy for free boosting, extra speed and power. You can still be hit.
 
 Drilling through fresh ground and hunting disturb the local guardian. Watch for scattering prey and the warning meter. Evade charges and move outside the red circle before a shockwave. Turn across long fissures and move off the dashed firing line when a deep mine locks on. Survive a 30-second pursuit to earn a recovery period. Only a victory unlocks the station.
 

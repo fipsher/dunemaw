@@ -22,6 +22,7 @@ beforeEach(() => {
 function arena(ranks, slots = ['pulse', '']) {
   save.builds[0] = { ranks, slots }
   const game = new Game(2309)
+  game.energy = 100 // Isolate each ability from the time needed to earn its cost.
   // Keep the real motion, collisions, threat damage and kill handling. Silence random spawns.
   game.world.entities = []
   game.world.step = () => {}
@@ -37,7 +38,7 @@ function near(actual, expected) {
   assert.ok(Math.abs(actual - expected) < 1e-6, `expected ${expected}, received ${actual}`)
 }
 
-test('Hydraulic Ram requires an equipped slot, expires, and cannot be recast during cooldown', () => {
+test('Hydraulic Ram requires an equipped slot, expires, and can be recast immediately with enough energy', () => {
   const g = arena({ D12: 1, E12: 1 }, ['D12', 'pulse'])
   g.activate('E12')
   assert.equal(g.on('E12'), false)
@@ -49,12 +50,13 @@ test('Hydraulic Ram requires an equipped slot, expires, and cannot be recast dur
   advance(g, 100)
   near(g.crush, normal)
   g.activate('D12')
-  assert.equal(g.on('D12'), false)
-  near(g.cooldowns.D12, 18 - 100 / 120)
+  assert.ok(g.on('D12'))
+  near(g.energy, 30 + 100 / 120)
+  advance(g, 100)
   g.damage(1)
   near(g.health, 2)
 })
-test('World Eater runs outside the two slots and keeps its ultimate cooldown through a Frenzy reset', () => {
+test('World Eater runs outside the two slots and shares energy with Pulse and Frenzy bonuses', () => {
   const g = arena({ D18: 1, E17: 1 })
   const intake = g.intake,
     power = g.crush
@@ -64,8 +66,7 @@ test('World Eater runs outside the two slots and keeps its ultimate cooldown thr
   near(g.crush, power * 3)
   g.activate('pulse')
   g.rage()
-  assert.equal(g.cooldowns.pulse, 0)
-  assert.equal(g.cooldowns.D18, 120)
+  assert.equal(g.energy, 15)
   advance(g, 961)
   near(g.intake, intake)
   near(g.crush, power)
@@ -100,7 +101,7 @@ test('Steel Crusher changes machine thresholds and scrap fragments fire when a m
   advance(g, 1)
   assert.equal(truck.dead, true)
   assert.equal(g.shards.length, 6)
-  near(g.energy, 46 + meal(8, 8, true).energy + 5 / 120)
+  near(g.energy, 41.5 + meal(8, 8, true).energy + 1 / 120)
 })
 test('Shield has a separate cooldown and only repeated damage grants repair scrap', () => {
   const g = arena({ E11: 2, E5: 5, E2: 5 })
@@ -121,12 +122,12 @@ test('Shield has a separate cooldown and only repeated damage grants repair scra
 })
 test('Emergency Reserve and Failsafe Protocol work once each, then death ends the run', () => {
   const g = arena({ E7: 1, E14: 2 })
-  g.energy = 0
+  g.stamina = 0
   advance(g, 1)
-  near(g.energy, 35)
-  g.energy = 0
+  near(g.stamina, 17.5)
+  g.stamina = 0
   advance(g, 1)
-  near(g.energy, 5 / 120)
+  near(g.stamina, 8 / 120)
   near(g.health, 3)
   g.energy = 80
   g.damage(3)
@@ -139,27 +140,27 @@ test('Emergency Reserve and Failsafe Protocol work once each, then death ends th
   advance(g, 1)
   assert.equal(save.runs, 1)
 })
-test('Overclock temporarily multiplies output and doubles energy cost', () => {
+test('Overclock temporarily multiplies output and charges ability energy and drains stamina', () => {
   const g = arena({ E12: 1, E1: 5 }, ['pulse', 'E12'])
   g.activate('E12')
   near(g.crush, 15)
   near(g.drill, 17.5)
   advance(g, 120)
-  near(g.energy, 100 - 10 - 6)
+  near(g.energy, 56)
+  near(g.stamina, 44)
   advance(g, 601)
   near(g.crush, 10)
   near(g.drill, 10)
 })
-test('meal bonuses stack, coolant skips ultimates, excess energy converts to armor', () => {
+test('meal bonuses stack, coolant rewards meals, excess energy converts to armor', () => {
   const g = arena({ E3: 5, X5: 5, E13: 5, E16: 1, X18: 1 })
-  g.energy = 35
+  g.energy = 45
   g.activate('pulse')
   g.activate('X18')
   near(g.energy, 15)
   g.consume(target('cell', 0, 120))
-  near(g.energy, 15 + 1.8 * 1.75 * 1.5)
-  near(g.cooldowns.pulse, 9.55)
-  near(g.cooldowns.X18, 120)
+  near(g.energy, 15 + 0.18 * 1.5 * 1.75 * 1.5)
+  assert.ok(!g.on('X18'))
   g.energy = 98
   g.maxArmor = 1
   g.repairScrap = 48
@@ -183,11 +184,10 @@ test('Perfect Efficiency suspends hunger drain and accelerates skill recovery', 
   for (let i = 0; i < 10; i++) g.consume(target('goat'))
   assert.equal(g.perfect, 6)
   near(g.hunger, 100)
-  near(g.energy, 100)
+  near(g.energy, 71.8)
   advance(g, 120)
-  near(g.energy, 100)
+  near(g.energy, 73.8)
   near(g.hunger, 100)
-  near(g.cooldowns.pulse, 8.5)
 })
 test('Charge rejects airborne casts and breaks eligible rock underground, while Scanner times out', () => {
   const g = arena({ X7: 1, X10: 1 }, ['X7', 'X10'])
@@ -195,7 +195,7 @@ test('Charge rejects airborne casts and breaks eligible rock underground, while 
   assert.ok(g.on('X7'))
   g.m.teleport(0, -5)
   g.activate('X10')
-  assert.equal(g.cooldowns.X10, undefined)
+  assert.equal(g.energy, 65)
   g.m.teleport(0, 40)
   const soft = { ...target('rock', 10), power: 14 },
     hard = { ...target('rock', 15), power: 17 }
@@ -203,17 +203,17 @@ test('Charge rejects airborne casts and breaks eligible rock underground, while 
   g.activate('X10')
   assert.equal(soft.dead, true)
   assert.equal(hard.dead, false)
-  assert.equal(g.cooldowns.X10, 25)
+  assert.equal(g.energy, 25)
   g.world.entities = []
   advance(g, 1201)
   assert.equal(g.on('X7'), false)
 })
-test('Earth Breaker crosses otherwise inaccessible strata and has a 120s cooldown', () => {
+test('Earth Breaker crosses otherwise inaccessible strata and costs 90 energy', () => {
   const g = arena({ X18: 1 })
   assert.equal(g.ultimate, 'X18')
   g.mass = stageFor(8).mass
   g.activate('X18')
-  assert.equal(g.cooldowns.X18, 120)
+  assert.equal(g.energy, 10)
   advance(g, 240, { x: 0, y: 1, boost: false })
   assert.ok(g.deep > 600)
   near(g.health, 3)

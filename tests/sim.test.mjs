@@ -25,7 +25,7 @@ beforeEach(() => {
 const dt = 1 / 120
 const neutral = { x: 0, y: 0, boost: false }
 const open = () => false
-const tuning = { size: 1, segments: 10, turn: 1, speed: 1, free: false, energy: 100 }
+const tuning = { size: 1, segments: 10, turn: 1, speed: 1, free: false, stamina: 50 }
 function drive(m, ticks, input = {}, block = open, opts = {}) {
   for (let i = 0; i < ticks; i++) m.step(dt, { ...neutral, ...input }, { ...tuning, ...opts }, block)
 }
@@ -108,7 +108,7 @@ test('boost launches higher than a normal breach and stays active while held wit
   }
   assert.ok(dive(true) < dive(false) - 40)
   const m = new Motion()
-  drive(m, 1, { boost: true }, open, { energy: 0 })
+  drive(m, 1, { boost: true }, open, { stamina: 0 })
   assert.equal(m.boosting, false)
   drive(m, 90, { boost: true })
   assert.equal(m.boosting, true)
@@ -236,11 +236,10 @@ test('scrap triggers a three-choice pause, retains overflow and grants a fifth-l
   assert.equal(g.mods[evolution], 1)
   assert.equal(g.rank, 1)
   assert.ok(g.evolution)
-  if (evolution === 10) assert.equal(g.charge, 100)
-  g.charge = 100
+  g.energy = 75
   g.world.entities.length = 0 // Isolate spending the charge from rewards for blast kills.
   g.pulse(true)
-  assert.equal(g.charge, 0)
+  assert.equal(g.energy, 0)
   assert.ok(g.frenzy > 0)
 })
 
@@ -249,7 +248,7 @@ test('food, nine-bite frenzy, post-hit immunity and persistent crystal credits',
   g.mass = stageFor(6).mass
   g.energy = 0
   for (let i = 0; i < 9; i++) g.consume(target('goat', 'g' + i))
-  assert.ok(Math.abs(g.energy - 16.2) < 1e-6)
+  assert.ok(Math.abs(g.energy - 1.62) < 1e-6)
   assert.equal(g.frenzy, 5)
   g.damage(1)
   assert.equal(g.health, 2)
@@ -280,7 +279,7 @@ test('failure records score and duration once and retry clears run-only upgrades
   assert.equal(saved.record, dt)
   const fresh = new Game(16)
   assert.equal(fresh.mods[0], 0)
-  assert.equal(fresh.energy, 100)
+  assert.equal(fresh.energy, 0)
   assert.equal(fresh.health, 3)
 })
 
@@ -391,7 +390,7 @@ test('hunger starvation causes gradual heart loss after starter reserves expire'
   g.world.entities = []
   g.world.step = () => {} // Isolate starvation from replenishing food pockets.
   for (let i = 0; i < 120 * 90 && g.health > 0; i++) g.step(dt, neutral)
-  assert.equal(g.energy, 100)
+  assert.ok(g.energy > 85 && g.energy < 90)
   assert.equal(g.hunger, 0)
   assert.equal(g.health, 0)
   assert.equal(g.kills, 0)

@@ -8,11 +8,10 @@ type Tuning = {
   turn: number
   speed: number
   free: boolean
-  energy: number
+  stamina: number
   boostPower?: number
   drag?: number
   accel?: number
-  cooling?: number
   deep?: boolean
   restrained?: boolean
   gap?: Chasm
@@ -80,7 +79,7 @@ export class Motion {
     // Limit repeated launch impulses independently of held thrust.
     this.cooldown = Math.max(0, this.cooldown - dt)
     if (!input.boost) this.exhausted = false
-    const manual = input.boost && !this.exhausted && opts.energy >= (this.boosting ? 0.000001 : 10)
+    const manual = input.boost && !this.exhausted && opts.stamina >= (this.boosting ? 0.000001 : 10)
     const active = opts.free || this.thrust > 1e-8 || manual
     const ignition = !this.boosting && active && !this.cooldown
     if (ignition) this.cooldown = 0.7

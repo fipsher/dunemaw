@@ -48,6 +48,7 @@ test('boosting through a nest breaks it without collapsing the ceiling', () => {
 test('Pulse clears the den and nest damage delays repopulation without preventing it', () => {
   const { g, w, e, x, floor } = den()
   g.m.teleport(x, floor - 2)
+  g.energy = g.skillCost('pulse')
   g.pulse()
   assert.equal(w.damage.get(e)?.wrecked, 0)
   assert.ok(w.damage.get(e).falls[2] > 0)

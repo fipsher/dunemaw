@@ -38,7 +38,7 @@ test('coasting, jumping and boring down use the same floor at different tick rat
       m.step(
         1 / hz,
         { x, y, boost: false },
-        { caveFloor: 100, size: 0.2, speed: 0.4, turn: 1, energy: 100, free: false, segments: 6 },
+        { caveFloor: 100, size: 0.2, speed: 0.4, turn: 1, stamina: 50, free: false, segments: 6 },
         () => false,
       )
     for (let i = 0; i < hz; i++) step(0, 0)

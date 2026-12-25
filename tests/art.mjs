@@ -33,7 +33,7 @@ try {
       g.m.step(
         0,
         { x: 1, y: 0, boost: false },
-        { size: 1, speed: 1, turn: 1, energy: 100, free: false, deep: true, segments: 10 },
+        { size: 1, speed: 1, turn: 1, stamina: 50, free: false, deep: true, segments: 10 },
         () => false,
       )
       g.world.step(0, 0, y, 1, 0)
@@ -56,7 +56,7 @@ try {
         m.step(
           1 / 120,
           { x: Math.cos(a), y: Math.sin(a), boost: ignite },
-          { size: 1, speed: 1, turn: 1, energy: 100, free: false, deep: true, segments: 10 },
+          { size: 1, speed: 1, turn: 1, stamina: 50, free: false, deep: true, segments: 10 },
           () => false,
         )
         g.drive.step(1 / 120, m.speed, ignite, true)
@@ -82,7 +82,7 @@ try {
         g.m.step(
           0,
           { x: 1, y: 0, boost: false },
-          { size: g.size, segments: g.segments, turn: 1, speed: 1, energy: 100, free: false, deep: true },
+          { size: g.size, segments: g.segments, turn: 1, speed: 1, stamina: 50, free: false, deep: true },
           () => false,
         )
         workLight(c, g)

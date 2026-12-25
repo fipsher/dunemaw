@@ -11,7 +11,7 @@ export function meal(rank: number, preyStage: number, machine: boolean) {
   const catches = Math.ceil((interval[rank - 1] ?? 300) / (rank === 1 ? 1 : 4))
   return {
     food: 10 * nutrition * organic,
-    energy: (machine ? 9 : 1.8) * nutrition,
+    energy: (machine ? 0.9 : 0.18) * nutrition,
     // Fraction of this stage's mass interval, not absolute worm mass.
     mass: (growth * organic) / catches,
   }

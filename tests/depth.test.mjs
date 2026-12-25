@@ -6,7 +6,7 @@ import { World } from '../src/world.ts'
 import { Motion } from '../src/motion.ts'
 
 const dt = 1 / 120
-const tuning = { size: 1, speed: 1, turn: 1, segments: 12, energy: 100, free: false, deep: true }
+const tuning = { size: 1, speed: 1, turn: 1, segments: 12, stamina: 50, free: false, deep: true }
 const neutral = { x: 0, y: 0, boost: false }
 const open = () => false
 
@@ -36,12 +36,12 @@ test('camera, spine and controls remain attached after checkpoint and deep boost
   m.teleport(-400, 14999)
   m.angle = Math.PI / 2
   m.extendBoost(1)
-  for (let n = 0; n < 100; n++) m.step(dt, neutral, { ...tuning, boostPower: 1.2, cooling: 0.75 }, open)
+  for (let n = 0; n < 100; n++) m.step(dt, neutral, { ...tuning, boostPower: 1.2 }, open)
   assert.ok(m.boosting && m.speed > 300)
   assert.ok(m.y > 15200)
   assert.ok(Math.abs(m.y - m.camera.y) < 100)
   assert.ok(m.points.every((p) => p.y > 14999 && Math.abs(p.x + 400) < 1))
-  for (let n = 0; n < 21; n++) m.step(dt, neutral, { ...tuning, cooling: 0.75 }, open)
+  for (let n = 0; n < 21; n++) m.step(dt, neutral, { ...tuning }, open)
   assert.ok(!m.boosting && m.cooldown === 0)
 })
 

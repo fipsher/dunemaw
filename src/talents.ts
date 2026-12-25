@@ -50,7 +50,7 @@ const destruction: Entry[][] = [
     ['Apex Predator', 3, (n) => `Each boss hit grants +${4 * n}% damage for 6s. Stacks 5 times.`],
     ['Executioner', 2, (n) => `Execute targets below ${15 * n}% health. Boss threshold is ${3 * n}%.`],
     null,
-    ['Hydraulic Ram', 1, () => 'Charge for 300% crushing power with 0.8s immunity. Cooldown 18s.'],
+    ['Hydraulic Ram', 1, () => 'Charge for 300% crushing power with 0.8s immunity. Costs 35 energy.'],
   ],
   [
     ['Growing Hunger', 5, (n) => `Every 25 kills, grow intake by ${num(1.2 * n)}%, up to +60%.`],
@@ -76,32 +76,32 @@ const destruction: Entry[][] = [
       'World Eater',
       1,
       () =>
-        'For 8s, triple crushing power, double intake, boost freely and eat with your whole body. Immune to collisions. Cooldown 120s.',
+        'For 8s, triple crushing power, double intake, boost freely and eat with your whole body. Immune to collisions. Costs 90 energy.',
       'D12',
     ],
   ],
 ]
 const engineering: Entry[][] = [
   [
-    ['Efficient Combustion', 5, (n) => `Reduce boost energy cost by ${5 * n}%.`],
+    ['Efficient Combustion', 5, (n) => `Reduce boost stamina cost by ${5 * n}%.`],
     ['Reinforced Systems', 5, (n) => `Gain +${3 * n} shell rating.`],
     null,
     ['Power Recovery', 5, (n) => `Living prey restore ${15 * n}% more energy when below 30% energy.`],
   ],
   [
-    ['Recycling Unit', 3, (n) => `Mechanical kills restore ${2 * n} energy.`],
+    ['Recycling Unit', 3, (n) => `Mechanical kills restore ${0.5 * n} energy.`],
     ['Adaptive Armor', 5, (n) => `Repeated hits of the same type within 5s give ${5 * n} repair scrap.`],
     ['Turbo Efficiency', 3, (n) => `Eating refunds ${10 * n}% of boost cost.`],
     null,
   ],
   [
-    ['Emergency Reserve', 1, () => 'Restore 35% energy when empty, once per run.', 'E4'],
+    ['Emergency Reserve', 1, () => 'Restore 35% stamina when empty, once per run.', 'E4'],
     ['Self Repair', 5, (n) => `Above 75% energy, gain ${2 * n} repair scrap every 5s.`],
     null,
     [
       'Kinetic Generator',
       3,
-      (n) => `In an uninterrupted dive past 50m, gain ${n} energy every extra 10m, up to 25.`,
+      (n) => `In an uninterrupted dive past 50m, gain ${num(n * 0.2)} energy every extra 10m, up to 5.`,
     ],
   ],
   [
@@ -115,16 +115,12 @@ const engineering: Entry[][] = [
       'Overclock',
       1,
       () =>
-        'For 6s, gain +50% speed, +75% drilling and +50% crushing power at 6 energy/s or double boost cost. Cooldown 30s.',
+        'For 6s, gain +50% speed, +75% drilling and +50% crushing power at 6 stamina/s or double boost cost. Costs 45 energy.',
     ],
     ['Magnetic Field', 3, (n) => `Increase pickup range by ${n * 5}m.`],
   ],
   [
-    [
-      'Coolant Injection',
-      5,
-      (n) => `Living prey reduce non-ultimate cooldowns by ${0.5 * n}% per point of base meal energy.`,
-    ],
+    ['Coolant Injection', 5, (n) => `Living prey grant ${10 * n}% extra energy.`],
     [
       'Failsafe Protocol',
       2,
@@ -147,7 +143,7 @@ const engineering: Entry[][] = [
       'E8',
     ],
     null,
-    ['System Override', 1, () => 'Frenzy resets non-ultimate cooldowns once every 20s.'],
+    ['System Override', 1, () => 'Frenzy grants 5 energy once every 20s.'],
   ],
   [
     null,
@@ -156,7 +152,7 @@ const engineering: Entry[][] = [
       'Perpetual Engine',
       1,
       () =>
-        'Kills pause hunger for 3s. Get 10 kills in 15s for 6s of Perfect Efficiency. Free boost, double recovery, +50% ability cooldown recovery and no pressure damage. Cooldown 30s.',
+        'Kills pause hunger for 3s. Get 10 kills in 15s for 6s of Perfect Efficiency. Free boost, double stamina and energy recovery and no pressure damage. Cooldown 30s.',
       'E12',
     ],
     null,
@@ -177,7 +173,7 @@ const excavation: Entry[][] = [
   ],
   [
     null,
-    ['Seismic Scanner', 1, () => 'Reveal terrain and targets within 150m for 10s. Cooldown 30s.'],
+    ['Seismic Scanner', 1, () => 'Reveal terrain and targets within 150m for 10s. Costs 35 energy.'],
     [
       'Tunnel Master',
       5,
@@ -189,7 +185,7 @@ const excavation: Entry[][] = [
     [
       'Excavation Charge',
       1,
-      () => 'Trigger a 20m underground blast for up to 150% drilling power. Cooldown 25s.',
+      () => 'Trigger a 20m underground blast for up to 150% drilling power. Costs 40 energy.',
       'X4',
     ],
     null,
@@ -214,7 +210,7 @@ const excavation: Entry[][] = [
   [
     null,
     null,
-    ['Geothermal Reactor', 1, () => 'Regain 4% energy per second near a vent.'],
+    ['Geothermal Reactor', 1, () => 'Regain 1% energy per second near a vent.'],
     ['Master Prospector', 1, () => 'Choose from 1 extra equipment item in caches and boss loot.', 'X12'],
   ],
   [
@@ -222,7 +218,7 @@ const excavation: Entry[][] = [
       'Earth Breaker',
       1,
       () =>
-        'For 10s, ignore drilling requirements and pressure damage, double underground speed and collect within 100m. Cooldown 120s.',
+        'For 10s, ignore drilling requirements and pressure damage, double underground speed and collect within 100m. Costs 90 energy.',
       'X10',
     ],
     null,

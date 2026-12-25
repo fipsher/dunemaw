@@ -90,7 +90,7 @@ function createMixer() {
       level = 1
       unrest = 0
       hunted = false
-      energy = g.stats.energy
+      energy = g.energy
     }
     const warning = g.disturbance >= 90 ? 4 : Math.floor(g.disturbance / 25)
     if (warning > unrest || (!hunted && g.pursuit > 0)) {

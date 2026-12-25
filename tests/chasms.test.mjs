@@ -30,7 +30,7 @@ test('the same approach drops past the far shelf without a timed midair Boost', 
   assert.deepEqual(fall.landings, [16720])
   assert.deepEqual(jump.landings, [16720, 16875])
   assert.ok(fall.g.m.y > 17200)
-  assert.ok(!jump.g.m.boosting && jump.g.energy < jump.g.stats.energy)
+  assert.ok(!jump.g.m.boosting && jump.g.stamina < jump.g.stats.stamina)
   const w = jump.g.world
   const climbers = w.entities.filter((e) => e.cliff)
   assert.ok(climbers.length >= 4)
@@ -69,7 +69,7 @@ test('thin shelves catch downward sweeps and release when broken', () => {
     segments: 5,
     deep: true,
     free: false,
-    energy: 0,
+    stamina: 0,
     shelves: [shelf],
   }
   const step = () => m.step(1 / 30, { x: 0, y: -1, boost: true }, opts, () => false)

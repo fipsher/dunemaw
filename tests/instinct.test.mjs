@@ -110,6 +110,7 @@ test('destroying the nest blocks new escapes and Pulse can reach a digging anima
     } else {
       assert.ok(runner.escape && runner.y > y + 20)
       g.m.teleport(runner.x, y)
+      g.energy = g.skillCost('pulse')
       g.pulse()
       assert.ok(runner.dead)
     }

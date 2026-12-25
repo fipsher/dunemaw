@@ -78,7 +78,7 @@ export class Discoveries {
         break
       case 'rig':
         g.repair(100)
-        g.fuel(30)
+        g.fuel(10)
         g.scrap += 6
         g.msg('Rig salvaged · +6 scrap')
         break

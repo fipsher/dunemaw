@@ -48,6 +48,7 @@ test('Pulse disables the active guardian and exposes a single persistent ancient
     h = temple(g)
   const count = save.crates.length
   advance(g, 4.03)
+  g.energy = g.skillCost('pulse')
   g.pulse()
   const scrap = g.scrap
   assert.ok(h.disabled > 0)

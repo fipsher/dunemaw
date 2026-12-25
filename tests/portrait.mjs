@@ -29,6 +29,9 @@ try {
   await page.locator('#start').tap()
   await page.waitForFunction(async () => !!(await import('/src/atlas.ts')).sprite('centipede'))
   await page.waitForTimeout(300)
+  assert.equal(await page.locator('#num1').innerText(), '50')
+  assert.equal(await page.locator('#num2').innerText(), '0')
+  assert.equal(await page.locator('#pulse').getAttribute('aria-disabled'), 'true')
   await page.screenshot({ path: '/tmp/dune-cells.png' })
   for (const [w, h] of [
     [360, 800],
@@ -44,7 +47,9 @@ try {
       return {
         separate: stick.right < Math.min(boost.left, pulse.left),
         hearts: document.querySelectorAll('#life .heart.full').length,
-        bars: [0, 1].map((n) => bounds('#bar' + n).width),
+        bars: [0, 1, 2].map(
+          (n) => document.querySelector('#bar' + n).parentElement.getBoundingClientRect().width,
+        ),
         status: bounds('.status').width,
         inside: [stick, boost, pulse, bounds('#pause'), bounds('.telemetry')].every(
           (b) => b.left >= 0 && b.top >= 0 && b.bottom <= innerHeight + 1 && b.right <= innerWidth + 1,
@@ -132,7 +137,7 @@ try {
         g.m.step(
           0,
           { x: 1, y: 0, boost: false },
-          { size: g.size, segments: g.segments, turn: 1, speed: 1, energy: 100, free: false, deep: true },
+          { size: g.size, segments: g.segments, turn: 1, speed: 1, stamina: 50, free: false, deep: true },
           () => false,
         )
       },

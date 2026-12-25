@@ -169,7 +169,7 @@ function garage() {
    ['Crush', stats.crush],
    ['Drill', stats.drill],
    ['Intake', stats.intake],
-   ['Energy', stats.energy],
+   ['Max energy', stats.energy],
    ['Hearts', stats.health],
    ['Plates', stats.armor],
  ]
@@ -323,10 +323,10 @@ function guide() {
   panel(
     'guide',
     'Field guide',
-    `<p>Drag the left side to steer or use <b>WASD</b>. Steer up to breach. Hold Boost or Space to accelerate. Release to coast. Skills use E and Q, and F activates your ultimate or charged Frenzy.</p>
+    `<p>Drag the left side to steer or use <b>WASD</b>. Steer up to breach. Hold Boost or Space to accelerate. Release to coast. Skills use E and Q, and F activates your ultimate or Frenzy.</p>
     <p><b>One life.</b> A red attack costs a heart. Smaller impacts cost half. Blue plates break first. Find pink crosses on prey to heal, or beat a boss for one heart and full plates. Each 50 repair scrap patches half a plate.</p>
     <p><b>Cave finds.</b> Pink springs heal one heart. Boost into marked seams for crystals or break a brood nest for food. Touch abandoned rigs for energy and repairs. Pass near chests to loot them. Dodge red circles and bite the Vault Warden’s eye for gear.</p>
-    <p><b>Food</b> prevents starvation. Eat organic prey for food and growth. Machines yield scrap and energy. Energy recovers after 1.5s. Boost starts at 10 energy. Release after exhaustion. Skills cost 10.</p>
+    <p><b>Food</b> prevents starvation. Eat organic prey for food and growth. Boost drains stamina. Release to recover after 1.5s. Abilities spend energy, starting at zero. It builds slowly while you hunt. Save enough to cast again immediately.</p>
     <p>Double green chevrons mark the richest prey in a colony. Hunt larvae in the roots and insects in the fungi. A green ripple points toward distant prey. Cross red paths sideways. Pulse during a guardian warning to interrupt it, then bite the marked core. Grow and eat the hunter to repair a plate. Boost through the gold core or steer clear of the charge. Frenzy increases speed and power but you can still take hits.</p>
     <p><b>Hunt</b> the green chevrons. Your jaws bite automatically on contact. Gold weak points and boosting increase damage. Loud digging and kills can attract packs. Dodge overlapping attacks or use Pulse. Against larger threats, boost on contact to repel them and escape.</p>
     <p>Food packs migrate in during the late phase of each size. Eat to advance through twelve sizes and beyond. Larger worms drill harder material. Improve the drill in the garage to reach deeper layers sooner.</p>
@@ -348,7 +348,7 @@ function play() {
     `<div class="hud" data-reduce="${save.reduce}">
  <div class="instruments"><section class="vitals">
  <div id="life" role="img"></div>
- ${['meal', 'bolt'].map((k, i) => `<label class="meter-${k}">${icon(k)}<span class="meterName">${['Food', 'Energy'][i]}</span><span class="track"><i id="bar${i}"></i></span><b id="num${i}"></b></label>`).join('')}
+ ${['meal', 'boost', 'bolt'].map((k, i) => `<label class="meter-${k}">${icon(k)}<span class="meterName">${['Food', 'Stamina', 'Energy'][i]}</span><span class="track"><i id="bar${i}"></i></span><b id="num${i}"></b></label>`).join('')}
  </section>
  <section class="status">
  <div class="stepName"><b id="size"></b><small id="pct"></small><span id="phase"></span></div>
@@ -377,7 +377,7 @@ function play() {
     g.m.step(
       0,
       input,
-      { size: g.size, segments: g.segments, turn: 1, speed: 1, energy: 100, free: false },
+      { size: g.size, segments: g.segments, turn: 1, speed: 1, stamina: g.stamina, free: false },
       () => false,
     )
   render()
@@ -697,13 +697,13 @@ function hud() {
     life.innerHTML = row('heart', g.health, g.maxHealth) + row('plate', g.armor, g.maxArmor)
     life.classList.toggle('critical', g.health <= 1 && !g.armor)
   }
-  for (const [i, n] of [g.hunger, g.energy].entries()) {
-    const fraction = Math.max(0, Math.min(1, n / [100, g.stats.energy][i]))
+  for (const [i, n] of [g.hunger, g.stamina, g.energy].entries()) {
+    const fraction = Math.max(0, Math.min(1, n / [100, g.stats.stamina, g.stats.energy][i]))
     $('bar' + i).style.transform = 'scaleX(' + fraction + ')'
     $('bar' + i)
       .closest('label')!
-      .classList.toggle('critical', fraction < 0.2)
-    text('num' + i, Math.max(0, Math.ceil(n)))
+      .classList.toggle('critical', i !== 2 && fraction < 0.2)
+    text('num' + i, Math.max(0, i === 0 ? Math.ceil(n) : Math.floor(n)))
   }
   $('xp').style.transform = 'scaleX(' + Math.min(1, g.scrap / g.goal) + ')'
   text('size', 'SIZE ' + g.rank)
@@ -794,7 +794,7 @@ function hud() {
     alert = g.tremor.length > g.tremor.r ? 'Fissure · Turn sideways!' : 'Ground rupture · Turn or boost!'
   if (g.discoveries.strike) alert = g.discoveries.hint
   const abyss = g.world.abyss.near(m.x, m.y)
-  const pulseReady = g.build.slots.includes('pulse') && !g.cooldowns.pulse && g.energy >= 10
+  const pulseReady = g.pulseReady
   const dangerCue =
     abyss && (abyss.phase === 'coil' || abyss.phase === 'snap') && !pulseReady
       ? 'Dive below the floor!'
@@ -804,7 +804,7 @@ function hud() {
     gap &&
     (m.support
       ? 'Ledge cracking!'
-      : !m.boosting && !m.exhausted && g.energy >= 10
+      : !m.boosting && !m.exhausted && g.stamina >= 10
         ? 'Aim + Boost to cross'
         : '')
   text('titan', cue || g.world.abyss.feeders.find((f) => f.near(m.x, m.y))?.cue || dangerCue || alert)
@@ -868,32 +868,25 @@ function hud() {
   for (const id of ['pulse', 'second', 'boost', 'rage']) {
     const b = $(id)
     if (!b) continue
-    const k = b.dataset.skill!,
-      n = k === 'boost' ? 0 : k === 'rage' ? 100 - g.charge : g.cooldowns[k] || 0
-    const label =
-      k === 'boost'
-        ? m.exhausted
-          ? 'RELEASE'
-          : m.boosting || g.energy < 10
-            ? Math.floor(g.energy) + ' ⚡'
-            : 'BOOST'
-        : n > 0
-          ? k === 'rage'
-            ? Math.floor(g.charge) + '%'
-            : Math.ceil(n) + 's'
-          : (abilities[k] || (k === 'rage' ? 'Frenzy' : k)).toUpperCase()
-    const total = k === 'rage' ? 100 : g.skillDuration(k)
-    if (n > 0) b.style.setProperty('--ready', Math.round(100 * Math.max(0, 1 - n / total)) + '%')
-    const low =
-      k === 'boost'
-        ? (m.exhausted || g.energy < (m.boosting ? 1 : 10)) &&
-          g.perfect <= g.time &&
-          g.frenzy <= 0 &&
-          !g.on('D18')
-        : k !== 'rage' && g.energy < 10
-    b.setAttribute('aria-disabled', String(n > 0 || low))
-    b.classList.toggle('dim', n > 0)
-    b.classList.toggle('low', low && n <= 0)
+    const k = b.dataset.skill!
+    const boost = k === 'boost'
+    const cost = boost ? 10 : g.skillCost(k)
+    const low = boost
+      ? (m.exhausted || g.stamina < (m.boosting ? 0.001 : 10)) &&
+        g.perfect <= g.time &&
+        g.frenzy <= 0 &&
+        !g.on('D18')
+      : g.energy < cost
+    const label = boost
+      ? m.exhausted
+        ? 'RELEASE'
+        : 'BOOST'
+      : (abilities[k] || 'Frenzy').toUpperCase() + '\n' + cost + ' ⚡'
+    if (low && !boost) b.style.setProperty('--ready', Math.floor((100 * g.energy) / cost) + '%')
+    b.setAttribute('aria-disabled', String(low))
+    b.setAttribute('aria-label', boost ? 'Boost' : (abilities[k] || 'Frenzy') + ' · ' + cost + ' energy')
+    b.classList.toggle('dim', low && !boost)
+    b.classList.toggle('low', low && boost)
     if (b.lastElementChild!.textContent !== label) b.lastElementChild!.textContent = label
   }
 }
@@ -942,13 +935,7 @@ function combatCues(
   for (const hall of g.world.ruins.active) {
     if (hall.disabled !== undefined || hall.awake === undefined || !hall.inside(g.m.x, g.m.y)) continue
     const distance = Math.hypot(g.m.x - hall.x - hall.gx, g.m.y - hall.floor - hall.gy)
-    if (
-      g.energy >= 10 &&
-      distance <= g.pulseRadius + 23 &&
-      !g.cooldowns.pulse &&
-      g.build.slots.includes('pulse') &&
-      g.time - hall.awake >= 0.7
-    )
+    if (g.pulseReady && distance <= g.pulseRadius + 23 && g.time - hall.awake >= 0.7)
       label(hall.x + hall.gx, hall.floor + hall.gy - 39, 'PULSE TO DISABLE', '#83f4ff')
   }
   for (const e of g.world.forests) {
